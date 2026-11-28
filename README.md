@@ -110,6 +110,7 @@ Version 2.0 is in progress; see [CHANGELOG.md](CHANGELOG.md). What keeps the sys
 - **Turn the awards on:** GitHub → Settings → Secrets and variables → Actions → Variables → `NIGHT_AWARDS` = `1`. Preview any night first with Actions → **Database** → `awards-preview` (production); it only prints.
 - **When:** the bot starts **Ingest matches** with `source=night` at `NIGHT_RUN_UTC` (07:47 UTC = 01:47 Mexico City). A night is 16:00 to 10:00 Mexico City; a run before 16:00 means last night. Late runs after noon the next day post nothing, and a night is never posted twice (`night_awards` table).
 - **Rules:** group games = 2+ members on the same team (like `ggs`). MVP and most improved need max(3, half the group games) games that night; most improved needs 10+ games in the previous 30 days; best duo needs 5+ games together and at least 50 % wins. Tunable with the `AWARDS_*` variables in [`.env.example`](.env.example).
+- **Members page:** `/members` (and `/api/members`): every member with their Xbox gamerpic and role tags; always linked from the top bar. Gamerpics are saved in `players.gamerpic` by every ingestion (migration `003_gamerpics`); without a picture the card shows initials.
 - **Player page:** `/player/<gamertag>` (spaces and capital letters do not matter) and `/api/player/<gamertag>`. Needs `DATABASE_URL` on Render. Windows and minimums: `PLAYER_*` variables. Links in GroupMe use `PUBLIC_URL` (default `https://treesinspace.net`).
 
 ## Challenges and technical decisions
@@ -208,6 +209,7 @@ La versión 2.0 está en desarrollo; ver [CHANGELOG.md](CHANGELOG.md). Lo que ma
 - **Activar los premios:** GitHub → Settings → Secrets and variables → Actions → Variables → `NIGHT_AWARDS` = `1`. Antes puedes ver cualquier noche con Actions → **Database** → `awards-preview` (production); solo imprime.
 - **Cuándo:** el bot arranca **Ingest matches** con `source=night` a la hora de `NIGHT_RUN_UTC` (07:47 UTC = 01:47 de CDMX). Una noche va de 16:00 a 10:00 de CDMX; antes de las 16:00 cuenta la noche anterior. Si la corrida llega después del mediodía del día siguiente no publica nada, y ninguna noche se publica dos veces (tabla `night_awards`).
 - **Reglas:** partidas del grupo = 2 o más miembros en el mismo equipo (como `ggs`). MVP y most improved piden max(3, la mitad de las partidas del grupo) esa noche; most improved pide 10 o más partidas en los 30 días anteriores; best duo pide 5 o más partidas juntos y al menos 50 % de victorias. Se ajustan con las variables `AWARDS_*` de [`.env.example`](.env.example).
+- **Página de miembros:** `/members` (y `/api/members`): todos los miembros con su foto de Xbox (gamerpic) y sus tags de rol; siempre enlazada desde la barra superior. Cada ingesta guarda las fotos en `players.gamerpic` (migración `003_gamerpics`); sin foto la tarjeta muestra las iniciales.
 - **Página por jugador:** `/player/<gamertag>` (no importan espacios ni mayúsculas) y `/api/player/<gamertag>`. Necesita `DATABASE_URL` en Render. Ventanas y mínimos: variables `PLAYER_*`. Los enlaces en GroupMe usan `PUBLIC_URL` (por defecto `https://treesinspace.net`).
 
 ### Retos y decisiones técnicas

@@ -58,10 +58,12 @@ class _Resp:
 class FakeHalo:
     """histories: {xuid: [match objects, newest first]}"""
 
-    def __init__(self, histories):
+    def __init__(self, histories, gamerpics=None):
         self.histories = histories
+        self.gamerpics = gamerpics or {}        # {xuid: URL}; empty = profile service fails
         self.stats_calls = []
         self.history_calls = 0
+        self.profile = NS(get_users_by_id=self._users)
         self.stats = NS(get_match_history=self._history, get_match_stats=self._stats)
         self.discovery_ugc = NS(get_map=self._name("Live Fire"),
                                 get_playlist=self._name("Quick Play"))
@@ -71,6 +73,13 @@ class FakeHalo:
         items = self.histories.get(xuid, [])[start:start + count]
         return _Resp(NS(results=tuple(NS(match_id=m.match_id, match_info=m.match_info)
                                       for m in items)))
+
+    async def _users(self, xuids):
+        if not self.gamerpics:
+            raise RuntimeError("profile service down")
+        return _Resp([NS(xuid=int(x), gamertag=f"gt{x}",
+                         gamerpic=NS(small="", medium=self.gamerpics[x], large="", xlarge=""))
+                      for x in xuids if x in self.gamerpics])
 
     async def _stats(self, match_id):
         self.stats_calls.append(str(match_id))

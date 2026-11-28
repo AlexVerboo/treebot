@@ -246,3 +246,27 @@ def test_snapshots_db_failure_only_alerts(monkeypatch, sent_alerts):
     monkeypatch.setattr(db, "sync_players", down)
     psu.save_snapshots({A: "Alpha"}, {"Alpha": {}}, {"Alpha": _service_record()})  # no raise
     assert sent_alerts[-1][1] == "db-snapshots"
+
+
+# ---------- gamerpics (Members page) ----------
+def test_ingest_saves_gamerpics(database):
+    pic = "https://images-eds-ssl.xboxlive.com/image?url=abc&w=208"
+    halo = FakeHalo({A: [], B: []}, gamerpics={A: pic})
+    run(ingest.run(halo, {A: "Alpha One", B: "Bravo"}, days=1))
+    assert database.gamerpics() == {"alphaone": pic}
+    assert database.save_gamerpics({A: pic}) == 0           # unchanged URL: no write
+
+
+def test_gamerpic_failure_does_not_stop_ingest(database):
+    m1 = match(1, T0, [(A, 0, "win", 10)])
+    halo = FakeHalo({A: [m1]})                               # profile service raises
+    res = run(ingest.run(halo, {A: "Alpha"}, days=3650))
+    assert res["new_matches"] == 1 and res["errors"] == 0
+    assert database.gamerpics() == {}
+
+
+def test_gamerpics_only_for_active_members(database):
+    database.sync_players({A: "Alpha", B: "Bravo"})
+    database.save_gamerpics({A: "https://x.test/a.png", B: "https://x.test/b.png"})
+    database.sync_players({A: "Alpha"})                      # Bravo left the group
+    assert database.gamerpics() == {"alpha": "https://x.test/a.png"}

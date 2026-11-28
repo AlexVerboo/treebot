@@ -22,6 +22,9 @@ comes back) automatically gets INGEST_NEW_MEMBER_DAYS of history on the next run
 
 Only Trees in Space members are stored (not opponents).
 
+Every run also refreshes the members' Xbox gamerpics (players.gamerpic) for the Members
+page: one profile request per 50 members. If it fails the ingestion carries on.
+
 Environment: DATABASE_URL plus the same Halo / Google variables as records_updater.py.
   INGEST_HOURS            (optional, default 48) normal lookback
   INGEST_NEW_MEMBER_DAYS  (optional, default 30) lookback for new / returning members
@@ -43,6 +46,7 @@ HOURS = float(os.getenv("INGEST_HOURS", "48"))
 NEW_MEMBER_DAYS = float(os.getenv("INGEST_NEW_MEMBER_DAYS", "30"))
 MAX_PAGES = int(os.getenv("INGEST_MAX_PAGES", "40"))
 PAGE = 25
+GAMERPIC_BATCH = 50
 RANKED = re.compile(r"\s*-\s*ranked\b.*$", re.I)
 
 
@@ -199,6 +203,30 @@ class _Names:
         return self.cache[key]
 
 
+async def refresh_gamerpics(client, xuids):
+    """Saves each member's gamerpic URL (208x208). Never raises: returns how many changed."""
+    xuids = [str(x) for x in xuids]
+    pics = {}
+    for i in range(0, len(xuids), GAMERPIC_BATCH):
+        batch = xuids[i:i + GAMERPIC_BATCH]
+        try:
+            users = await api(client.profile.get_users_by_id, batch)
+        except Exception as e:
+            log(f"  (could not read gamerpics: {short_err(e)})")
+            continue
+        for u in users:
+            url = getattr(getattr(u, "gamerpic", None), "medium", "") or ""
+            if url.startswith("https://"):
+                pics[str(u.xuid)] = url
+    try:
+        changed = db.save_gamerpics(pics)
+    except Exception as e:
+        log(f"  (could not save gamerpics: {short_err(e)})")
+        return 0
+    log(f"Gamerpics: {len(pics)} read, {changed} changed")
+    return changed
+
+
 async def run(client, members, source="manual", hours=None, days=None, only=None):
     """Ingests matches for `members` ({xuid: gamertag}). `only`: gamertag to backfill alone.
     Returns {"new_matches", "new_rows", "fetched", "errors"}."""
@@ -213,6 +241,7 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
     newcomers = set(db.sync_players(members))
     if newcomers:
         log(f"New or returning members: {', '.join(members[x] for x in newcomers)}")
+    await refresh_gamerpics(client, list(target))
 
     default_since = now - (dt.timedelta(days=days) if days else dt.timedelta(hours=hours or HOURS))
     newcomer_since = min(default_since, now - dt.timedelta(days=NEW_MEMBER_DAYS))

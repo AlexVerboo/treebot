@@ -153,6 +153,28 @@ def sync_players(members):
     return [str(x) for x in wanted if before.get(x) is not True]
 
 
+def save_gamerpics(pics):
+    """pics: {xuid (str|int): image URL}. Only rows whose URL changed are written. Returns that count."""
+    if not pics:
+        return 0
+    n = 0
+    with connection() as conn, conn.transaction():
+        for xuid, url in pics.items():
+            cur = conn.execute(
+                "UPDATE players SET gamerpic = %s, gamerpic_at = now() "
+                "WHERE xuid = %s AND gamerpic IS DISTINCT FROM %s", (url, int(xuid), url))
+            n += cur.rowcount
+    return n
+
+
+def gamerpics():
+    """{gamertag key (lowercase, no spaces): URL} of the active members that have one."""
+    with connection() as conn:
+        rows = conn.execute("SELECT gamertag, gamerpic FROM players "
+                            "WHERE active AND gamerpic IS NOT NULL").fetchall()
+    return {"".join(gt.lower().split()): url for gt, url in rows}
+
+
 def import_players(rows):
     """One-time import: rows = [(xuid, gamertag, active)]. Existing rows are left alone."""
     with connection() as conn, conn.transaction():

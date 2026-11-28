@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trees in Space Members</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: header + search, then a grid of member cards (gamerpic, gamertag, role tags). */
+  --sky: #0c1424;
+  --panel: #131e33;
+  --line: #24324f;
+  --text: #e6ecf5;
+  --muted: #8d9bb5;
+  --leaf: #5fd08a;
+  --gold: #f0b94a;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent 51%),
+                    radial-gradient(1px 1px at 70% 10%, #ffffff44 50%, transparent 51%),
+                    radial-gradient(1px 1px at 85% 60%, #ffffff33 50%, transparent 51%),
+                    radial-gradient(1px 1px at 40% 80%, #ffffff33 50%, transparent 51%);
+  background-size: 260px 260px;
+  color: var(--text);
+  font: 15px/1.5 var(--font-body);
+}
+a { color: var(--leaf); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 24px; }
+header { display: grid; gap: 6px; }
+h1 { font: 700 clamp(28px, 5vw, 40px)/1.1 var(--font-display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h1 span { color: var(--leaf); }
+.sub { color: var(--muted); margin: 0; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.bar input {
+  font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 12px; min-width: min(280px, 100%);
+}
+.bar input:focus { outline: 2px solid var(--leaf); outline-offset: 1px; }
+.count { color: var(--muted); font-size: 13px; }
+.members { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.member {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+  display: grid; grid-template-columns: 64px 1fr; gap: 4px 12px; align-items: center;
+  text-decoration: none; color: var(--text); transition: border-color .15s, transform .15s;
+}
+.member:hover, .member:focus-visible { border-color: var(--leaf); transform: translateY(-1px); outline: none; }
+.pic {
+  grid-row: span 2; width: 64px; height: 64px; border-radius: 50%; object-fit: cover;
+  background: #0f182b; border: 2px solid var(--line);
+}
+.member:hover .pic { border-color: var(--leaf); }
+.initials {
+  display: grid; place-items: center; font: 700 22px var(--font-display); color: var(--leaf);
+}
+.gt { font: 700 16px/1.2 var(--font-display); overflow-wrap: anywhere; align-self: end; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; align-self: start; min-height: 18px; }
+.tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.empty { color: var(--muted); }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+{% set active = "members" %}{% include "_sitebar.html" %}
+<div class="wrap">
+  <header>
+    <h1>Trees in <span>Space</span> Members</h1>
+    <p class="sub">Every Tree in the group. Click a card for that Tree’s stats page.</p>
+  </header>
+
+  <div class="bar">
+    <input id="q" type="search" placeholder="Search a gamertag" aria-label="Search a gamertag">
+    <span class="count" id="count"></span>
+  </div>
+
+  <section class="members" id="members" aria-label="Members"></section>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+const DATA = {{ data_json|safe }};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const key = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
+const initials = (gt) => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
+const members = [...DATA.members].sort((a, b) => a.gamertag.localeCompare(b.gamertag, undefined, {sensitivity: "base"}));
+
+function avatar(m) {
+  const ini = esc(initials(m.gamertag));
+  if (!m.gamerpic) return `<span class="pic initials" aria-hidden="true">${ini}</span>`;
+  // If the picture fails to load, show the initials instead.
+  return `<img class="pic" src="${esc(m.gamerpic)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${ini}"
+    onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'pic initials', textContent: this.dataset.i}))">`;
+}
+
+function render() {
+  const q = key($("q").value);
+  const list = members.filter(m => !q || key(m.gamertag).includes(q));
+  $("count").textContent = `${list.length} of ${members.length} Trees`;
+  $("members").innerHTML = list.length ? list.map(m => `
+    <a class="member" href="/player/${encodeURIComponent(m.gamertag)}">
+      ${avatar(m)}
+      <span class="gt">${esc(m.gamertag)}</span>
+      <span class="tags">${(m.roles || []).map(r => `<span class="tag">${esc(r)}</span>`).join("")}</span>
+    </a>`).join("") : `<p class="empty">No Tree matches “${esc($("q").value)}”.</p>`;
+}
+
+$("q").addEventListener("input", render);
+$("footer").textContent = `Members from the Trees in Space sheet; pictures from Xbox. Updated ${DATA.updated}.`;
+render();
+</script>
+</body>
+</html>
