@@ -42,6 +42,7 @@
 ### Small fixes
 - **One Flag records show the score too:** `3-0 / 11:48` (still ranked by time; old `11:48` rows compare fine).
 - **snakemagic!** links to `https://snakemagic.com` now that HTTPS is enforced.
+- **Members page** (`/members`, `/api/members`): a card per member with their Xbox gamerpic (initials when there is none) and role tags, with search. "Members" is now in the top bar on every page; the old Members tab on the records page was removed (the "trees in the group" tile links to the new page). The player page shows the gamerpic too. Ingestion saves the gamerpics (migration `003_gamerpics`, one Halo profile request per 50 members; a failure never stops the ingestion).
 
 ## 1.0.0 (frozen 18 Nov 2026)
 - Release: https://github.com/AlexVerboo/treebot/releases/tag/v1.0.0

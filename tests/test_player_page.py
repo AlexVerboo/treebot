@@ -124,3 +124,46 @@ def test_routes_with_database(web, database, monkeypatch):
     assert j["trend_summary"]["games"] == 8
     r = web.get("/player/Ghost")
     assert r.status_code == 404 and b"know that Tree" in r.data
+
+
+# ---------- Members page ----------
+def _sheet_members(monkeypatch):
+    import sheets
+    monkeypatch.setattr(sheets, "get_members", lambda: [
+        {"gamertag": "Alpha One", "profile": "https://example.test/a"},
+        {"gamertag": "Bravo", "profile": ""}])
+    monkeypatch.setattr(sheets, "get_roles", lambda: (["Roamer"], {"alpha one": ["Roamer"]}))
+
+
+def test_members_page_without_database_uses_initials(web, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    _sheet_members(monkeypatch)
+    j = web.get("/api/members").get_json()
+    assert [m["gamertag"] for m in j["members"]] == ["Alpha One", "Bravo"]
+    assert j["members"][0]["roles"] == ["Roamer"] and j["members"][0]["gamerpic"] == ""
+    r = web.get("/members")
+    assert r.status_code == 200 and b"Bravo" in r.data and b'href="/members" aria-current="page"' in r.data
+
+
+def test_members_page_with_gamerpics(web, database, monkeypatch):
+    _sheet_members(monkeypatch)
+    database.sync_players({"101": "Alpha One", "102": "Bravo"})
+    database.save_gamerpics({"101": "https://x.test/alpha.png"})
+    pics = {m["gamertag"]: m["gamerpic"] for m in web.get("/api/members").get_json()["members"]}
+    assert pics == {"Alpha One": "https://x.test/alpha.png", "Bravo": ""}
+
+
+def test_player_page_shows_gamerpic(web, database, monkeypatch):
+    _seed(database, dt.datetime.now(UTC))
+    database.save_gamerpics({"101": "https://x.test/alpha.png"})
+    monkeypatch.setattr(bot, "_roles_for", lambda gt: [])
+    monkeypatch.setattr(bot, "_profile_for", lambda gt: "")
+    r = web.get("/player/Alpha%20One")
+    assert r.status_code == 200 and b"https://x.test/alpha.png" in r.data
+
+
+def test_members_link_is_in_the_top_bar(web, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(bot, "site_data", lambda: {"records": {}, "members": [], "updated": "now"})
+    r = web.get("/")
+    assert r.status_code == 200 and b'<a href="/members">Members</a>' in r.data

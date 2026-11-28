@@ -235,6 +235,50 @@ def _gt_key(gt):
     return "".join((gt or "").lower().split())
 
 
+def _gamerpics():
+    """{gamertag key: gamerpic URL} from the DB. Empty if there is no DB or it fails:
+    the pages then show initials instead of the picture."""
+    if not db.enabled():
+        return {}
+    try:
+        return db.gamerpics()
+    except Exception as e:
+        log(f"Could not read gamerpics: {e!r}")
+        return {}
+
+
+def members_data():
+    members = sheets.get_members()
+    try:
+        _, tags = sheets.get_roles()
+    except Exception as e:
+        log(f"Could not read roles for the members page: {e!r}")
+        tags = {}
+    tags = {_gt_key(gt): t for gt, t in tags.items()}
+    pics = _gamerpics()
+    return {
+        "members": [{"gamertag": m["gamertag"], "profile": m["profile"],
+                     "roles": tags.get(_gt_key(m["gamertag"]), []),
+                     "gamerpic": pics.get(_gt_key(m["gamertag"]), "")} for m in members],
+        "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+    }
+
+
+@app.route("/members", methods=['GET'])
+def members_page():
+    try:
+        data = members_data()
+    except Exception as e:
+        log(f"Error leyendo miembros: {e!r}")
+        return "Trees in Space! (members unavailable right now)", 503
+    return render_template("members.html", data_json=json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+
+
+@app.route("/api/members", methods=['GET'])
+def api_members():
+    return jsonify(members_data())
+
+
 def _roles_for(gamertag):
     _, tags = sheets.get_roles()
     return next((t for gt, t in tags.items() if _gt_key(gt) == _gt_key(gamertag)), [])
@@ -270,6 +314,7 @@ def player_view(gamertag):
     if data is None:
         return render_template("player.html", data_json="null", gamertag=gamertag,
                                error=_PLAYER_ERRORS[status]), status
+    data["gamerpic"] = _gamerpics().get(_gt_key(data["gamertag"]), "")
     return render_template("player.html", gamertag=data["gamertag"], error="",
                            data_json=json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
 

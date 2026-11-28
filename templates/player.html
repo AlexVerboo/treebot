@@ -82,13 +82,20 @@ a { color: var(--leaf); }
 .error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
 footer { color: var(--muted); font-size: 13px; }
 [hidden] { display: none !important; }
+.who { display: flex; align-items: center; gap: 16px; }
+.who .pic { flex: none; width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--leaf);
+  background: #0f182b center / cover no-repeat; display: grid; place-items: center;
+  font: 700 24px var(--font-display); color: var(--leaf); }
 </style>
 </head>
 <body>
 {% set active = "" %}{% include "_sitebar.html" %}
 <div class="wrap">
   <header>
-    <h1 id="name">{{ gamertag }}</h1>
+    <div class="who">
+      {% if not error %}<span class="pic" id="pic" aria-hidden="true"></span>{% endif %}
+      <h1 id="name">{{ gamertag }}</h1>
+    </div>
     <p class="sub" id="sub"></p>
     <div class="tags" id="roles"></div>
   </header>
@@ -163,6 +170,7 @@ const fmt = (v, d = 2) => v === null || v === undefined ? "—" : Number(v).toLo
 const signed = (v, d = 2) => v === null || v === undefined ? "—" : (v > 0 ? "+" : "") + fmt(v, d);
 const pct = v => v === null || v === undefined ? "—" : fmt(v, 1) + "%";
 const TZ = "America/Mexico_City";
+const initials = (gt) => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
 
 function render() {
   if (!DATA) return;
@@ -174,6 +182,16 @@ function render() {
   $("sub").innerHTML = `Last played ${esc(last)} (Mexico City)` +
     (DATA.active ? "" : " · former member") +
     (DATA.profile ? ` · <a href="${esc(DATA.profile)}" target="_blank" rel="noopener">Halo Tracker ↗</a>` : "");
+  const pic = $("pic");
+  if (DATA.gamerpic) {
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => { pic.style.backgroundImage = `url("${img.src}")`; };
+    img.onerror = () => { pic.textContent = initials(DATA.gamertag); };
+    img.src = DATA.gamerpic;
+  } else {
+    pic.textContent = initials(DATA.gamertag);
+  }
   $("roles").innerHTML = DATA.roles.map(r => `<span class="tag">${esc(r)}</span>`).join("");
 
   const vs = (mine, group, d = 2, lowIsGood = false) => {
