@@ -46,7 +46,8 @@
 - **6 am recap** ([`morning_ggs.py`](morning_ggs.py)): new `morning` job in [`scheduler.py`](scheduler.py) (`MORNING_RUN_UTC`, 06:00 Mexico City) starts **Ingest matches** with `source=morning`; if the night had group games and nobody said ggs, the recap is posted. Off until the repository variable `MORNING_GGS` is `1`. Never twice (reserved in `game_nights.auto_posted_at`, released if GroupMe fails), never after 10:00. **Database** → `morning-preview` prints it.
 - **Night job at 02:47** Mexico City (`NIGHT_RUN_UTC` 08:47 UTC; the group now plays until ~2 am), cron backup too. The night and morning jobs share `ingest.yml`, so its run name now carries the source and each job only counts its own runs.
 - **Pages:** `/calendar` (month view, nights shaded by number of games, month navigation; `/api/calendar?month=YYYY-MM`) and `/night/<YYYY-MM-DD>` (who came with gamerpics and links, W‑L‑T, games, leaders and that night's awards; `/api/night/<date>`). Only who came is shown. "Calendar" in the top bar; "nights played (30 days)" on the player page.
-- **Tests:** 109 `pytest` tests (night edges at 16:00 / 10:00 and across months, ggs the next day, the 6 am rule with and without ggs and against double posting, the pages).
+- **Follow-up:** on `/night` the awards card no longer stretches with an empty gap next to a taller leaders card, and **Database** → `morning-preview` with no date shows the last night with group games (it used to pick tonight, which has none in the afternoon).
+- **Tests:** 110 `pytest` tests (night edges at 16:00 / 10:00 and across months, ggs the next day, the 6 am rule with and without ggs and against double posting, the pages).
 
 ### Small fixes
 - **One Flag records show the score too:** `3-0 / 11:48` (still ranked by time; old `11:48` rows compare fine).
