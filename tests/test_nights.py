@@ -252,6 +252,17 @@ def test_morning_time_limits_and_switch(database, morning, monkeypatch):
     assert morning == []
 
 
+def test_morning_preview_without_date_shows_the_last_night_played(database, monkeypatch):
+    friday(database)
+    monkeypatch.delenv("MORNING_GGS", raising=False)
+    shown = []
+    monkeypatch.setattr(morning_ggs, "log", shown.append)
+    # Sunday 4 pm: "tonight" (Sunday) has no games, the preview falls back to Friday
+    assert morning_ggs.run(now=cdmx(2026, 11, 29, 16, 3), dry_run=True) == "dry-run"
+    assert any("GGs — Fri Nov 27" in line for line in shown)
+    assert database.get_night(FRI)["auto_posted_at"] is None     # a preview reserves nothing
+
+
 # ---------- pages ----------
 @pytest.fixture
 def web():

@@ -8,7 +8,7 @@ nights, and then runs this script when the repository variable MORNING_GGS is 1.
 
     python morning_ggs.py                     # last night
     python morning_ggs.py --night 2026-11-27  # a given night
-    python morning_ggs.py --dry-run           # print, do not post or reserve
+    python morning_ggs.py --dry-run           # print the last night with group games; no post
 
 Rules:
   - The night must have group games (nights.py).
@@ -67,6 +67,11 @@ def run(night_date=None, now=None, dry_run=False, sender=post):
     """Returns what happened: 'off', 'too-early', 'too-late', 'no-games', 'ggs-said',
     'already-posted', 'dry-run', 'posted'."""
     now = now or dt.datetime.now(dt.timezone.utc)
+    if night_date is None and dry_run:
+        # A preview without a date shows the last night with group games (at 4 pm "tonight"
+        # has none yet). The real 6 am run always uses last night.
+        latest = db.latest_night(nights.night_of(now))
+        night_date = latest["night_date"] if latest else None
     night_date = night_date or nights.night_of(now)
     if not (enabled() or dry_run):
         log("MORNING_GGS is off: nothing to do.")
