@@ -39,6 +39,15 @@
 - **mystats!** adds a link to your own page (where the "to work on" lists live; they never go to GroupMe).
 - **Tests:** 80 `pytest` tests.
 
+### Phase 3.5 — Game-night calendar
+- **One definition of "a night"** ([`nights.py`](nights.py)): 16:00 to 10:00 Mexico City, used by the awards, `ggs`, the 6 am recap and the pages, so they always agree.
+- **`game_nights` and `night_attendance` tables** (migration `004_game_nights`): one row per night with W‑L‑T and the recap (matches + leaders) as JSONB, plus who came. Rebuilt from the database only (never Halo) after every ingestion and in the 6 am job; **Database** → `nights-backfill` loads the history.
+- **`ggs` works the next day:** it recaps tonight if tonight has group games, otherwise the most recent night that does. The title carries the date ("GGs — Fri Nov 27") and the message ends with a link to `/night/<date>`. The bot writes down when ggs was said (only between 16:00 and 06:00 counts).
+- **6 am recap** ([`morning_ggs.py`](morning_ggs.py)): new `morning` job in [`scheduler.py`](scheduler.py) (`MORNING_RUN_UTC`, 06:00 Mexico City) starts **Ingest matches** with `source=morning`; if the night had group games and nobody said ggs, the recap is posted. Off until the repository variable `MORNING_GGS` is `1`. Never twice (reserved in `game_nights.auto_posted_at`, released if GroupMe fails), never after 10:00. **Database** → `morning-preview` prints it.
+- **Night job at 02:47** Mexico City (`NIGHT_RUN_UTC` 08:47 UTC; the group now plays until ~2 am), cron backup too. The night and morning jobs share `ingest.yml`, so its run name now carries the source and each job only counts its own runs.
+- **Pages:** `/calendar` (month view, nights shaded by number of games, month navigation; `/api/calendar?month=YYYY-MM`) and `/night/<YYYY-MM-DD>` (who came with gamerpics and links, W‑L‑T, games, leaders and that night's awards; `/api/night/<date>`). Only who came is shown. "Calendar" in the top bar; "nights played (30 days)" on the player page.
+- **Tests:** 109 `pytest` tests (night edges at 16:00 / 10:00 and across months, ggs the next day, the 6 am rule with and without ggs and against double posting, the pages).
+
 ### Small fixes
 - **One Flag records show the score too:** `3-0 / 11:48` (still ranked by time; old `11:48` rows compare fine).
 - **snakemagic!** links to `https://snakemagic.com` now that HTTPS is enforced.

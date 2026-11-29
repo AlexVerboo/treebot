@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       hours:
-        description: "Horas hacia atrás que cuentan como 'esta noche'"
+        description: "Solo si la DB falla: horas hacia atrás a pedirle a Halo"
         default: "10"
         type: string
       dry_run:
@@ -43,6 +43,7 @@ jobs:
           DATABASE_URL: ${{ secrets.NEON_PROD_POOLER }}
           GGS_HOURS: ${{ inputs.hours || '10' }}
           GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '2' }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
       - name: Alert on failure
         if: failure()

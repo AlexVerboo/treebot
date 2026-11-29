@@ -384,6 +384,159 @@ def awards_for(night_date):
 
 
 # ==============================
+# Game nights (Phase 3.5)
+# ==============================
+# Mexico City evening a match belongs to: shift the local time back 16 h, so 16:00 becomes
+# midnight of the same date. nights.py then filters by the exact 16:00-10:00 window.
+_NIGHT_OF = "((start_time AT TIME ZONE 'America/Mexico_City') - interval '16 hours')::date"
+
+
+def all_player_xuids():
+    """Every member ever stored (active or not), so old nights keep who came."""
+    with connection() as conn:
+        return [str(r[0]) for r in conn.execute("SELECT xuid FROM players").fetchall()]
+
+
+def night_dates_with_matches(first, last):
+    """Night dates in [first, last] that have at least one stored match."""
+    with connection() as conn:
+        rows = conn.execute(
+            f"SELECT DISTINCT {_NIGHT_OF} AS d FROM matches "
+            "WHERE start_time >= %s AND start_time < %s ORDER BY d",
+            (dt.datetime.combine(first, dt.time(16), CDMX),
+             dt.datetime.combine(last + dt.timedelta(days=1), dt.time(10), CDMX))).fetchall()
+    return [r[0] for r in rows if first <= r[0] <= last]
+
+
+def night_dates_saved(first, last):
+    with connection() as conn:
+        rows = conn.execute("SELECT night_date FROM game_nights WHERE night_date BETWEEN %s AND %s",
+                            (first, last)).fetchall()
+    return [r[0] for r in rows]
+
+
+def save_night(night_date, summary):
+    """Writes the recap and the attendance of one night (nights.summarize() output, or None).
+    Keeps ggs_requested_at and auto_posted_at. A night without group games only keeps a row
+    if it already had one (e.g. somebody said ggs), with games = 0."""
+    with connection() as conn, conn.transaction():
+        if summary is None:
+            conn.execute("DELETE FROM night_attendance WHERE night_date = %s", (night_date,))
+            conn.execute("UPDATE game_nights SET games = 0, wins = 0, losses = 0, ties = 0, "
+                         "first_game_at = NULL, last_game_at = NULL, summary = NULL, "
+                         "updated_at = now() WHERE night_date = %s", (night_date,))
+            return
+        conn.execute(
+            "INSERT INTO game_nights (night_date, games, wins, losses, ties, first_game_at, "
+            "last_game_at, summary, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, now()) "
+            "ON CONFLICT (night_date) DO UPDATE SET games = EXCLUDED.games, "
+            "wins = EXCLUDED.wins, losses = EXCLUDED.losses, ties = EXCLUDED.ties, "
+            "first_game_at = EXCLUDED.first_game_at, last_game_at = EXCLUDED.last_game_at, "
+            "summary = EXCLUDED.summary, updated_at = now()",
+            (night_date, summary["games"], summary["wins"], summary["losses"], summary["ties"],
+             summary["first_game_at"], summary["last_game_at"], _jsonb(summary)))
+        conn.execute("DELETE FROM night_attendance WHERE night_date = %s", (night_date,))
+        for p in summary["players"]:
+            conn.execute("INSERT INTO night_attendance (night_date, xuid, games) "
+                         "VALUES (%s, %s, %s)", (night_date, int(p["xuid"]), p["games"]))
+
+
+def record_ggs(night_date, at):
+    """Remembers the first ggs of the night (the 6 am recap is skipped when there was one).
+    Returns True if this was the first one."""
+    with connection() as conn:
+        row = conn.execute(
+            "INSERT INTO game_nights (night_date, ggs_requested_at) VALUES (%s, %s) "
+            "ON CONFLICT (night_date) DO UPDATE "
+            "SET ggs_requested_at = COALESCE(game_nights.ggs_requested_at, EXCLUDED.ggs_requested_at) "
+            "RETURNING ggs_requested_at", (night_date, at)).fetchone()
+    return row[0] == at
+
+
+def claim_morning_post(night_date):
+    """Reserves the 6 am recap: only for a night with group games, nobody said ggs, and not
+    posted yet. True only for the first caller: that one posts."""
+    with connection() as conn:
+        cur = conn.execute(
+            "UPDATE game_nights SET auto_posted_at = now() WHERE night_date = %s AND games > 0 "
+            "AND ggs_requested_at IS NULL AND auto_posted_at IS NULL", (night_date,))
+        return cur.rowcount == 1
+
+
+def release_morning_post(night_date):
+    """Undo claim_morning_post() when GroupMe failed, so the next run retries."""
+    with connection() as conn:
+        conn.execute("UPDATE game_nights SET auto_posted_at = NULL WHERE night_date = %s",
+                     (night_date,))
+
+
+_NIGHT_COLS = ("night_date", "games", "wins", "losses", "ties", "first_game_at", "last_game_at",
+               "summary", "ggs_requested_at", "auto_posted_at", "updated_at")
+
+
+def _night(row):
+    return None if row is None else dict(zip(_NIGHT_COLS, row))
+
+
+def get_night(night_date):
+    with connection() as conn:
+        return _night(conn.execute(f"SELECT {', '.join(_NIGHT_COLS)} FROM game_nights "
+                                   "WHERE night_date = %s", (night_date,)).fetchone())
+
+
+def latest_night(on_or_before):
+    """Most recent night with group games on or before that date."""
+    with connection() as conn:
+        return _night(conn.execute(
+            f"SELECT {', '.join(_NIGHT_COLS)} FROM game_nights WHERE games > 0 "
+            "AND night_date <= %s ORDER BY night_date DESC LIMIT 1", (on_or_before,)).fetchone())
+
+
+def next_night(on_or_after):
+    """Oldest night with group games on or after that date."""
+    with connection() as conn:
+        return _night(conn.execute(
+            f"SELECT {', '.join(_NIGHT_COLS)} FROM game_nights WHERE games > 0 "
+            "AND night_date >= %s ORDER BY night_date LIMIT 1", (on_or_after,)).fetchone())
+
+
+def night_attendance(night_date):
+    """[{xuid, gamertag, gamerpic, games}] of who came, most games first."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT a.xuid, p.gamertag, p.gamerpic, a.games FROM night_attendance a "
+            "JOIN players p ON p.xuid = a.xuid WHERE a.night_date = %s "
+            "ORDER BY a.games DESC, lower(p.gamertag)", (night_date,)).fetchall()
+    return [{"xuid": str(r[0]), "gamertag": r[1], "gamerpic": r[2] or "", "games": r[3]}
+            for r in rows]
+
+
+def calendar_month(first, last):
+    """[{date, games, wins, losses, ties, players}] for the nights with group games."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT g.night_date, g.games, g.wins, g.losses, g.ties, "
+            "(SELECT count(*) FROM night_attendance a WHERE a.night_date = g.night_date) "
+            "FROM game_nights g WHERE g.games > 0 AND g.night_date BETWEEN %s AND %s "
+            "ORDER BY g.night_date", (first, last)).fetchall()
+    return [{"date": r[0].isoformat(), "games": r[1], "wins": r[2], "losses": r[3],
+             "ties": r[4], "players": r[5]} for r in rows]
+
+
+def night_range():
+    """(first, last) night dates with group games, or (None, None)."""
+    with connection() as conn:
+        return tuple(conn.execute("SELECT min(night_date), max(night_date) FROM game_nights "
+                                  "WHERE games > 0").fetchone())
+
+
+def nights_played(xuid, since_date):
+    with connection() as conn:
+        return conn.execute("SELECT count(*) FROM night_attendance WHERE xuid = %s "
+                            "AND night_date >= %s", (int(xuid), since_date)).fetchone()[0]
+
+
+# ==============================
 # Player page (Phase 3)
 # ==============================
 TZ_NAME = "America/Mexico_City"

@@ -1,22 +1,28 @@
 """
-Resumen de las partidas de esta noche, para el comando "ggs" de GroupMe.
+Recap of the game night, for the "ggs" command in GroupMe.
 
-Cómo funciona:
-  1. En GroupMe alguien escribe "ggs".
-  2. El bot (app.py, en Render) contesta "crunching..." y arranca el workflow
-     "GGs summary" de GitHub Actions (necesita GH_DISPATCH_TOKEN en Render).
-  3. Este script busca las partidas de las últimas GGS_HOURS horas en las que jugaron
-     al menos GGS_MIN_PLAYERS miembros en el mismo equipo y manda el resumen a GroupMe.
+How it works:
+  1. Somebody writes "ggs" in GroupMe.
+  2. The bot (app.py, on Render) answers "counting...", writes down when ggs was said (for the
+     6 am rule, morning_ggs.py) and starts the "GGs summary" workflow (GH_DISPATCH_TOKEN).
+  3. This script stores the missing matches (ingest.py), recomputes the nights (nights.py) and
+     posts the recap of:
+       - tonight, if tonight already has group games;
+       - otherwise the most recent night with group games (a ggs said the next day works).
+     The title always carries the date ("GGs — Fri Nov 27") and the end links to
+     PUBLIC_URL/night/<YYYY-MM-DD>. The recap is the same JSON the night page shows.
 
-Variables de entorno: las mismas que records_updater.py, más
-  GGS_HOURS         (opcional, default 10) cuántas horas hacia atrás cuentan como "esta noche"
-  GGS_MIN_PLAYERS   (opcional, default 2) miembros mínimos juntos para contar la partida
-  DRY_RUN=1         (opcional) imprime el resumen sin mandarlo a GroupMe
-  DATABASE_URL      (opcional, v2.0) si está, primero guarda en la DB las partidas que falten
-                    (ingest.py) y arma el resumen desde la DB; a Halo solo se le piden las
-                    partidas que no estaban guardadas. Si la DB falla: alerta y se usa Halo
-                    directo, como en la v1.
-Requiere Python 3.11+ (SPNKr).
+A "night" is 16:00 to 10:00 Mexico City (nights.py). A group game has at least
+GGS_MIN_PLAYERS members on the same team.
+
+Environment: the same as records_updater.py, plus
+  DATABASE_URL      the recap comes from the DB. If the DB fails (or is not set): alert and
+                    fall back to asking Halo for the last GGS_HOURS hours, as in v1.
+  GGS_HOURS         (optional, default 10) only for that fallback
+  GGS_MIN_PLAYERS   (optional, default 2) members together for a game to count
+  PUBLIC_URL        (optional, default https://treesinspace.net) for the night link
+  DRY_RUN=1         (optional) print the recap instead of posting it
+Requires Python 3.11+ (SPNKr).
 """
 
 import asyncio
@@ -29,6 +35,7 @@ import requests
 
 import alerts
 import db
+import nights
 from records_updater import (MODE_NAMES, api, clean_map_name, log, resolve_members,
                              short_err)
 
@@ -142,67 +149,42 @@ async def build_summary(client, members, since):
     return games, totals
 
 
-def summary_from_db(matches):
-    """Same output as build_summary(), from db.matches_since() rows."""
-    games, totals = [], {}
-    for m in matches:
-        by_team = {}
-        for p in m["players"]:
-            by_team.setdefault(p["team_id"], []).append(p)
-        if not by_team:
-            continue
-        team_id, squad = max(by_team.items(), key=lambda kv: len(kv[1]))
-        if len(squad) < MIN_PLAYERS:
-            continue
-        team = next((t for t in m["teams"] if t["team_id"] == team_id), None)
-        others = [t for t in m["teams"] if t["team_id"] != team_id]
-        outcome = team["outcome"] if team else squad[0]["outcome"]
-        mine = (team["score"] or 0) if team else 0
-        theirs = max(((t["score"] or 0) for t in others), default=0)
-        games.append({
-            "ranked": bool(m["ranked"]),
-            "win": outcome == "win", "tie": outcome == "tie",
-            "map": m["map"] or "?", "mode": m["mode"],
-            "score": f"{mine}-{theirs}",
-        })
-        for p in squad:
-            if p["kills"] is None:
-                continue
-            t = totals.setdefault(p["gamertag"], {"games": 0, "wins": 0, "kills": 0,
-                                                  "deaths": 0, "assists": 0, "damage": 0})
-            t["games"] += 1
-            t["wins"] += outcome == "win"
-            t["kills"] += p["kills"] or 0
-            t["deaths"] += p["deaths"] or 0
-            t["assists"] += p["assists"] or 0
-            t["damage"] += p["damage_dealt"] or 0
-    return games, totals
+def recap_since(now):
+    """Start of the lookback for the ingestion: the start of last night, so a ggs said the
+    next afternoon (or early the next evening) still has every game of that night."""
+    return nights.window(nights.night_of(now) - dt.timedelta(days=1))[0]
 
 
-async def summary_with_db(client, members, since):
-    """Stores the missing matches, then builds the recap from the DB.
-    Falls back to asking Halo directly (v1 behavior) if the DB fails."""
+async def recap_with_db(client, members, now):
+    """Stores the missing matches, recomputes the nights and returns the message.
+    Raises if the DB fails (main() then falls back to Halo)."""
     import ingest
-    try:
-        await ingest.run(client, members, source="ggs",
-                         hours=(dt.datetime.now(dt.timezone.utc) - since).total_seconds() / 3600)
-        return summary_from_db(db.matches_since(since, list(members)))
-    except Exception as e:
-        log(f"Database unavailable ({e!r}); building the recap straight from Halo")
-        alerts.send(f"ggs: database unavailable ({type(e).__name__}), used Halo directly",
-                    key="db-ggs")
-        return await build_summary(client, members, since)
+    since = recap_since(now)
+    await ingest.run(client, members, source="ggs",
+                     hours=(now - since).total_seconds() / 3600, recompute_nights=False)
+    nights.recompute_range(since, now)
+    return recap_message(now)
 
 
-def format_summary(games, totals):
+def recap_message(now):
+    night, summary = nights.recap_night(now)
+    if not summary:
+        return ("No Trees in Space games lately 🌴😴 "
+                f"(I only count games with {MIN_PLAYERS}+ Trees on the same team)")
+    return nights.format_recap(night, summary)
+
+
+def format_summary(games, totals, night=None):
+    """v1 format, used only when the database is unavailable (recap straight from Halo)."""
     if not games:
         return (f"No Trees in Space games in the last {HOURS:g} hours 🌴😴 "
-                "(I only count games with 2+ Trees on the same team)")
+                f"(I only count games with {MIN_PLAYERS}+ Trees on the same team)")
     wins = sum(g["win"] for g in games)
     ties = sum(g["tie"] for g in games)
     losses = len(games) - wins - ties
     record = f"{wins}W - {losses}L" + (f" - {ties}T" if ties else "")
-    out = [f"🌴 GGs! Tonight's recap: {len(games)} games, {record}", ""]
+    night = night or nights.night_of(dt.datetime.now(dt.timezone.utc))
+    out = [f"🌴 GGs — {nights.label(night)}: {len(games)} games, {record}", ""]
     for g in games[-15:]:
         icon = "✅" if g["win"] else ("➖" if g["tie"] else "❌")
         ranked = " (Ranked)" if g["ranked"] else ""
@@ -235,12 +217,27 @@ def format_summary(games, totals):
     return "\n".join(out)
 
 
+async def recap(client, members, now):
+    """The message to post: from the database, or straight from Halo if the DB fails."""
+    if db.enabled():
+        try:
+            return await recap_with_db(client, members, now)
+        except Exception as e:
+            log(f"Database unavailable ({e!r}); building the recap straight from Halo")
+            alerts.send(f"ggs: database unavailable ({type(e).__name__}), used Halo directly",
+                        key="db-ggs")
+    games, totals = await build_summary(client, members, now - dt.timedelta(hours=HOURS))
+    for gt, t in sorted(totals.items(), key=lambda kv: -kv[1]["games"]):
+        log(f"  {gt}: {t}")
+    return format_summary(games, totals)
+
+
 async def main():
     from aiohttp import ClientSession
     from spnkr import AzureApp, HaloInfiniteClient
     import halo_auth
 
-    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=HOURS)
+    now = dt.datetime.now(dt.timezone.utc)
     app = AzureApp(os.environ["AZURE_CLIENT_ID"], os.environ["AZURE_CLIENT_SECRET"],
                    "https://localhost")
     async with ClientSession() as session:
@@ -250,13 +247,7 @@ async def main():
                                     clearance_token=player.clearance_token.token,
                                     requests_per_second=4)
         members = await resolve_members(client)
-        if db.enabled():
-            games, totals = await summary_with_db(client, members, since)
-        else:
-            games, totals = await build_summary(client, members, since)
-    for gt, t in sorted(totals.items(), key=lambda kv: -kv[1]["games"]):
-        log(f"  {gt}: {t}")
-    post(format_summary(games, totals))
+        post(await recap(client, members, now))
 
 
 if __name__ == "__main__":

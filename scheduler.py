@@ -13,8 +13,15 @@ Jobs:
   daily  "Update Halo records"  DAILY_RUN_UTC  (default 06:17 UTC = 00:17 Mexico City).
          The workflow skips itself if it already ran today.
   night  "Ingest matches" with source=night, which then posts the Night awards
-         NIGHT_RUN_UTC (default 07:47 UTC = 01:47 Mexico City, after the session).
+         NIGHT_RUN_UTC (default 08:47 UTC = 02:47 Mexico City; the group plays until ~2 am).
          Set NIGHT_RUN_UTC=off to turn it off. awards.py never posts the same night twice.
+  morning "Ingest matches" with source=morning: a last ingestion, then the 6 am recap if
+         nobody said ggs (morning_ggs.py, repository variable MORNING_GGS=1)
+         MORNING_RUN_UTC (default 12:00 UTC = 06:00 Mexico City). "off" turns it off.
+         morning_ggs.py never posts the same night twice.
+
+night and morning start the same workflow, so each one only counts its own runs: the workflow's
+run name says which ("Ingest matches (morning)"; run-name in ingest.yml).
 """
 
 import datetime as dt
@@ -30,11 +37,17 @@ GH_REPO = os.getenv("GH_REPO", "AlexVerboo/treebot")
 CHECK_EVERY = 300  # seconds between checks against the GitHub API (per job)
 
 
+def _off(value):
+    return value.lower() in ("off", "0", "no", "false")
+
+
 class Job:
-    def __init__(self, name, workflow, at_utc, inputs=None, label=None):
+    def __init__(self, name, workflow, at_utc, inputs=None, label=None, counts=None):
         self.name, self.workflow, self.at_utc = name, workflow, at_utc
         self.inputs = inputs or {}
         self.label = label or workflow
+        # counts(run) -> does this earlier run already cover the job? (default: any run)
+        self.counts = counts or (lambda run: True)
         self.done_date = None
         self.last_check = 0.0
         self.lock = threading.Lock()
@@ -47,11 +60,21 @@ class Job:
 def _jobs():
     jobs = [Job("daily", os.getenv("DAILY_WORKFLOW", "update-records.yml"),
                 os.getenv("DAILY_RUN_UTC", "06:17"), label="Update Halo records")]
-    night = (os.getenv("NIGHT_RUN_UTC") or "07:47").strip()
-    if night.lower() not in ("off", "0", "no", "false"):
-        jobs.append(Job("night", os.getenv("NIGHT_WORKFLOW", "ingest.yml"), night,
-                        inputs={"source": "night"}, label="Ingest matches (night)"))
+    ingest = os.getenv("NIGHT_WORKFLOW", "ingest.yml")
+    night = (os.getenv("NIGHT_RUN_UTC") or "08:47").strip()
+    if not _off(night):
+        jobs.append(Job("night", ingest, night, inputs={"source": "night"},
+                        label="Ingest matches (night)",
+                        counts=lambda run: not is_morning_run(run)))
+    morning = (os.getenv("MORNING_RUN_UTC") or "12:00").strip()
+    if not _off(morning):
+        jobs.append(Job("morning", ingest, morning, inputs={"source": "morning"},
+                        label="Ingest matches (morning)", counts=is_morning_run))
     return {j.name: j for j in jobs}
+
+
+def is_morning_run(run):
+    return "(morning)" in (run.get("display_title") or run.get("name") or "")
 
 
 JOBS = _jobs()
@@ -119,7 +142,8 @@ def maybe_run(now=None, token=None, http=requests, clock=time.time, job="daily")
             return "wait"
         j.last_check = clock()
         try:
-            if runs_since(token, target, http=http, workflow=j.workflow):
+            if any(j.counts(r) for r in runs_since(token, target, http=http,
+                                                    workflow=j.workflow)):
                 j.done_date = now.date()
                 return "already-ran"
             dispatch(token, http=http, workflow=j.workflow, inputs=j.inputs)

@@ -127,38 +127,7 @@ def test_ingest_run_is_logged(database):
     assert info["last_ingest"]["new_matches"] == 1
 
 
-# ---------- ggs from the database ----------
-def test_ggs_summary_from_db(database, monkeypatch):
-    import ggs_summary
-    monkeypatch.setattr(ggs_summary, "MIN_PLAYERS", 2)
-    together = match(1, T0, [(A, 0, "win", 10), (B, 0, "win", 6)])
-    solo = match(2, T0 + dt.timedelta(minutes=20), [(A, 0, "loss", 3)])
-    halo = FakeHalo({A: [solo, together], B: [together]})
-    members = {A: "Alpha", B: "Bravo"}
-    run(ingest.run(halo, members, days=3650))
-    games, totals = ggs_summary.summary_from_db(
-        database.matches_since(T0 - dt.timedelta(hours=1), list(members)))
-    assert games == [{"ranked": False, "win": True, "tie": False, "map": "Live Fire",
-                      "mode": "Slayer", "score": "50-43"}]
-    assert totals["Alpha"]["kills"] == 10 and totals["Bravo"]["games"] == 1
-    assert "1W - 0L" in ggs_summary.format_summary(games, totals)
-
-
-def test_ggs_falls_back_to_halo_when_db_fails(monkeypatch, sent_alerts):
-    import ggs_summary
-    import ingest as ingest_mod
-
-    async def broken(*a, **kw):
-        raise ConnectionError("neon down")
-
-    async def from_halo(client, members, since):
-        return ["halo"], {}
-
-    monkeypatch.setattr(ingest_mod, "run", broken)
-    monkeypatch.setattr(ggs_summary, "build_summary", from_halo)
-    games, _ = run(ggs_summary.summary_with_db(None, {}, T0))
-    assert games == ["halo"]
-    assert sent_alerts and sent_alerts[-1][1] == "db-ggs"
+# (ggs from the database: see test_nights.py)
 
 
 # ---------- snapshots and the Sheets import ----------
