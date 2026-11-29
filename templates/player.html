@@ -207,6 +207,8 @@ function render() {
     [fmt(s.dmg_pg, 0), "damage per game", vs(s.dmg_pg, g.dmg_pg, 0)],
     [pct(s.accuracy), "accuracy", vs(s.accuracy, g.accuracy, 1)],
   ];
+  if (DATA.nights_played !== null && DATA.nights_played !== undefined)
+    tiles.push([DATA.nights_played, `nights played (${c.trend_days} days)`, `<small class="vs"><a href="/calendar">calendar</a></small>`]);
   $("tiles").innerHTML = tiles.map(([v, l, x]) => `<div class="tile"><b>${v}</b><small>${l}</small>${x}</div>`).join("");
 
   $("window-note").textContent = `Last ${c.window_days} days, at least ${c.map_min_games} games on the map or mode. These never go to GroupMe: the Night awards only post the good stuff.`;

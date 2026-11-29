@@ -227,9 +227,11 @@ async def refresh_gamerpics(client, xuids):
     return changed
 
 
-async def run(client, members, source="manual", hours=None, days=None, only=None):
+async def run(client, members, source="manual", hours=None, days=None, only=None,
+              recompute_nights=True):
     """Ingests matches for `members` ({xuid: gamertag}). `only`: gamertag to backfill alone.
-    Returns {"new_matches", "new_rows", "fetched", "errors"}."""
+    Then rebuilds the game nights its window touched (nights.py, from the DB only; a failure
+    there only alerts). Returns {"new_matches", "new_rows", "fetched", "errors"}."""
     now = dt.datetime.now(dt.timezone.utc)
     if only:
         target = {x: gt for x, gt in members.items() if gt.lower() == only.lower()}
@@ -288,6 +290,9 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
     db.finish_run(run_id, status, result["new_matches"], result["new_rows"], result["errors"])
     log(f"Ingest ({source}): {result['new_matches']} new matches, {result['new_rows']} new "
         f"player rows, {result['fetched']} fetched from Halo, {result['errors']} errors")
+    if recompute_nights:
+        import nights
+        nights.recompute_after_ingest(newcomer_since if newcomers else default_since, now)
     return result
 
 
@@ -315,7 +320,7 @@ async def main(args):
 def parse_args(argv):
     p = argparse.ArgumentParser(description="Save the members' new matches into Postgres")
     p.add_argument("--source", default="manual",
-                   choices=["daily", "night", "ggs", "backfill", "manual"])
+                   choices=["daily", "night", "morning", "ggs", "backfill", "manual"])
     p.add_argument("--hours", type=float, default=None, help=f"lookback (default {HOURS:g})")
     p.add_argument("--days", type=float, default=None, help="lookback in days (backfill)")
     p.add_argument("--gamertag", default=None, help="backfill only this member")

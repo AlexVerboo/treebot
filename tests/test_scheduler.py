@@ -108,8 +108,9 @@ class RecordingGitHub(FakeGitHub):
 
 def test_night_job_dispatches_ingest_with_source_night():
     gh = RecordingGitHub()
-    assert scheduler.maybe_run(at(7, 40), token="t", http=gh, job="night") == "not-due"
-    assert scheduler.maybe_run(at(7, 50), token="t", http=gh, job="night",
+    assert scheduler.JOBS["night"].at_utc == "08:47"         # 02:47 Mexico City
+    assert scheduler.maybe_run(at(8, 40), token="t", http=gh, job="night") == "not-due"
+    assert scheduler.maybe_run(at(8, 50), token="t", http=gh, job="night",
                                clock=lambda: 1000) == "dispatched"
     assert gh.urls[-1].endswith("/workflows/ingest.yml/dispatches")
     assert gh.bodies[-1] == {"ref": "master", "inputs": {"source": "night"}}
@@ -117,15 +118,52 @@ def test_night_job_dispatches_ingest_with_source_night():
 
 def test_jobs_are_independent():
     gh = FakeGitHub()
-    res = scheduler.maybe_run_all(now=at(7, 50), token="t", http=gh, clock=lambda: 1000)
-    assert res == {"daily": "dispatched", "night": "dispatched"}
-    res = scheduler.maybe_run_all(now=at(8, 0), token="t", http=gh, clock=lambda: 2000)
-    assert res == {"daily": "done", "night": "done"}
-    assert gh.dispatched == 2
+    res = scheduler.maybe_run_all(now=at(8, 50), token="t", http=gh, clock=lambda: 1000)
+    assert res == {"daily": "dispatched", "night": "dispatched", "morning": "not-due"}
+    res = scheduler.maybe_run_all(now=at(9, 0), token="t", http=gh, clock=lambda: 2000)
+    assert res == {"daily": "done", "night": "done", "morning": "not-due"}
+    res = scheduler.maybe_run_all(now=at(12, 1), token="t", http=gh, clock=lambda: 3000)
+    assert res == {"daily": "done", "night": "done", "morning": "dispatched"}
+    assert gh.dispatched == 3
 
 
 def test_night_job_can_be_turned_off(monkeypatch):
     monkeypatch.setenv("NIGHT_RUN_UTC", "off")
     scheduler.reset()
-    assert list(scheduler.JOBS) == ["daily"]
+    assert list(scheduler.JOBS) == ["daily", "morning"]
     assert scheduler.maybe_run(at(8, 0), token="t", http=FakeGitHub(), job="night") == "no-job"
+
+
+# ---------- morning job (Phase 3.5) ----------
+def test_morning_job_dispatches_ingest_with_source_morning():
+    gh = RecordingGitHub()
+    assert scheduler.JOBS["morning"].at_utc == "12:00"       # 06:00 Mexico City
+    assert scheduler.maybe_run(at(11, 59), token="t", http=gh, job="morning") == "not-due"
+    assert scheduler.maybe_run(at(12, 0), token="t", http=gh, job="morning",
+                               clock=lambda: 1000) == "dispatched"
+    assert gh.urls[-1].endswith("/workflows/ingest.yml/dispatches")
+    assert gh.bodies[-1] == {"ref": "master", "inputs": {"source": "morning"}}
+
+
+def test_night_and_morning_runs_do_not_count_for_each_other():
+    """Both jobs start ingest.yml: a late night run must not hide the morning one (and back)."""
+    night_run = {"display_title": "Ingest matches (night)", "conclusion": "success"}
+    morning_run = {"display_title": "Ingest matches (morning)", "conclusion": "success"}
+    gh = FakeGitHub(runs=[night_run])
+    assert scheduler.maybe_run(at(12, 5), token="t", http=gh, job="morning",
+                               clock=lambda: 1000) == "dispatched"
+    scheduler.reset()
+    gh = FakeGitHub(runs=[morning_run])
+    assert scheduler.maybe_run(at(12, 5), token="t", http=gh, job="night",
+                               clock=lambda: 1000) == "dispatched"
+    scheduler.reset()
+    gh = FakeGitHub(runs=[morning_run])
+    assert scheduler.maybe_run(at(12, 5), token="t", http=gh, job="morning",
+                               clock=lambda: 1000) == "already-ran"
+    assert gh.dispatched == 0
+
+
+def test_morning_job_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("MORNING_RUN_UTC", "off")
+    scheduler.reset()
+    assert "morning" not in scheduler.JOBS

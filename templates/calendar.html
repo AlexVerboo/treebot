@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game nights · Trees in Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Same night-sky theme as the other pages. Layout: header, month navigation,
+     a 7-column month grid (nights with group games glow greener the more games), legend. */
+  --sky: #0c1424;
+  --panel: #131e33;
+  --line: #24324f;
+  --text: #e6ecf5;
+  --muted: #8d9bb5;
+  --leaf: #5fd08a;
+  --gold: #f0b94a;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent 51%),
+                    radial-gradient(1px 1px at 70% 10%, #ffffff44 50%, transparent 51%),
+                    radial-gradient(1px 1px at 85% 60%, #ffffff33 50%, transparent 51%),
+                    radial-gradient(1px 1px at 40% 80%, #ffffff33 50%, transparent 51%);
+  background-size: 260px 260px;
+  color: var(--text);
+  font: 15px/1.5 var(--font-body);
+}
+a { color: var(--leaf); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 24px; }
+header { display: grid; gap: 6px; }
+h1 { font: 700 clamp(28px, 5vw, 40px)/1.1 var(--font-display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h1 span { color: var(--leaf); }
+.sub { color: var(--muted); margin: 0; }
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nav h2 { font: 700 22px var(--font-display); margin: 0; }
+.nav a, .nav span.off {
+  font: 600 14px var(--font-display); text-decoration: none; padding: 6px 14px;
+  border: 1px solid var(--line); border-radius: 99px; color: var(--muted); white-space: nowrap;
+}
+.nav a:hover { color: var(--text); border-color: var(--leaf); }
+.nav span.off { opacity: .35; }
+.totals { color: var(--muted); font-size: 14px; margin: 0; font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.dow { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); text-align: center; padding-bottom: 2px; }
+.day {
+  min-height: 78px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
+  padding: 8px; display: grid; align-content: space-between; color: var(--text); text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.day .n { font: 600 14px var(--font-display); color: var(--muted); }
+.day .g { font: 700 15px var(--font-display); }
+.day .r { font-size: 12px; color: var(--muted); }
+.day.today { outline: 2px solid var(--gold); outline-offset: -2px; }
+.day.future { opacity: .45; }
+.day.blank { background: none; border-color: transparent; }
+a.day { transition: transform .15s, border-color .15s; }
+a.day:hover, a.day:focus-visible { transform: translateY(-1px); border-color: var(--text); outline: none; }
+a.day .n, a.day .r { color: inherit; }
+.l1, .legend i.l1 { background: color-mix(in srgb, var(--leaf) 18%, var(--panel)); border-color: color-mix(in srgb, var(--leaf) 30%, var(--line)); }
+.l2, .legend i.l2 { background: color-mix(in srgb, var(--leaf) 36%, var(--panel)); border-color: color-mix(in srgb, var(--leaf) 50%, var(--line)); }
+.l3, .legend i.l3 { background: color-mix(in srgb, var(--leaf) 58%, var(--panel)); border-color: var(--leaf); color: #07110c; }
+.l4, .legend i.l4 { background: var(--leaf); border-color: var(--leaf); color: #07110c; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.legend i { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+footer { color: var(--muted); font-size: 13px; }
+@media (max-width: 560px) {
+  .day { min-height: 54px; padding: 5px; }
+  .day .r, .day .w { display: none; }
+  .day .g { font-size: 15px; }
+}
+</style>
+</head>
+<body>
+{% set active = "calendar" %}{% include "_sitebar.html" %}
+<div class="wrap">
+  <header>
+    <h1>Game <span>nights</span></h1>
+    <p class="sub">Every night the Trees played together (2+ on the same team). Click a night for who came, the games and the leaders.</p>
+  </header>
+
+  {% if error %}
+  <div class="error"><p>{{ error }}</p><p class="sub"><a href="/calendar">Back to this month</a></p></div>
+  {% else %}
+  <div class="nav">
+    <span id="prev"></span>
+    <h2 id="title"></h2>
+    <span id="next"></span>
+  </div>
+  <p class="totals" id="totals"></p>
+  <section class="grid" id="grid" aria-label="Month"></section>
+  <div class="legend" aria-hidden="true">
+    Fewer games <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> more games
+  </div>
+  {% endif %}
+
+  <footer id="footer">A night runs from 4 pm to 10 am Mexico City; games after midnight count for the evening they started.</footer>
+</div>
+
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rec = d => `${d.wins}W-${d.losses}L` + (d.ties ? `-${d.ties}T` : "");
+
+function render() {
+  if (!DATA) return;
+  $("title").textContent = DATA.title;
+  $("prev").outerHTML = DATA.prev ? `<a href="/calendar?month=${DATA.prev}" rel="prev">← ${esc(DATA.prev)}</a>` : `<span class="off">←</span>`;
+  $("next").outerHTML = DATA.next ? `<a href="/calendar?month=${DATA.next}" rel="next">${esc(DATA.next)} →</a>` : `<span class="off">→</span>`;
+  const t = DATA.totals;
+  $("totals").textContent = t.nights
+    ? `${t.nights} game night${t.nights === 1 ? "" : "s"} · ${t.games} group games · ${rec(t)}`
+    : "No group games this month.";
+
+  const dows = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const lead = (DATA.first_weekday + 1) % 7;            // weeks start on Sunday
+  let html = dows.map(d => `<div class="dow">${d}</div>`).join("");
+  html += `<div class="day blank"></div>`.repeat(lead);
+  for (const d of DATA.days) {
+    const cls = ["day", d.level ? "l" + d.level : "", d.today ? "today" : "", d.future ? "future" : ""].join(" ");
+    if (d.games) {
+      const label = `${d.date}: ${d.games} group games, ${rec(d)}, ${d.players} Trees`;
+      html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}">
+        <span class="n">${d.day}</span><span><span class="g">${d.games}<span class="w"> game${d.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(d)} · ${d.players} 🌴</span></span></a>`;
+    } else {
+      html += `<div class="${cls}"><span class="n">${d.day}</span></div>`;
+    }
+  }
+  $("grid").innerHTML = html;
+  $("footer").textContent += ` Updated ${DATA.updated}.`;
+}
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night of {{ day }} · Trees in Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Same night-sky theme as the other pages. Layout: header with prev/next night, tiles,
+     who came (gamerpics), awards and leaders, the night's matches. */
+  --sky: #0c1424;
+  --panel: #131e33;
+  --line: #24324f;
+  --text: #e6ecf5;
+  --muted: #8d9bb5;
+  --leaf: #5fd08a;
+  --gold: #f0b94a;
+  --warn: #e98a6b;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent 51%),
+                    radial-gradient(1px 1px at 70% 10%, #ffffff44 50%, transparent 51%),
+                    radial-gradient(1px 1px at 85% 60%, #ffffff33 50%, transparent 51%),
+                    radial-gradient(1px 1px at 40% 80%, #ffffff33 50%, transparent 51%);
+  background-size: 260px 260px;
+  color: var(--text);
+  font: 15px/1.5 var(--font-body);
+}
+a { color: var(--leaf); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 24px; }
+header { display: grid; gap: 6px; }
+h1 { font: 700 clamp(28px, 5vw, 40px)/1.1 var(--font-display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h1 span { color: var(--leaf); }
+h2 { font: 700 20px var(--font-display); margin: 0; }
+.sub { color: var(--muted); margin: 0; }
+.nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.nav a, .nav span.off {
+  font: 600 13px var(--font-display); text-decoration: none; padding: 4px 12px;
+  border: 1px solid var(--line); border-radius: 99px; color: var(--muted); white-space: nowrap;
+}
+.nav a:hover { color: var(--text); border-color: var(--leaf); }
+.nav span.off { opacity: .35; }
+section { display: grid; gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.tile b { display: block; font: 700 26px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.tile small { color: var(--muted); display: block; }
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.person {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  display: grid; grid-template-columns: 48px 1fr; gap: 2px 10px; align-items: center;
+  text-decoration: none; color: var(--text); transition: border-color .15s, transform .15s;
+}
+.person:hover, .person:focus-visible { border-color: var(--leaf); transform: translateY(-1px); outline: none; }
+.pic { grid-row: span 2; width: 48px; height: 48px; border-radius: 50%; object-fit: cover; background: #0f182b; border: 2px solid var(--line); }
+.initials { display: grid; place-items: center; font: 700 17px var(--font-display); color: var(--leaf); }
+.gt { font: 700 15px/1.2 var(--font-display); overflow-wrap: anywhere; align-self: end; }
+.meta { font-size: 12px; color: var(--muted); align-self: start; font-variant-numeric: tabular-nums; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
+.panel h3 { margin: 0; font: 600 13px var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--gold); }
+.panel h3.leaf { color: var(--leaf); }
+.panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.panel li { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.panel li span:last-child { color: var(--muted); text-align: right; }
+.table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+th.num, td.num { text-align: right; }
+tr:last-child td { border-bottom: 0; }
+td.win { color: var(--leaf); font-weight: 600; } td.loss { color: var(--warn); font-weight: 600; } td.tie { color: var(--muted); font-weight: 600; }
+.empty, .note { color: var(--muted); font-size: 14px; margin: 0; }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+{% set active = "calendar" %}{% include "_sitebar.html" %}
+<div class="wrap">
+  <header>
+    <div class="nav" id="nav"><a href="/calendar?month={{ day[:7] }}">← Calendar</a></div>
+    <h1 id="title">Night of <span>{{ day }}</span></h1>
+    <p class="sub" id="sub"></p>
+  </header>
+
+  {% if error %}
+  <div class="error"><p>{{ error }}</p><p class="note"><a href="/calendar">See the calendar</a></p></div>
+  {% else %}
+  <section class="tiles" id="tiles" aria-label="The night in numbers"></section>
+
+  <section>
+    <h2>Who came</h2>
+    <div class="people" id="people"></div>
+  </section>
+
+  <section class="cards" id="cards"></section>
+
+  <section>
+    <h2>Games</h2>
+    <div class="table-box"><table>
+      <thead><tr><th>Time (Mexico City)</th><th>Result</th><th>Mode</th><th>Map</th><th class="num">Score</th></tr></thead>
+      <tbody id="games"></tbody>
+    </table></div>
+  </section>
+  {% endif %}
+
+  <footer>Group games: 2+ Trees on the same team. A night runs from 4 pm to 10 am Mexico City.</footer>
+</div>
+
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TZ = "America/Mexico_City";
+const time = iso => iso ? new Date(iso).toLocaleTimeString("en-US", {timeZone: TZ, hour: "numeric", minute: "2-digit"}) : "—";
+const initials = gt => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
+const player = gt => `/player/${encodeURIComponent(gt)}`;
+
+function avatar(p) {
+  const ini = esc(initials(p.gamertag));
+  if (!p.gamerpic) return `<span class="pic initials" aria-hidden="true">${ini}</span>`;
+  return `<img class="pic" src="${esc(p.gamerpic)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${ini}"
+    onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'pic initials', textContent: this.dataset.i}))">`;
+}
+
+function render() {
+  if (!DATA) return;
+  document.title = `${DATA.title} · Trees in Space`;
+  $("title").innerHTML = `Night of <span>${esc(DATA.title)}</span>`;
+  $("nav").innerHTML = `<a href="/calendar?month=${DATA.date.slice(0, 7)}">← Calendar</a>` +
+    (DATA.prev ? `<a href="/night/${DATA.prev}" rel="prev">‹ Previous night</a>` : `<span class="off">‹ Previous night</span>`) +
+    (DATA.next ? `<a href="/night/${DATA.next}" rel="next">Next night ›</a>` : `<span class="off">Next night ›</span>`);
+  $("sub").textContent = `First game ${time(DATA.first_game_at)}, last game ${time(DATA.last_game_at)} (Mexico City)`;
+
+  $("tiles").innerHTML = [
+    [DATA.games, "group games"],
+    [DATA.record.replace(/ /g, ""), "wins - losses" + (DATA.ties ? " - ties" : "")],
+    [DATA.attendance.length, "Trees played"],
+    [DATA.games ? Math.round(100 * DATA.wins / DATA.games) + "%" : "—", "win rate"],
+  ].map(([v, l]) => `<div class="tile"><b>${esc(v)}</b><small>${esc(l)}</small></div>`).join("");
+
+  $("people").innerHTML = DATA.attendance.map(p => `
+    <a class="person" href="${player(p.gamertag)}">
+      ${avatar(p)}
+      <span class="gt">${esc(p.gamertag)}</span>
+      <span class="meta">${p.games} game${p.games === 1 ? "" : "s"} · ${p.wins}W` +
+        (p.kd !== null ? ` · ${p.kd.toFixed(2)} K/D` : "") + `</span>
+    </a>`).join("");
+
+  let cards = "";
+  const a = DATA.awards;
+  if (a && (a.mvp || a.improved || a.duo)) {
+    const rows = [];
+    if (a.mvp) rows.push(`<li><span>👑 MVP: <a href="${player(a.mvp.gamertag)}">${esc(a.mvp.gamertag)}</a></span><span>${a.mvp.score_pg.toLocaleString("en-US")} score/game · ${a.mvp.kd.toFixed(2)} K/D</span></li>`);
+    if (a.improved) rows.push(`<li><span>📈 Most improved: <a href="${player(a.improved.gamertag)}">${esc(a.improved.gamertag)}</a></span><span>KDA ${a.improved.kda_pg > 0 ? "+" : ""}${a.improved.kda_pg}/game vs ${a.improved.baseline_kda_pg > 0 ? "+" : ""}${a.improved.baseline_kda_pg}</span></li>`);
+    if (a.duo) rows.push(`<li><span>🤝 Best duo: ${a.duo.gamertags.map(g => `<a href="${player(g)}">${esc(g)}</a>`).join(" + ")}</span><span>${a.duo.wins}-${a.duo.losses} together</span></li>`);
+    cards += `<div class="panel"><h3>🏆 Night awards</h3><ul>${rows.join("")}</ul></div>`;
+  }
+  if (DATA.leaders.length) {
+    cards += `<div class="panel"><h3 class="leaf">Leaders (per game)</h3><ul>` + DATA.leaders.map(l =>
+      `<li><span>${l.emoji} ${esc(l.label)}: <a href="${player(l.gamertag)}">${esc(l.gamertag)}</a></span><span>${esc(l.text)}</span></li>`).join("") +
+      `</ul><p class="note">Among the Trees who played at least half the night's group games.</p></div>`;
+  }
+  $("cards").innerHTML = cards;
+  $("cards").hidden = !cards;
+
+  const word = {win: "Win", loss: "Loss", tie: "Tie"};
+  $("games").innerHTML = DATA.matches.map(g => `<tr>
+    <td>${time(g.start_time)}</td><td class="${g.outcome}">${word[g.outcome] || esc(g.outcome)}</td>
+    <td>${esc(g.mode)}${g.ranked ? " (Ranked)" : ""}</td><td>${esc(g.map)}</td><td class="num">${esc(g.score)}</td></tr>`).join("");
+}
+render();
+</script>
+</body>
+</html>

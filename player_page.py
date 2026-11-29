@@ -87,7 +87,7 @@ def duos(rows, min_games, n=5):
     return out[:n]
 
 
-def build(raw, player, cfg, roles=(), profile=""):
+def build(raw, player, cfg, roles=(), profile="", nights_played=None):
     """The page's JSON. raw: db.player_data(); player: (xuid, gamertag, active)."""
     xuid, gamertag, active = player
     maps, strong_maps, weak_maps = strong_weak(raw["maps"], "map", cfg["map_min_games"])
@@ -112,6 +112,7 @@ def build(raw, player, cfg, roles=(), profile=""):
         "modes": modes, "strong_modes": strong_modes, "weak_modes": weak_modes,
         "duos": duos(raw["duos"], cfg["duo_min_games"]),
         "recent": recent,
+        "nights_played": nights_played,        # game nights attended in trend_days (calendar)
         "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
     }
 
@@ -144,7 +145,13 @@ def load(gamertag, roles_for=None, profile_for=None, now=None):
         profile = profile_for(player[1]) if profile_for else ""
     except Exception as e:                 # Sheets down: the page still works without them
         print(f"player page: Sheets unavailable ({e!r})", flush=True)
-    data = build(raw, player, cfg, roles or [], profile or "")
+    try:
+        since_day = (now - dt.timedelta(days=cfg["trend_days"])).astimezone(db.CDMX).date()
+        nights = db.nights_played(player[0], since_day)
+    except Exception as e:                 # before migration 004, or the table failed
+        print(f"player page: nights played unavailable ({e!r})", flush=True)
+        nights = None
+    data = build(raw, player, cfg, roles or [], profile or "", nights)
     with _cache_lock:
         _cache[key] = (time.time(), data)
     return data

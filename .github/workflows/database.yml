@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, awards-preview]
+        options: [status, migrate, import-sheets, backfill, nights-backfill, awards-preview, morning-preview]
         default: status
       target:
         description: "Rama de Neon"
@@ -16,7 +16,7 @@ on:
         options: [dev, production]
         default: dev
       days:
-        description: "backfill: días de historial"
+        description: "backfill / nights-backfill: días de historial"
         default: "30"
         type: string
       gamertag:
@@ -24,7 +24,7 @@ on:
         default: ""
         type: string
       night:
-        description: "awards-preview: noche YYYY-MM-DD (vacío = la última)"
+        description: "awards-preview / morning-preview: noche YYYY-MM-DD (vacío = la última)"
         default: ""
         type: string
 
@@ -73,6 +73,19 @@ jobs:
         env:
           DAYS: ${{ inputs.days }}
           GAMERTAG: ${{ inputs.gamertag }}
+      - name: Game nights from the stored matches (calendar; does not ask Halo)
+        if: inputs.task == 'nights-backfill'
+        run: python nights.py --backfill --days "$DAYS"
+        env:
+          DAYS: ${{ inputs.days }}
+          GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+      - name: Morning recap preview (does not post)
+        if: inputs.task == 'morning-preview'
+        run: python morning_ggs.py --dry-run ${NIGHT:+--night "$NIGHT"}
+        env:
+          NIGHT: ${{ inputs.night }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
+          GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
       - name: Night awards preview (does not post)
         if: inputs.task == 'awards-preview'
         run: python awards.py --dry-run ${NIGHT:+--night "$NIGHT"}

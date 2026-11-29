@@ -6,10 +6,10 @@
     python awards.py --dry-run            # print, do not post or save
     python awards.py --force              # post even if that night was already posted
 
-What counts as "the night": the Mexico City evening of night_date, from 16:00 to 10:00 the
-next morning. The group plays roughly 8 pm - 1 am, so a session past midnight still belongs
-to the evening it started. Run between 00:00 and 15:59 it means last night; from 16:00 on,
-tonight.
+What counts as "the night": nights.py (the one definition for awards, ggs and the calendar):
+the Mexico City evening of night_date, from 16:00 to 10:00 the next morning. The group plays
+roughly 8 pm - 2 am, so the awards run at 02:47 (after the session). Run between 00:00 and
+15:59 it means last night; from 16:00 on, tonight.
 
 Group games: same rule as the ggs recap: at least AWARDS_MIN_PLAYERS members on the same team.
 Only the members on that team (the "squad") compete.
@@ -57,9 +57,10 @@ import requests
 
 import alerts
 import db
+import nights
 
 CDMX = db.CDMX
-START_HOUR, END_HOUR = 16, 10
+START_HOUR, END_HOUR = nights.START_HOUR, nights.END_HOUR
 
 
 def _int(name, default):
@@ -93,16 +94,13 @@ def log(msg):
 # Pure helpers (tested without a database)
 # ==============================
 def night_of(now):
-    """Mexico City date of the evening that `now` belongs to."""
-    local = now.astimezone(CDMX)
-    return local.date() if local.hour >= START_HOUR else local.date() - dt.timedelta(days=1)
+    """Mexico City date of the evening that `now` belongs to (see nights.py)."""
+    return nights.night_of(now)
 
 
 def window(night_date):
-    """(start, end) in UTC of that night."""
-    start = dt.datetime.combine(night_date, dt.time(START_HOUR), CDMX)
-    end = dt.datetime.combine(night_date + dt.timedelta(days=1), dt.time(END_HOUR), CDMX)
-    return start.astimezone(dt.timezone.utc), end.astimezone(dt.timezone.utc)
+    """(start, end) in UTC of that night (see nights.py)."""
+    return nights.window(night_date)
 
 
 def too_late(night_date, now, deadline_hour):
@@ -116,21 +114,9 @@ def kda(t):
 
 
 def squad_games(matches, min_players):
-    """[(squad players, outcome)] for the group games (same rule as ggs)."""
-    out = []
-    for m in matches:
-        by_team = {}
-        for p in m["players"]:
-            by_team.setdefault(p["team_id"], []).append(p)
-        if not by_team:
-            continue
-        team_id, squad = max(by_team.items(), key=lambda kv: len(kv[1]))
-        if len(squad) < min_players:
-            continue
-        team = next((t for t in m["teams"] if t["team_id"] == team_id), None)
-        outcome = team["outcome"] if team else squad[0]["outcome"]
-        out.append((squad, outcome))
-    return out
+    """[(squad players, outcome)] for the group games (same rule as ggs, from nights.py)."""
+    return [(squad, outcome) for _, squad, outcome, _, _ in
+            nights.group_games(matches, min_players)]
 
 
 def compute(matches, baseline, cfg):

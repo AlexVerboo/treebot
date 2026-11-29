@@ -1,0 +1,299 @@
+"""
+Game nights: the one definition of "a night" for the whole bot (TreeBot v2.0, Phase 3.5).
+
+awards.py, ggs_summary.py, morning_ggs.py and the /calendar and /night pages all use this
+module, so the ggs recap, the 6 am recap and the night page always show the same thing.
+
+A night is the Mexico City evening of night_date, from 16:00 to 10:00 the next morning (the
+group plays roughly 8 pm - 2 am, so a session past midnight belongs to the evening it started).
+Between 10:00 and 15:59 the clock still points at last night (night_of), but no match in that
+gap belongs to any night.
+
+A group game is a match with at least GGS_MIN_PLAYERS (default 2) members on the same team;
+the members on that team are the "squad". Attendance = the members who played at least one
+group game that night.
+
+The game_nights row (migration 004) stores the recap, so the page, ggs and the 6 am post read
+the same JSON. It is recomputed from the database only (never from Halo):
+  - at the end of every ingestion (ingest.py), for the nights its window touched;
+  - in the 6 am job (morning_ggs.py);
+  - for the whole history with:  python nights.py --backfill --days 90
+
+    python nights.py --night 2026-11-27     # recompute and print one night
+    python nights.py --backfill --days 90   # recompute every night of the last 90 days
+"""
+
+import argparse
+import datetime as dt
+import os
+import sys
+from urllib.parse import quote
+
+import db
+
+CDMX = db.CDMX
+START_HOUR, END_HOUR = 16, 10
+LIST_GAMES = 15          # games listed in the GroupMe recap (the page lists all of them)
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def min_players():
+    return int(os.getenv("GGS_MIN_PLAYERS") or 2)
+
+
+def public_url():
+    return (os.getenv("PUBLIC_URL") or "https://treesinspace.net").rstrip("/")
+
+
+# ==============================
+# The night window
+# ==============================
+def night_of(now):
+    """Mexico City date of the evening that `now` belongs to."""
+    local = now.astimezone(CDMX)
+    return local.date() if local.hour >= START_HOUR else local.date() - dt.timedelta(days=1)
+
+
+def window(night_date):
+    """(start, end) in UTC of that night: 16:00 to 10:00 next day, Mexico City."""
+    start = dt.datetime.combine(night_date, dt.time(START_HOUR), CDMX)
+    end = dt.datetime.combine(night_date + dt.timedelta(days=1), dt.time(END_HOUR), CDMX)
+    return start.astimezone(dt.timezone.utc), end.astimezone(dt.timezone.utc)
+
+
+def in_window(when, night_date):
+    start, end = window(night_date)
+    return start <= when < end
+
+
+def local_time(night_date, hour):
+    """`hour`:00 Mexico City of the morning after night_date, in UTC."""
+    return dt.datetime.combine(night_date + dt.timedelta(days=1), dt.time(hour),
+                               CDMX).astimezone(dt.timezone.utc)
+
+
+def counts_as_ggs(now, cutoff_hour=6):
+    """A ggs counts for the 6 am rule only if said during the night and before 06:00."""
+    night = night_of(now)
+    start, _ = window(night)
+    return start <= now < local_time(night, cutoff_hour)
+
+
+def label(night_date):
+    """'Fri Nov 27'"""
+    return f"{night_date:%a %b} {night_date.day}"
+
+
+def night_url(night_date):
+    return f"{public_url()}/night/{night_date.isoformat()}"
+
+
+def player_url(gamertag):
+    return f"{public_url()}/player/{quote(gamertag)}"
+
+
+# ==============================
+# Group games and the recap (pure: tested without a database)
+# ==============================
+def group_games(matches, min_count=None):
+    """[(match, squad players, outcome, team score, best other score)] for the group games of
+    db.matches_since() rows."""
+    need = min_players() if min_count is None else min_count
+    out = []
+    for m in matches:
+        by_team = {}
+        for p in m["players"]:
+            by_team.setdefault(p["team_id"], []).append(p)
+        if not by_team:
+            continue
+        team_id, squad = max(by_team.items(), key=lambda kv: len(kv[1]))
+        if len(squad) < need:
+            continue
+        team = next((t for t in m["teams"] if t["team_id"] == team_id), None)
+        others = [t for t in m["teams"] if t["team_id"] != team_id]
+        outcome = team["outcome"] if team else squad[0]["outcome"]
+        mine = (team["score"] or 0) if team else 0
+        theirs = max(((t["score"] or 0) for t in others), default=0)
+        out.append((m, squad, outcome, mine, theirs))
+    return out
+
+
+def summarize(matches, min_count=None):
+    """The recap of one night, or None without group games. JSON-friendly:
+    {games, wins, losses, ties, first_game_at, last_game_at,
+     matches: [{match_id, start_time, map, mode, ranked, outcome, score}],
+     players: [{xuid, gamertag, games, wins, kills, deaths, assists, damage}],
+     leaders: [{key, emoji, label, gamertag, value, text}]}"""
+    games = group_games(matches, min_count)
+    if not games:
+        return None
+    rows, players = [], {}
+    for m, squad, outcome, mine, theirs in games:
+        rows.append({"match_id": str(m.get("match_id", "")),
+                     "start_time": _iso(m.get("start_time")),
+                     "map": m.get("map") or "?", "mode": m.get("mode") or "?",
+                     "ranked": bool(m.get("ranked")),
+                     "outcome": outcome if outcome in ("win", "tie") else "loss",
+                     "score": f"{mine}-{theirs}"})
+        for p in squad:
+            t = players.setdefault(p["xuid"], {"xuid": str(p["xuid"]), "gamertag": p["gamertag"],
+                                               "games": 0, "wins": 0, "kills": 0, "deaths": 0,
+                                               "assists": 0, "damage": 0, "stat_games": 0})
+            t["games"] += 1
+            t["wins"] += outcome == "win"
+            if p.get("kills") is None:          # match stored without stats for this player
+                continue
+            t["stat_games"] += 1
+            t["kills"] += p["kills"] or 0
+            t["deaths"] += p.get("deaths") or 0
+            t["assists"] += p.get("assists") or 0
+            t["damage"] += p.get("damage_dealt") or 0
+    wins = sum(r["outcome"] == "win" for r in rows)
+    ties = sum(r["outcome"] == "tie" for r in rows)
+    plist = sorted(players.values(), key=lambda t: (-t["games"], t["gamertag"].lower()))
+    return {"games": len(rows), "wins": wins, "ties": ties, "losses": len(rows) - wins - ties,
+            "first_game_at": rows[0]["start_time"], "last_game_at": rows[-1]["start_time"],
+            "matches": rows, "players": plist, "leaders": leaders(plist, len(rows))}
+
+
+def _iso(value):
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+def leaders(players, games):
+    """Leaders by average per game (not totals, so playing more does not win), among the
+    players who played at least half the night's group games. Same rules as ggs in v1."""
+    need = max(1, (games + 1) // 2)
+    regulars = [t for t in players if t["games"] >= need and t.get("stat_games", t["games"])]
+    if not regulars:
+        return []
+
+    def pg(t, k):
+        return t[k] / max(t.get("stat_games", t["games"]), 1)
+
+    def kd(t):
+        return t["kills"] / max(t["deaths"], 1)
+
+    specs = [
+        ("kills", "🔥", "Most kills", lambda t: pg(t, "kills"), "{:.1f}/game"),
+        ("kd", "🎯", "Best K/D", kd, "{:.2f}"),
+        ("assists", "🤝", "Most assists", lambda t: pg(t, "assists"), "{:.1f}/game"),
+        ("damage", "💥", "Most damage", lambda t: pg(t, "damage"), "{:,.0f}/game"),
+        ("deaths", "💀", "Most deaths", lambda t: pg(t, "deaths"), "{:.1f}/game"),
+    ]
+    out = []
+    for key, emoji, name, fn, fmt in specs:
+        best = max(regulars, key=fn)
+        out.append({"key": key, "emoji": emoji, "label": name, "gamertag": best["gamertag"],
+                    "xuid": best["xuid"], "value": round(fn(best), 2), "text": fmt.format(fn(best))})
+    return out
+
+
+def record(s):
+    return f"{s['wins']}W - {s['losses']}L" + (f" - {s['ties']}T" if s["ties"] else "")
+
+
+def format_recap(night_date, s, intro=None):
+    """The GroupMe message (ggs and the 6 am post): title with the date, games, leaders, link."""
+    out = []
+    if intro:
+        out.append(intro)
+    out += [f"🌴 GGs — {label(night_date)}: {s['games']} games, {record(s)}", ""]
+    rows = s["matches"]
+    for g in rows[-LIST_GAMES:]:
+        icon = "✅" if g["outcome"] == "win" else ("➖" if g["outcome"] == "tie" else "❌")
+        ranked = " (Ranked)" if g["ranked"] else ""
+        out.append(f"{icon} {g['mode']} on {g['map']}{ranked} ({g['score']})")
+    if len(rows) > LIST_GAMES:
+        out.append(f"…and {len(rows) - LIST_GAMES} earlier games")
+    if s["leaders"]:
+        out.append("")
+        for ld in s["leaders"]:
+            tail = " — thanks for your sacrifice" if ld["key"] == "deaths" else ""
+            out.append(f"{ld['emoji']} {ld['label']}: {ld['gamertag']} ({ld['text']}){tail}")
+    out += ["", f"Full night: {night_url(night_date)}"]
+    return "\n".join(out)
+
+
+# ==============================
+# Database
+# ==============================
+def recompute(night_date):
+    """Rebuilds the game_nights row and the attendance of one night from the stored matches.
+    Returns the summary (None without group games)."""
+    start, end = window(night_date)
+    summary = summarize(db.matches_since(start, db.all_player_xuids(), until=end))
+    db.save_night(night_date, summary)
+    return summary
+
+
+def recompute_range(since, until=None):
+    """Recomputes every night with matches in [since, until), plus the nights that already have
+    a row there (so a night whose games disappeared goes back to 0). Returns the dates."""
+    until = until or dt.datetime.now(dt.timezone.utc)
+    first, last = night_of(since), night_of(until)
+    dates = sorted(set(db.night_dates_with_matches(first, last)) |
+                   set(db.night_dates_saved(first, last)))
+    for d in dates:
+        recompute(d)
+    return dates
+
+
+def recompute_after_ingest(since, until=None):
+    """Called by ingest.py. Never raises: a failure only alerts, the ingestion stays ok."""
+    try:
+        dates = recompute_range(since, until)
+        log(f"Game nights recomputed: {len(dates)}"
+            + (f" ({dates[0]} .. {dates[-1]})" if dates else ""))
+        return dates
+    except Exception as e:
+        log(f"Could not recompute the game nights: {e!r}")
+        import alerts
+        alerts.send(f"Game nights recompute failed: {type(e).__name__}: {str(e)[:200]}",
+                    key="nights")
+        return None
+
+
+def recap_night(now=None):
+    """Which night ggs talks about: tonight if it has group games, otherwise the most recent
+    night with group games. (night_date, summary) or (None, None)."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    current = night_of(now)
+    row = db.get_night(current)
+    if row and row["games"] > 0 and row["summary"]:
+        return current, row["summary"]
+    latest = db.latest_night(current)
+    if latest:
+        return latest["night_date"], latest["summary"]
+    return None, None
+
+
+def parse_args(argv):
+    p = argparse.ArgumentParser(description="Recompute the game nights from the database")
+    p.add_argument("--night", type=dt.date.fromisoformat, default=None, help="YYYY-MM-DD")
+    p.add_argument("--backfill", action="store_true", help="every night of the last --days")
+    p.add_argument("--days", type=float, default=90)
+    return p.parse_args(argv)
+
+
+if __name__ == "__main__":
+    args = parse_args(sys.argv[1:])
+    if not db.enabled():
+        log("DATABASE_URL is not set: nothing to do.")
+        sys.exit(0)
+    try:
+        if args.night:
+            s = recompute(args.night)
+            log(format_recap(args.night, s) if s else f"No group games on the night of {args.night}.")
+        else:
+            now = dt.datetime.now(dt.timezone.utc)
+            dates = recompute_range(now - dt.timedelta(days=args.days), now)
+            with_games = sum(1 for d in dates if (db.get_night(d) or {}).get("games"))
+            log(f"Backfill: {len(dates)} nights recomputed, {with_games} with group games.")
+    finally:
+        db.close()

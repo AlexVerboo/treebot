@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import hmac
+import datetime
 import json
 import random
 import time
@@ -15,7 +16,9 @@ import requests
 from flask import Flask, request, jsonify, render_template
 
 import alerts
+import calendar_page
 import db
+import nights
 import player_page
 import sheets
 import roles
@@ -97,7 +100,7 @@ def show_help():
         "- snakemagic! → Random video from snakemagic.com\n"
         "- mystats! → Your stats\n"
         "- daysoff! → Days off\n"
-        "- ggs → Tonight's recap (wins, losses, top players)\n"
+        "- ggs → Tonight's recap (or the last night played), with a link to its page\n"
         "- menu! / help → This list"
     )
 
@@ -121,7 +124,22 @@ GH_REPO = os.getenv("GH_REPO", "AlexVerboo/treebot")
 GGS_COOLDOWN = 300  # segundos entre resúmenes, para que no lo spameen
 _last_ggs = [0.0]
 
+def remember_ggs(now=None):
+    """Writes down when ggs was said, for the 6 am rule (morning_ggs.py): only a ggs said during
+    the night and before 06:00 Mexico City counts. Never fails the command."""
+    if not db.enabled():
+        return False
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    if not nights.counts_as_ggs(now):
+        return False
+    try:
+        return db.record_ggs(nights.night_of(now), now)
+    except Exception as e:
+        log(f"ggs: could not save when it was said: {e!r}")
+        return False
+
 def cmd_ggs():
+    remember_ggs()
     if not GH_DISPATCH_TOKEN:
         log("ggs: falta GH_DISPATCH_TOKEN en Render")
         return send_message("GGs! 🌴 (my boss still has to plug in the recap thing)")
@@ -324,6 +342,41 @@ def api_player(gamertag):
     data, status = player_data(gamertag)
     if data is None:
         return jsonify({"error": _PLAYER_ERRORS[status]}), status
+    return jsonify(data)
+
+
+# ===== Game-night calendar (Phase 3.5) =====
+def _json_for_page(data):
+    return json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")
+
+
+@app.route("/calendar", methods=['GET'])
+def calendar_view():
+    data, status = calendar_page.month_data(request.args.get("month"))
+    return render_template("calendar.html", data_json=_json_for_page(data),
+                           error=calendar_page.ERRORS.get(status, "")), status
+
+
+@app.route("/api/calendar", methods=['GET'])
+def api_calendar():
+    data, status = calendar_page.month_data(request.args.get("month"))
+    if status != 200:
+        return jsonify({"error": calendar_page.ERRORS[status]}), status
+    return jsonify(data)
+
+
+@app.route("/night/<day>", methods=['GET'])
+def night_view(day):
+    data, status = calendar_page.night_data(day)
+    return render_template("night.html", data_json=_json_for_page(data), day=day,
+                           error=calendar_page.ERRORS.get(status, "")), status
+
+
+@app.route("/api/night/<day>", methods=['GET'])
+def api_night(day):
+    data, status = calendar_page.night_data(day)
+    if status != 200:
+        return jsonify({"error": calendar_page.ERRORS[status]}), status
     return jsonify(data)
 
 

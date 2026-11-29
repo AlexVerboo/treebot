@@ -1,16 +1,23 @@
 name: Ingest matches
+run-name: Ingest matches (${{ github.event_name == 'schedule' && (github.event.schedule == '0 12 * * *' && 'morning' || 'night') || inputs.source || 'manual' }})
 
 # Saves the members' new matches into the database during game night
-# (the group plays roughly 8 pm - 1 am Mexico City). The daily job at 00:17
+# (the group plays roughly 8 pm - 2 am Mexico City). The daily job at 00:17
 # and every "ggs" also ingest, so these runs only pick up what is left.
-# The bot starts the 01:47 run itself (scheduler.py, source=night) because GitHub's
-# cron arrives hours late; the cron entries stay as a backup. The ingestion is idempotent.
-# A "night" run then posts the Night awards (awards.py) if the repository variable
-# NIGHT_AWARDS is 1. awards.py never posts the same night twice.
+# Every run then recomputes the game nights it touched (nights.py, calendar).
+# The bot starts two runs itself (scheduler.py) because GitHub's cron arrives hours late;
+# the cron entries stay as a backup. The ingestion is idempotent.
+#   02:47  source=night    then the Night awards (awards.py) if the repository variable
+#                          NIGHT_AWARDS is 1. Never posts the same night twice.
+#   06:00  source=morning  then the 6 am recap if nobody said ggs (morning_ggs.py) when the
+#                          repository variable MORNING_GGS is 1. Never posts twice, and
+#                          nothing after 10:00.
+# The run name carries the source: the bot uses it to tell the night and morning runs apart.
 on:
   schedule:
     - cron: "47 4 * * *"   # 22:47 Mexico City
-    - cron: "47 7 * * *"   # 01:47 Mexico City (after the session)
+    - cron: "47 8 * * *"   # 02:47 Mexico City (after the session)
+    - cron: "0 12 * * *"   # 06:00 Mexico City (morning recap; a late cron posts nothing)
   workflow_dispatch:
     inputs:
       hours:
@@ -18,10 +25,10 @@ on:
         default: "48"
         type: string
       source:
-        description: "night = también publica los Night awards (si NIGHT_AWARDS=1)"
+        description: "night = también publica los Night awards (si NIGHT_AWARDS=1); morning = resumen de las 6 am (si MORNING_GGS=1)"
         default: manual
         type: choice
-        options: [manual, night]
+        options: [manual, night, morning]
 
 concurrency:
   group: ingest
@@ -32,6 +39,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      SOURCE: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 12 * * *' && 'morning' || 'night') || inputs.source || 'manual' }}
+      GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+      PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
       DATABASE_URL: ${{ secrets.NEON_PROD_POOLER }}
       GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -51,22 +61,26 @@ jobs:
       - name: Save new matches
         run: python ingest.py --source "$SOURCE" --hours "$HOURS"
         env:
-          SOURCE: ${{ github.event_name == 'schedule' && 'night' || inputs.source || 'manual' }}
           HOURS: ${{ inputs.hours || vars.INGEST_HOURS || '48' }}
       - name: Night awards
-        if: (github.event_name == 'schedule' || inputs.source == 'night') && vars.NIGHT_AWARDS == '1'
+        if: env.SOURCE == 'night' && vars.NIGHT_AWARDS == '1'
         run: python awards.py
         env:
           NIGHT_AWARDS: "1"
           GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
-          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
-          GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
           AWARDS_MIN_PLAYERS: ${{ vars.AWARDS_MIN_PLAYERS || '' }}
           AWARDS_MIN_GAMES: ${{ vars.AWARDS_MIN_GAMES || '' }}
           AWARDS_DUO_MIN_GAMES: ${{ vars.AWARDS_DUO_MIN_GAMES || '' }}
           AWARDS_BASELINE_DAYS: ${{ vars.AWARDS_BASELINE_DAYS || '' }}
           AWARDS_BASELINE_MIN_GAMES: ${{ vars.AWARDS_BASELINE_MIN_GAMES || '' }}
           AWARDS_DEADLINE_HOUR: ${{ vars.AWARDS_DEADLINE_HOUR || '' }}
+      - name: Morning recap (if nobody said ggs)
+        if: env.SOURCE == 'morning' && vars.MORNING_GGS == '1'
+        run: python morning_ggs.py
+        env:
+          MORNING_GGS: "1"
+          GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
+          MORNING_DEADLINE_HOUR: ${{ vars.MORNING_DEADLINE_HOUR || '' }}
       - name: Alert on failure
         if: failure()
         env:
