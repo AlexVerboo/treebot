@@ -171,7 +171,8 @@ def recap_message(now):
     if not summary:
         return ("No Trees in Space games lately 🌴😴 "
                 f"(I only count games with {MIN_PLAYERS}+ Trees on the same team)")
-    return nights.format_recap(night, summary)
+    import most_wanted
+    return nights.format_recap(night, summary, extra=most_wanted.night_sightings(night))
 
 
 def format_summary(games, totals, night=None):

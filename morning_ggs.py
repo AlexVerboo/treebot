@@ -92,7 +92,9 @@ def run(night_date=None, now=None, dry_run=False, sender=post):
     if row.get("ggs_requested_at"):
         log(f"Somebody said ggs at {row['ggs_requested_at']:%H:%M} UTC: no morning recap.")
         return "ggs-said"
-    message = nights.format_recap(night_date, summary, intro=INTRO)
+    import most_wanted
+    message = nights.format_recap(night_date, summary, intro=INTRO,
+                                  extra=most_wanted.night_sightings(night_date))
     log("---- Morning recap ----\n" + message)
     if dry_run:
         return "dry-run"

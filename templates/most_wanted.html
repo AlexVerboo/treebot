@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Most Wanted · Trees in Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Most Wanted: old-west posters on a dark Halo HUD. Same look as the approved mockup.
+     The sitebar reads --sky, --line, --leaf, --muted, --font-display. */
+  --sky: #0e1215;
+  --panel: #161b1f;
+  --line: #2a3238;
+  --text: #e8e3d6;
+  --muted: #a39d90;
+  --leaf: #f0a33a;
+  --paper: #e9dcbf;
+  --paper2: #d9ccad;
+  --ink: #2a2116;
+  --ink2: #5e4d31;
+  --blood: #7a1d14;
+  --font-display: "Rajdhani", "Segoe UI", system-ui, sans-serif;
+  --font-west: "Rye", Georgia, serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 500 17px/1.45 var(--font-display); }
+a { color: var(--leaf); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 40px 20px 64px; }
+header { text-align: center; display: grid; gap: 6px; justify-items: center; margin-bottom: 40px; }
+.kicker { font-size: 14px; letter-spacing: .4em; color: var(--leaf); font-weight: 700; }
+h1 { margin: 0; font: 400 clamp(46px, 9vw, 76px)/1 var(--font-west); color: #f2e6c9; letter-spacing: .03em; }
+.sub { margin: 6px 0 0; max-width: 660px; color: var(--muted); font-size: 19px; }
+section { margin-bottom: 52px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px;
+        border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 24px; }
+h2 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: .08em; color: #f2e6c9; }
+h2 small { color: var(--muted); font-weight: 600; font-size: 18px; letter-spacing: .02em; }
+.head a { font-size: 18px; font-weight: 700; text-decoration: none; }
+.head .note { color: var(--muted); font-size: 16px; }
+.posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 28px; }
+.posters.small { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 24px; }
+.poster { background: var(--paper); color: var(--ink); border: 1px solid #c9b78f; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+          padding: 18px 18px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.small .poster { background: var(--paper2); padding: 14px; gap: 6px; }
+.top { width: 100%; display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: .2em; color: var(--ink2); }
+.wanted { font: 400 46px/1 var(--font-west); }
+.small .wanted { font-size: 34px; }
+.dor { font-size: 13px; font-weight: 700; letter-spacing: .3em; color: var(--ink2); }
+.mug { width: 150px; height: 150px; border: 3px solid var(--ink); outline: 1px solid var(--leaf); outline-offset: -10px;
+       background: repeating-linear-gradient(0deg, #22282d 0 2px, #1b2024 2px 4px);
+       display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; margin: 4px 0; }
+.small .mug { width: 110px; height: 110px; outline-offset: -8px; }
+.mug img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: sepia(.35) contrast(1.05); }
+.mug span { font-size: 54px; font-weight: 700; color: var(--leaf); }
+.small .mug span { font-size: 40px; }
+.name { font-size: 25px; font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; }
+.small .name { font-size: 21px; }
+.alias { font-size: 16px; font-style: italic; color: var(--ink2); }
+.tag { color: #fff6e3; font-size: 13px; font-weight: 700; letter-spacing: .12em; padding: 4px 10px; text-transform: uppercase; }
+.tag.dominates { background: #8a1c1c; } .tag.even { background: #5c4a1c; } .tag.customer { background: #1f5a3a; } .tag.none { background: #5e5a52; }
+.stats { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+         border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); padding: 8px 0; margin-top: 4px; }
+.stats b { display: block; font-size: 11px; letter-spacing: .06em; color: var(--ink2); white-space: nowrap; }
+.stats span { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.reward { font-size: 12px; font-weight: 700; letter-spacing: .3em; color: var(--ink2); }
+.bounty { font: 400 34px/1 var(--font-west); color: var(--blood); }
+.small .bounty { font-size: 26px; }
+.by, .seen { font-size: 14px; color: var(--ink2); }
+.line { font-size: 16px; font-weight: 700; }
+.empty { color: var(--muted); border: 1px dashed var(--line); padding: 20px; text-align: center; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+th { font-size: 13px; letter-spacing: .12em; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+td.n { text-align: right; } th.n { text-align: right; }
+td .tag { font-size: 11px; padding: 2px 6px; }
+.scroll { overflow-x: auto; }
+.error { background: var(--panel); border: 1px solid var(--line); padding: 24px; }
+footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 15px;
+         display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
+</style>
+</head>
+<body>
+{% set active = "wanted" %}{% include "_sitebar.html" %}
+<div class="wrap">
+  <header>
+    <div class="kicker">UNSC BOUNTY BOARD · SECTOR TREES</div>
+    <h1>MOST WANTED</h1>
+    <p class="sub">Rivals who keep showing up across from the group. Declared by us, or earned the hard way.</p>
+  </header>
+
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <section aria-labelledby="h-declared">
+    <div class="head">
+      <h2 id="h-declared">DECLARED <small>· the ones we know by name</small></h2>
+      <a href="/blacklist">Full Black List →</a>
+    </div>
+    <div class="posters" id="declared"></div>
+  </section>
+
+  <section aria-labelledby="h-earned">
+    <div class="head">
+      <h2 id="h-earned">EARNED THEIR PLACE <small id="earned-sub"></small></h2>
+      <span class="note">Add one to the “Most Wanted” sheet to declare it</span>
+    </div>
+    <div class="posters small" id="posters"></div>
+  </section>
+
+  <section aria-labelledby="h-others" id="others-sec" hidden>
+    <div class="head"><h2 id="h-others">ALSO ON THE BOARD</h2></div>
+    <div class="scroll"><table>
+      <thead><tr><th class="n">#</th><th>Gamertag</th><th class="n">Reward</th><th class="n">Record</th><th class="n">Encounters</th><th>Tag</th><th>Last seen</th></tr></thead>
+      <tbody id="others"></tbody>
+    </table></div>
+  </section>
+
+  <footer>
+    <span id="rules"></span>
+    <span id="updated"></span>
+  </footer>
+  {% endif %}
+</div>
+
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => Number(n || 0).toLocaleString("en-US");
+const initials = gt => (String(gt || "?").replace(/[^A-Za-z0-9 ]/g, "").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2) || "?").toUpperCase();
+const day = iso => !iso ? "—" : /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + "T12:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}) : new Date(iso).toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "America/Mexico_City"});
+const httpsOnly = u => /^https:\/\//.test(u || "") ? u : "";
+
+function mug(c) {
+  const pic = httpsOnly(c.gamerpic);
+  return `<span aria-hidden="true">${esc(initials(c.gamertag))}</span>` +
+    (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "");
+}
+const tag = c => `<span class="tag ${esc(c.label || "none")}">${esc(c.label_text || "Not met yet")}</span>`;
+
+function poster(c, no, small) {
+  const kind = c.declared ? "DECLARED" : "SUGGESTED";
+  let html = `<article class="poster" aria-label="${esc(c.gamertag)}">
+    <div class="top"><span>No. ${String(no).padStart(3, "0")}</span><span>${kind}</span></div>
+    <div class="wanted">WANTED</div>`;
+  if (!small) html += `<div class="dor">DEAD OR RESPAWNED</div>`;
+  html += `<div class="mug">${mug(c)}</div><div class="name">${esc(c.gamertag)}</div>`;
+  if (c.alias) html += `<div class="alias">“${esc(c.alias)}”</div>`;
+  html += tag(c);
+  if (small) {
+    html += `<div class="line">${esc(c.record)} · ${c.encounters} encounters</div>
+      <div class="seen">Last seen ${day(c.last_seen)}</div>`;
+  } else {
+    html += `<div class="stats">
+      <div><b>RECORD</b><span>${esc(c.record)}</span></div>
+      <div><b>MET</b><span>${c.encounters}</span></div>
+      <div><b>LAST SEEN</b><span>${day(c.last_seen)}</span></div></div>
+      <div class="reward">REWARD</div>`;
+  }
+  html += `<div class="bounty">${num(c.bounty)} cR</div>`;
+  if (c.declared_by) html += `<div class="by">Declared by ${esc(c.declared_by)}</div>`;
+  return html + `</article>`;
+}
+
+function render() {
+  if (!DATA) return;
+  const r = DATA.rules;
+  $("declared").innerHTML = DATA.declared.length
+    ? DATA.declared.map((c, i) => poster(c, i + 1, false)).join("")
+    : `<p class="empty">No declared nemeses yet. Write a gamertag in the “Most Wanted” sheet.</p>`;
+  const base = DATA.declared.length;
+  $("earned-sub").textContent = `· ${r.min_encounters}+ group encounters in the last ${r.days} days`;
+  $("posters").innerHTML = DATA.posters.length
+    ? DATA.posters.map((c, i) => poster(c, base + i + 1, true)).join("")
+    : `<p class="empty">Nobody has earned a poster yet.</p>`;
+  if (DATA.others.length) {
+    $("others-sec").hidden = false;
+    $("others").innerHTML = DATA.others.map((c, i) => `<tr>
+      <td class="n">${base + DATA.posters.length + i + 1}</td><td>${esc(c.gamertag)}</td>
+      <td class="n">${num(c.bounty)} cR</td><td class="n">${esc(c.record)}</td>
+      <td class="n">${c.encounters}</td><td>${tag(c)}</td><td>${day(c.last_seen)}</td></tr>`).join("");
+  }
+  $("rules").textContent = `Reward: ${r.per_encounter} cR per encounter + ${r.their_win} when they win − ${r.our_win} when we win. Never below 0. Encounter = group game (2+ Trees on one team) with them on the other side. Record = our W-L-T against them.`;
+  $("updated").textContent = `Updated ${DATA.updated}`;
+}
+render();
+</script>
+</body>
+</html>
