@@ -190,6 +190,66 @@ def get_roles():
     return names, tags
 
 
+MOST_WANTED_SHEET = "Most Wanted"
+_WANTED_HEADERS = {
+    "gamertag": ("gamertag", "gt"),
+    "alias": ("alias", "apodo", "nickname"),
+    "notes": ("notes", "notas", "nota"),
+    "declared_by": ("declared by", "declarado por", "by", "por"),
+    "declared_on": ("date", "fecha", "declared on", "declarado el"),
+}
+
+
+def parse_most_wanted(rows):
+    """Filas de la hoja "Most Wanted" -> [{gamertag, alias, notes, declared_by, declared_on,
+    position}]. La primera fila es el encabezado (en inglés o español, cualquier orden);
+    sin encabezado reconocible se asume A = gamertag, B = apodo, C = notas, D = declarado
+    por, E = fecha. Gamertags repetidos: cuenta el primero."""
+    if not rows:
+        return []
+    header = [_clean(h).lower() for h in rows[0]]
+    cols = {}
+    for key, names in _WANTED_HEADERS.items():
+        for i, h in enumerate(header):
+            if h in names:
+                cols[key] = i
+                break
+    body = rows[1:]
+    if "gamertag" not in cols:
+        cols = dict(zip(_WANTED_HEADERS, range(5)))
+        body = rows
+    out, seen = [], set()
+    for r in body:
+        def cell(key):
+            i = cols.get(key)
+            return _clean(r[i]) if i is not None and i < len(r) else ""
+        gt = cell("gamertag")
+        if not gt or gt.lower() in seen:
+            continue
+        seen.add(gt.lower())
+        out.append({"gamertag": gt, "alias": cell("alias") or None,
+                    "notes": cell("notes") or None, "declared_by": cell("declared_by") or None,
+                    "declared_on": _wanted_date(cell("declared_on")), "position": len(out)})
+    return out
+
+
+def _wanted_date(s):
+    """'2026-11-29', '29/11/2026' o '11/29/2026' -> date; otra cosa -> None."""
+    import datetime as dt
+    s = (s or "").strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d/%m/%y"):
+        try:
+            return dt.datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def get_most_wanted():
+    """Los némesis declarados a mano (hoja "Most Wanted"; [] si todavía no existe)."""
+    return parse_most_wanted(_optional_values(MOST_WANTED_SHEET))
+
+
 def get_player_stats():
     """Hoja "Player Stats" (la escribe player_stats_updater.py).
     Devuelve ({gamertag: {stat: número}}, fecha de actualización)."""

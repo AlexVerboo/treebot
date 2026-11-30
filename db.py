@@ -233,10 +233,16 @@ def _insert_sql(table, cols):
             f"VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT DO NOTHING")
 
 
-def save_match(match, teams, players):
+RIVAL_COLS = ("match_id", "xuid", "start_time", "team_id", "outcome", "rank", "kills", "deaths",
+              "assists", "damage_dealt", "damage_taken", "accuracy", "score", "personal_score",
+              "time_played_s")
+
+
+def save_match(match, teams, players, rivals=None):
     """Stores one match atomically (all or nothing). Already stored rows are skipped
     (ON CONFLICT DO NOTHING), so calling it twice is harmless.
-    Returns (match_was_new, player_rows_added)."""
+    rivals: the non-member rows (ingest.rival_rows); when given, the match is marked
+    rivals_saved. Returns (match_was_new, player_rows_added)."""
     with connection() as conn, conn.transaction():
         new = conn.execute(_insert_sql("matches", MATCH_COLS),
                            _values(MATCH_COLS, match)).rowcount == 1
@@ -246,7 +252,115 @@ def save_match(match, teams, players):
         for p in players:
             added += conn.execute(_insert_sql("match_players", PLAYER_COLS),
                                   _values(PLAYER_COLS, p)).rowcount
+        if rivals is not None:
+            with conn.cursor() as cur:
+                if rivals:
+                    cur.executemany("INSERT INTO rivals (xuid) VALUES (%s) ON CONFLICT DO NOTHING",
+                                    [(int(r["xuid"]),) for r in rivals])
+                    cur.executemany(_insert_sql("match_rivals", RIVAL_COLS),
+                                    [_values(RIVAL_COLS, r) for r in rivals])
+                cur.execute("UPDATE matches SET rivals_saved = true WHERE match_id = %s",
+                            (_uuid(match["match_id"]),))
     return new, added
+
+
+def rivals_saved(match_ids):
+    """The match ids (str), among the given ones, whose rivals are already stored."""
+    ids = [_uuid(m) for m in match_ids]
+    if not ids:
+        return set()
+    with connection() as conn:
+        rows = conn.execute("SELECT match_id FROM matches WHERE match_id = ANY(%s) "
+                            "AND rivals_saved", (ids,)).fetchall()
+    return {str(r[0]) for r in rows}
+
+
+# ==============================
+# Rivals (Most Wanted, Phase 4)
+# ==============================
+def rival_rows(match_ids):
+    """Non-member rows of these matches: [{match_id, xuid, team_id, kills, deaths, assists,
+    damage_dealt, personal_score}] (xuid and match_id as str)."""
+    ids = [_uuid(m) for m in match_ids]
+    if not ids:
+        return []
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT match_id, xuid, team_id, kills, deaths, assists, damage_dealt, "
+            "personal_score FROM match_rivals WHERE match_id = ANY(%s)", (ids,)).fetchall()
+    keys = ("match_id", "xuid", "team_id", "kills", "deaths", "assists", "damage_dealt",
+            "personal_score")
+    return [{**dict(zip(keys, r)), "match_id": str(r[0]), "xuid": str(r[1])} for r in rows]
+
+
+def rival_profiles(xuids):
+    """{xuid str: {gamertag, gamerpic, profile_at}} for the given rivals."""
+    ids = [int(x) for x in xuids]
+    if not ids:
+        return {}
+    with connection() as conn:
+        rows = conn.execute("SELECT xuid, gamertag, gamerpic, profile_at FROM rivals "
+                            "WHERE xuid = ANY(%s)", (ids,)).fetchall()
+    return {str(x): {"gamertag": gt, "gamerpic": pic, "profile_at": at}
+            for x, gt, pic, at in rows}
+
+
+def save_rival_profiles(profiles):
+    """profiles: {xuid: (gamertag, gamerpic URL or None)}. Creates missing rivals (a declared
+    nemesis may not have played us yet) and stamps profile_at. Returns rows written."""
+    if not profiles:
+        return 0
+    with connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO rivals (xuid, gamertag, gamerpic, profile_at) VALUES (%s, %s, %s, now()) "
+            "ON CONFLICT (xuid) DO UPDATE SET gamertag = EXCLUDED.gamertag, "
+            "gamerpic = COALESCE(EXCLUDED.gamerpic, rivals.gamerpic), profile_at = now()",
+            [(int(x), gt, pic) for x, (gt, pic) in profiles.items()])
+    return len(profiles)
+
+
+def find_rival(gamertag):
+    """xuid str of a stored rival with that gamertag (ignoring case and spaces), or None."""
+    key = "".join((gamertag or "").lower().split())
+    if not key:
+        return None
+    with connection() as conn:
+        row = conn.execute("SELECT xuid FROM rivals WHERE lower(replace(gamertag, ' ', '')) = %s "
+                           "ORDER BY profile_at DESC NULLS LAST LIMIT 1", (key,)).fetchone()
+    return None if row is None else str(row[0])
+
+
+NEMESIS_COLS = ("gamertag", "xuid", "alias", "notes", "declared_by", "declared_on", "position")
+
+
+def sync_nemeses(rows):
+    """Replaces the declared nemeses with the sheet's rows ([{gamertag, xuid, alias, notes,
+    declared_by, declared_on, position}]). Returns how many are stored."""
+    with connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute("DELETE FROM nemeses")
+        if rows:
+            cur.executemany(
+                f"INSERT INTO nemeses ({', '.join(NEMESIS_COLS)}) "
+                f"VALUES ({', '.join(['%s'] * len(NEMESIS_COLS))}) ON CONFLICT DO NOTHING",
+                [tuple(int(r[c]) if c == "xuid" and r.get(c) else r.get(c)
+                       for c in NEMESIS_COLS) for r in rows])
+    return len(rows)
+
+
+def nemeses():
+    """Declared nemeses in sheet order: [{gamertag, xuid (str|None), alias, notes, declared_by,
+    declared_on}]."""
+    with connection() as conn:
+        rows = conn.execute(f"SELECT {', '.join(NEMESIS_COLS)} FROM nemeses "
+                            "ORDER BY position, lower(gamertag)").fetchall()
+    out = []
+    for r in rows:
+        d = dict(zip(NEMESIS_COLS, r))
+        d["xuid"] = str(d["xuid"]) if d["xuid"] is not None else None
+        d["declared_on"] = d["declared_on"].isoformat() if d["declared_on"] else None
+        d.pop("position")
+        out.append(d)
+    return out
 
 
 def matches_since(since, xuids, until=None):

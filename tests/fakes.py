@@ -58,12 +58,13 @@ class _Resp:
 class FakeHalo:
     """histories: {xuid: [match objects, newest first]}"""
 
-    def __init__(self, histories, gamerpics=None):
+    def __init__(self, histories, gamerpics=None, gamertags=None):
         self.histories = histories
         self.gamerpics = gamerpics or {}        # {xuid: URL}; empty = profile service fails
+        self.gamertags = gamertags or {}        # {gamertag: xuid} for get_user_by_gamertag
         self.stats_calls = []
         self.history_calls = 0
-        self.profile = NS(get_users_by_id=self._users)
+        self.profile = NS(get_users_by_id=self._users, get_user_by_gamertag=self._by_gamertag)
         self.stats = NS(get_match_history=self._history, get_match_stats=self._stats)
         self.discovery_ugc = NS(get_map=self._name("Live Fire"),
                                 get_playlist=self._name("Quick Play"))
@@ -80,6 +81,13 @@ class FakeHalo:
         return _Resp([NS(xuid=int(x), gamertag=f"gt{x}",
                          gamerpic=NS(small="", medium=self.gamerpics[x], large="", xlarge=""))
                       for x in xuids if x in self.gamerpics])
+
+    async def _by_gamertag(self, gamertag):
+        if gamertag not in self.gamertags:
+            err = RuntimeError("not found")
+            err.status = 404
+            raise err
+        return _Resp(NS(xuid=int(self.gamertags[gamertag]), gamertag=gamertag))
 
     async def _stats(self, match_id):
         self.stats_calls.append(str(match_id))

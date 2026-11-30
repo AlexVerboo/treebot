@@ -62,6 +62,7 @@ jobs:
         run: python ingest.py --source "$SOURCE" --hours "$HOURS"
         env:
           HOURS: ${{ inputs.hours || vars.INGEST_HOURS || '48' }}
+          WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
       - name: Night awards
         if: env.SOURCE == 'night' && vars.NIGHT_AWARDS == '1'
         run: python awards.py
