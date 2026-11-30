@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, nights-backfill, awards-preview, morning-preview]
+        options: [status, migrate, import-sheets, backfill, rivals-backfill, nights-backfill, wanted-preview, awards-preview, morning-preview]
         default: status
       target:
         description: "Rama de Neon"
@@ -16,7 +16,7 @@ on:
         options: [dev, production]
         default: dev
       days:
-        description: "backfill / nights-backfill: días de historial"
+        description: "backfill / rivals-backfill / nights-backfill: días de historial (rivals-backfill: 365)"
         default: "30"
         type: string
       gamertag:
@@ -35,7 +35,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       DATABASE_URL: ${{ inputs.target == 'production' && secrets.NEON_PROD_POOLER || secrets.NEON_DEV_POOLER }}
       GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
@@ -73,6 +73,20 @@ jobs:
         env:
           DAYS: ${{ inputs.days }}
           GAMERTAG: ${{ inputs.gamertag }}
+      - name: Rivals of the group games (Most Wanted; safe to run again, it carries on)
+        if: inputs.task == 'rivals-backfill'
+        run: python ingest.py --source backfill --rivals --days "$DAYS" --max-pages "$PAGES"
+        env:
+          DAYS: ${{ inputs.days }}
+          PAGES: ${{ vars.RIVALS_MAX_PAGES || '200' }}
+          GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+          WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
+      - name: Most Wanted preview (does not post)
+        if: inputs.task == 'wanted-preview'
+        run: python most_wanted.py --preview --top 25
+        env:
+          GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+          WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
       - name: Game nights from the stored matches (calendar; does not ask Halo)
         if: inputs.task == 'nights-backfill'
         run: python nights.py --backfill --days "$DAYS"

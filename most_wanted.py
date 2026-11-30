@@ -1,0 +1,355 @@
+"""
+Most Wanted (TreeBot v2.0, Phase 4): the rivals the group keeps running into.
+
+Two kinds:
+  - declared: the gamertags written by hand in the Google Sheet "Most Wanted" (they go on the
+    Black List, with more detail);
+  - earned: anyone with WANTED_MIN_ENCOUNTERS (default 10) encounters in the last WANTED_DAYS
+    (default 365) days. These are the bot's suggestions; to declare one, add it to the sheet.
+
+An encounter is a group game (nights.group_games: 2+ members on the same team) with the rival
+on another team. The score is the group's record against them (the stats API does not say who
+killed whom), plus their stats in those games.
+
+Bounty: 100 cR per encounter + 250 for each game they won - 150 for each game we won, never
+below 0 (WANTED_BOUNTY_ENCOUNTER / _THEIR_WIN / _OUR_WIN).
+
+Label by our win rate against them: <= 35 % "Dominates us", >= 65 % "Our customer",
+otherwise "Even rival".
+
+Data: match_rivals (migration 005), filled by ingest.py. refresh() runs after the night
+ingestion and the backfills: syncs the sheet into the nemeses table and looks up the gamertag
+and gamerpic of the rivals that matter (a match only carries xuids).
+
+    python most_wanted.py --preview          # prints the board (does not post anything)
+"""
+
+import argparse
+import datetime as dt
+import os
+import sys
+from collections import Counter
+
+import db
+
+PROFILE_BATCH = 50
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def _num(name, default):
+    try:
+        return float(os.getenv(name) or default)
+    except ValueError:
+        return float(default)
+
+
+def config():
+    return {"days": _num("WANTED_DAYS", 365),
+            "min_encounters": int(_num("WANTED_MIN_ENCOUNTERS", 10)),
+            "profile_min": int(_num("WANTED_PROFILE_MIN", 5)),
+            "profile_max_age_days": _num("WANTED_PROFILE_MAX_AGE_DAYS", 7),
+            "profile_max_per_run": int(_num("WANTED_PROFILE_MAX_PER_RUN", 600)),
+            "per_encounter": int(_num("WANTED_BOUNTY_ENCOUNTER", 100)),
+            "their_win": int(_num("WANTED_BOUNTY_THEIR_WIN", 250)),
+            "our_win": int(_num("WANTED_BOUNTY_OUR_WIN", 150))}
+
+
+# ==============================
+# Pure helpers (tested without a database)
+# ==============================
+def bounty(wins, losses, ties, cfg=None):
+    """wins = games WE won against them; losses = games they won."""
+    cfg = cfg or config()
+    enc = wins + losses + ties
+    return max(0, cfg["per_encounter"] * enc + cfg["their_win"] * losses - cfg["our_win"] * wins)
+
+
+def label(wins, encounters):
+    if not encounters:
+        return None
+    rate = wins / encounters
+    if rate <= 0.35:
+        return "dominates"
+    if rate >= 0.65:
+        return "customer"
+    return "even"
+
+
+LABELS = {"dominates": "Dominates us", "even": "Even rival", "customer": "Our customer"}
+
+
+def _outcome(o):
+    return o if o in ("win", "tie") else "loss"
+
+
+def encounters(games, rival_rows, members=(), recent_since=None):
+    """games: nights.group_games() output; rival_rows: db.rival_rows() of those matches;
+    members: xuids that are never rivals. Returns {xuid: aggregate} with
+    {encounters, wins, losses, ties, first_seen, last_seen, recent: {...same 4 + encounters},
+     them: {games, kills, deaths, assists, damage, score}, us: {player_games, kills, deaths},
+     faced: {member gamertag: games}, modes: {mode: [w, l, t]}, maps: {map: [w, l, t]},
+     matches: [match_id, ...] newest first}."""
+    members = {str(x) for x in members}
+    by_match = {}
+    for r in rival_rows:
+        by_match.setdefault(str(r["match_id"]), []).append(r)
+    out = {}
+    for m, squad, outcome, _mine, _theirs in games:
+        team = squad[0]["team_id"]
+        res = _outcome(outcome)
+        idx = {"win": 0, "loss": 1, "tie": 2}[res]
+        when = m.get("start_time")
+        for r in by_match.get(str(m["match_id"]), []):
+            x = str(r["xuid"])
+            if x in members or r.get("team_id") == team:
+                continue
+            a = out.get(x)
+            if a is None:
+                a = out[x] = {"xuid": x, "encounters": 0, "wins": 0, "losses": 0, "ties": 0,
+                              "first_seen": when, "last_seen": when,
+                              "recent": {"encounters": 0, "wins": 0, "losses": 0, "ties": 0},
+                              "them": {"games": 0, "kills": 0, "deaths": 0, "assists": 0,
+                                       "damage": 0, "score": 0},
+                              "us": {"player_games": 0, "kills": 0, "deaths": 0},
+                              "faced": Counter(), "modes": {}, "maps": {}, "matches": []}
+            a["encounters"] += 1
+            a[("wins", "losses", "ties")[idx]] += 1
+            if when is not None:
+                a["first_seen"] = min(a["first_seen"] or when, when)
+                a["last_seen"] = max(a["last_seen"] or when, when)
+                if recent_since is not None and when >= recent_since:
+                    a["recent"]["encounters"] += 1
+                    a["recent"][("wins", "losses", "ties")[idx]] += 1
+            if r.get("kills") is not None:
+                t = a["them"]
+                t["games"] += 1
+                t["kills"] += r.get("kills") or 0
+                t["deaths"] += r.get("deaths") or 0
+                t["assists"] += r.get("assists") or 0
+                t["damage"] += r.get("damage_dealt") or 0
+                t["score"] += r.get("personal_score") or 0
+            for p in squad:
+                a["faced"][p["gamertag"]] += 1
+                if p.get("kills") is not None:
+                    a["us"]["player_games"] += 1
+                    a["us"]["kills"] += p.get("kills") or 0
+                    a["us"]["deaths"] += p.get("deaths") or 0
+            a["modes"].setdefault(m.get("mode") or "?", [0, 0, 0])[idx] += 1
+            a["maps"].setdefault(m.get("map") or "?", [0, 0, 0])[idx] += 1
+            a["matches"].append(str(m["match_id"]))
+    for a in out.values():
+        a["matches"].reverse()
+        a["faced"] = dict(a["faced"].most_common())
+    return out
+
+
+def _card(a, profile, cfg, nemesis=None):
+    """One poster: JSON-friendly."""
+    profile = profile or {}
+    nemesis = nemesis or {}
+    a = a or {"xuid": nemesis.get("xuid"), "encounters": 0, "wins": 0, "losses": 0, "ties": 0,
+              "first_seen": None, "last_seen": None,
+              "recent": {"encounters": 0, "wins": 0, "losses": 0, "ties": 0},
+              "them": {"games": 0, "kills": 0, "deaths": 0, "assists": 0, "damage": 0,
+                       "score": 0},
+              "us": {"player_games": 0, "kills": 0, "deaths": 0}, "faced": {}, "modes": {},
+              "maps": {}, "matches": []}
+    t, u = a["them"], a["us"]
+    lab = label(a["wins"], a["encounters"])
+    gamertag = nemesis.get("gamertag") or profile.get("gamertag") or None
+    return {
+        "xuid": a["xuid"], "gamertag": gamertag, "gamerpic": profile.get("gamerpic"),
+        "declared": bool(nemesis), "alias": nemesis.get("alias"), "notes": nemesis.get("notes"),
+        "declared_by": nemesis.get("declared_by"), "declared_on": nemesis.get("declared_on"),
+        "encounters": a["encounters"], "wins": a["wins"], "losses": a["losses"],
+        "ties": a["ties"], "record": f"{a['wins']}-{a['losses']}-{a['ties']}",
+        "bounty": bounty(a["wins"], a["losses"], a["ties"], cfg),
+        "label": lab, "label_text": LABELS.get(lab),
+        "first_seen": _iso(a["first_seen"]), "last_seen": _iso(a["last_seen"]),
+        "recent": a["recent"],
+        "them": {**t, "kd": round(t["kills"] / max(t["deaths"], 1), 2) if t["games"] else None,
+                 "kills_pg": round(t["kills"] / t["games"], 1) if t["games"] else None},
+        "us": {**u, "kd": round(u["kills"] / max(u["deaths"], 1), 2) if u["player_games"]
+               else None},
+        "faced": a["faced"], "modes": a["modes"], "maps": a["maps"],
+        "matches": a["matches"][:20],
+    }
+
+
+def _iso(value):
+    return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+def build_board(aggs, profiles, nemeses, cfg=None):
+    """{"declared": [cards in sheet order], "earned": [cards, most encounters first]}.
+    A declared rival never shows again under earned. An earned rival without a gamertag yet
+    (profile not looked up) is left out until the next refresh."""
+    cfg = cfg or config()
+    declared, taken = [], set()
+    for n in nemeses:
+        x = n.get("xuid")
+        declared.append(_card(aggs.get(x) if x else None, profiles.get(x), cfg, n))
+        if x:
+            taken.add(x)
+    earned = []
+    for x, a in aggs.items():
+        if x in taken or a["encounters"] < cfg["min_encounters"]:
+            continue
+        p = profiles.get(x) or {}
+        if not p.get("gamertag"):
+            continue
+        earned.append(_card(a, p, cfg))
+    earned.sort(key=lambda c: (-c["encounters"], -c["bounty"], c["gamertag"].lower()))
+    return {"declared": declared, "earned": earned}
+
+
+def needs_profile(aggs, profiles, nemesis_xuids, now, cfg=None):
+    """Rivals whose gamertag should be looked up now: PROFILE_MIN+ encounters or declared, never
+    looked up or older than PROFILE_MAX_AGE_DAYS. Most encounters first, capped per run."""
+    cfg = cfg or config()
+    stale = now - dt.timedelta(days=cfg["profile_max_age_days"])
+    wanted = {x for x, a in aggs.items() if a["encounters"] >= cfg["profile_min"]}
+    wanted |= {x for x in nemesis_xuids if x}
+    out = [x for x in wanted
+           if not (profiles.get(x) or {}).get("profile_at")
+           or profiles[x]["profile_at"] < stale]
+    out.sort(key=lambda x: -(aggs.get(x) or {}).get("encounters", 0))
+    return out[:cfg["profile_max_per_run"]]
+
+
+# ==============================
+# Database
+# ==============================
+def compute(now=None, cfg=None):
+    """(aggregates, profiles, nemeses) from the database (never asks Halo)."""
+    import nights
+    cfg = cfg or config()
+    now = now or dt.datetime.now(dt.timezone.utc)
+    since = now - dt.timedelta(days=cfg["days"])
+    members = db.all_player_xuids()
+    games = nights.group_games(db.matches_since(since, members))
+    rows = db.rival_rows([g[0]["match_id"] for g in games])
+    aggs = encounters(games, rows, members, recent_since=now - dt.timedelta(days=30))
+    nem = db.nemeses()
+    wanted = {x for x, a in aggs.items() if a["encounters"] >= min(cfg["min_encounters"],
+                                                                   cfg["profile_min"])}
+    wanted |= {n["xuid"] for n in nem if n["xuid"]}
+    return aggs, db.rival_profiles(wanted), nem
+
+
+def board(now=None, cfg=None):
+    cfg = cfg or config()
+    aggs, profiles, nem = compute(now, cfg)
+    return build_board(aggs, profiles, nem, cfg)
+
+
+async def _lookup_gamertag(client, gamertag):
+    from records_updater import api
+    try:
+        user = await api(client.profile.get_user_by_gamertag, gamertag)
+        return str(user.xuid)
+    except Exception as e:
+        if getattr(e, "status", None) == 404:
+            log(f"- Most Wanted: '{gamertag}' was not found in Xbox (HTTP 404)")
+        else:
+            log(f"- Most Wanted: could not look up '{gamertag}' ({type(e).__name__})")
+        return None
+
+
+async def sync_sheet(client):
+    """Sheet "Most Wanted" -> nemeses table, resolving each gamertag to its xuid (stored
+    rivals first, then the previous sync, then Xbox). Returns the rows, or None if the sheet
+    could not be read (the table is left as it was)."""
+    import sheets
+    try:
+        rows = sheets.get_most_wanted()
+    except Exception as e:
+        log(f"Most Wanted: could not read the sheet ({type(e).__name__}); kept the last sync")
+        return None
+    before = {n["gamertag"].lower(): n["xuid"] for n in db.nemeses()}
+    for r in rows:
+        r["xuid"] = (db.find_rival(r["gamertag"]) or before.get(r["gamertag"].lower())
+                     or await _lookup_gamertag(client, r["gamertag"]))
+    db.sync_nemeses(rows)
+    missing = [r["gamertag"] for r in rows if not r["xuid"]]
+    log(f"Most Wanted sheet: {len(rows)} declared"
+        + (f", not found: {', '.join(missing)}" if missing else ""))
+    return rows
+
+
+async def refresh_profiles(client, xuids):
+    """Looks up gamertag + gamerpic (one request per 50). Returns how many were saved."""
+    from records_updater import api
+    saved = 0
+    for i in range(0, len(xuids), PROFILE_BATCH):
+        batch = xuids[i:i + PROFILE_BATCH]
+        try:
+            users = await api(client.profile.get_users_by_id, batch)
+        except Exception as e:
+            log(f"  (could not read rival profiles: {type(e).__name__})")
+            continue
+        found = {}
+        for u in users:
+            pic = getattr(getattr(u, "gamerpic", None), "medium", "") or ""
+            found[str(u.xuid)] = (u.gamertag, pic if pic.startswith("https://") else None)
+        saved += db.save_rival_profiles(found)
+    return saved
+
+
+async def refresh(client, members=None, now=None):
+    """After the night ingestion and the backfills. Never raises: Most Wanted must not break
+    the ingestion."""
+    try:
+        cfg = config()
+        now = now or dt.datetime.now(dt.timezone.utc)
+        await sync_sheet(client)
+        aggs, profiles, nem = compute(now, cfg)
+        todo = needs_profile(aggs, profiles, [n["xuid"] for n in nem], now, cfg)
+        saved = await refresh_profiles(client, todo) if todo else 0
+        earned = sum(1 for a in aggs.values() if a["encounters"] >= cfg["min_encounters"])
+        log(f"Most Wanted: {len(aggs)} rivals met in group games, {earned} with "
+            f"{cfg['min_encounters']}+ encounters, {saved} profiles looked up")
+    except Exception as e:
+        log(f"Most Wanted refresh failed: {e!r}")
+        try:
+            import alerts
+            alerts.send(f"Most Wanted refresh failed: {type(e).__name__}: {str(e)[:200]}",
+                        key="most-wanted")
+        except Exception:
+            pass
+
+
+def format_board(b, top=15):
+    lines = [f"DECLARED ({len(b['declared'])})"]
+    for c in b["declared"]:
+        name = c["gamertag"] + (f" \"{c['alias']}\"" if c["alias"] else "")
+        found = "" if c["xuid"] else "  [not found in Xbox]"
+        lines.append(f"  {name}: {c['record']} in {c['encounters']} encounters, "
+                     f"{c['bounty']:,} cR, {c['label_text'] or '-'}{found}")
+    lines += ["", f"EARNED ({len(b['earned'])}, showing {min(top, len(b['earned']))})"]
+    for i, c in enumerate(b["earned"][:top], 1):
+        lines.append(f"  {i:>2}. {c['gamertag']}: {c['record']} in {c['encounters']} "
+                     f"encounters, {c['bounty']:,} cR, {c['label_text']}, last seen "
+                     f"{(c['last_seen'] or '')[:10]}")
+    return "\n".join(lines)
+
+
+def parse_args(argv):
+    p = argparse.ArgumentParser(description="Most Wanted board from the database")
+    p.add_argument("--preview", action="store_true", help="print the board")
+    p.add_argument("--top", type=int, default=15)
+    return p.parse_args(argv)
+
+
+if __name__ == "__main__":
+    args = parse_args(sys.argv[1:])
+    if not db.enabled():
+        log("DATABASE_URL is not set: nothing to do.")
+        sys.exit(0)
+    try:
+        log(format_board(board(), args.top))
+    finally:
+        db.close()

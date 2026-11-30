@@ -121,6 +121,13 @@ Version 2.0 is in progress; see [CHANGELOG.md](CHANGELOG.md). What keeps the sys
 - **ggs the next day:** if tonight has no group games yet, `ggs` posts the most recent night that does, with its date in the title ("GGs — Fri Nov 27") and a link to its page.
 - **6 am recap** ([`morning_ggs.py`](morning_ggs.py)): at `MORNING_RUN_UTC` (12:00 UTC = 06:00 Mexico City) the bot starts **Ingest matches** with `source=morning`; if the night had group games and nobody said ggs before 06:00, it posts the recap. Turn it on with the repository variable `MORNING_GGS` = `1`; preview with **Database** → `morning-preview`. Never posted twice (`game_nights.auto_posted_at`), nothing after 10:00.
 
+### Most Wanted data (v2.0, Phase 4)
+
+- **Rivals are stored now:** every fetched match also saves its other human players (`rivals`, `match_rivals`, migration `005_rivals`); bots are left out. [`most_wanted.py`](most_wanted.py) counts an **encounter** when a rival was on the other team in a group game (same rule as `ggs`), with the record, the bounty (100 cR per encounter + 250 per game they won − 150 per game we won, never below 0) and their stats in those games.
+- **Declared nemeses:** Google Sheets, sheet **"Most Wanted"**: columns `Gamertag`, `Alias`, `Notes`, `Declared by`, `Date` (Spanish headers work too). The night run and every backfill sync it and look up each gamertag. Everything in it is public on the site.
+- **Earned (suggested):** 10+ encounters in the last 365 days (`WANTED_MIN_ENCOUNTERS`, `WANTED_DAYS`). The night run looks up the gamertag and gamerpic of rivals with 5+ encounters (a match only carries xuids).
+- **One year of history:** Actions → **Database** → `rivals-backfill` (production, days = 365). It only fetches the matches where 2+ members appear (solo games are skipped), newest first, and can be run again: it carries on where it stopped. It also rebuilds the calendar for that year. Then `wanted-preview` prints the board.
+
 ## Challenges and technical decisions
 
 - **Two Python runtimes.** The web service's dependencies ([`requirements.txt`](requirements.txt)) are pinned for an older Python, while SPNKr requires 3.11+. Instead of a risky full migration, the heavy logic moved to GitHub Actions with its own dependency file, and the bot only *triggers* it through the GitHub API. The result is a lightweight web bot plus serverless workers.
@@ -227,6 +234,13 @@ La versión 2.0 está en desarrollo; ver [CHANGELOG.md](CHANGELOG.md). Lo que ma
 - **Datos:** tablas `game_nights` (una fila por noche: W‑L‑T, el resumen en JSONB, cuándo se dijo ggs y cuándo salió el resumen de las 6 am) y `night_attendance` (migración `004_game_nights`). [`nights.py`](nights.py) las reconstruye desde las partidas guardadas (nunca desde Halo) después de cada ingesta y en el job de las 6 am, así la página y `ggs` siempre muestran lo mismo. Para cargar el historial: Actions → **Database** → `nights-backfill` (days = 90).
 - **ggs al día siguiente:** si esta noche todavía no hay partidas del grupo, `ggs` publica la noche más reciente que sí tuvo, con la fecha en el título ("GGs — Fri Nov 27") y el link a su página.
 - **Resumen de las 6 am** ([`morning_ggs.py`](morning_ggs.py)): a la hora de `MORNING_RUN_UTC` (12:00 UTC = 06:00 de CDMX) el bot arranca **Ingest matches** con `source=morning`; si la noche tuvo partidas del grupo y nadie dijo ggs antes de las 06:00, publica el resumen. Se activa con la variable de repo `MORNING_GGS` = `1`; vista previa con **Database** → `morning-preview`. Nunca se publica dos veces (`game_nights.auto_posted_at`) ni después de las 10:00.
+
+#### Datos de Most Wanted (v2.0, Fase 4)
+
+- **Ahora se guardan los rivales:** cada partida que se pide guarda también a los demás jugadores humanos (`rivals`, `match_rivals`, migración `005_rivals`); los bots no. [`most_wanted.py`](most_wanted.py) cuenta un **encuentro** cuando un rival estuvo en el otro equipo en una partida del grupo (misma regla que `ggs`), con el récord, la recompensa (100 cR por encuentro + 250 por cada partida que ganó − 150 por cada una que ganamos, nunca menos de 0) y sus stats en esas partidas.
+- **Némesis declarados:** Google Sheets, hoja **"Most Wanted"**: columnas `Gamertag`, `Apodo`, `Notas`, `Declarado por`, `Fecha` (también en inglés). La corrida de la noche y cada backfill la sincronizan y buscan cada gamertag. Todo lo que se escriba ahí es público en el sitio.
+- **Ganados (sugeridos):** 10 o más encuentros en los últimos 365 días (`WANTED_MIN_ENCOUNTERS`, `WANTED_DAYS`). La corrida de la noche busca el gamertag y la foto de los rivales con 5 o más encuentros (una partida solo trae xuids).
+- **Un año de historial:** Actions → **Database** → `rivals-backfill` (production, days = 365). Solo pide las partidas donde aparecen 2 o más miembros (las partidas en solitario se saltan), de la más nueva a la más vieja, y se puede correr otra vez: sigue donde se quedó. También reconstruye el calendario de ese año. Después `wanted-preview` imprime el tablero.
 
 ### Retos y decisiones técnicas
 

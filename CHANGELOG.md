@@ -49,6 +49,12 @@
 - **Follow-up:** on `/night` the awards card no longer stretches with an empty gap next to a taller leaders card, and **Database** → `morning-preview` with no date shows the last night with group games (it used to pick tonight, which has none in the afternoon).
 - **Tests:** 110 `pytest` tests (night edges at 16:00 / 10:00 and across months, ggs the next day, the 6 am rule with and without ggs and against double posting, the pages).
 
+
+### Phase 4 — Most Wanted (data)
+- **Rivals in the database:** migration `005_rivals` adds `rivals`, `match_rivals` (every other human player of a fetched match; bots left out), `matches.rivals_saved` and `nemeses`. The ingestion saves them for every match it fetches.
+- **`ingest.py --rivals`** (Database → `rivals-backfill`): one year of group games. Only matches where 2+ members appear are fetched, newest first; stored matches without rivals are fetched once more. Idempotent, `--limit` to split it.
+- **`most_wanted.py`:** encounters (rival on the other team in a group game, `nights.group_games`), record, bounty (100/+250/−150 cR, never below 0), label (Dominates us / Even rival / Our customer), their stats, who faced them, maps and modes. Earned = 10+ encounters in 365 days. `--preview` (Database → `wanted-preview`).
+- **Sheet "Most Wanted"** for the declared nemeses, synced by the night run and the backfills; rival gamertags and gamerpics looked up for those with 5+ encounters. Never breaks the ingestion (alerts instead).
 ### Small fixes
 - **One Flag records show the score too:** `3-0 / 11:48` (still ranked by time; old `11:48` rows compare fine).
 - **snakemagic!** links to `https://snakemagic.com` now that HTTPS is enforced.

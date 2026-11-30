@@ -1,0 +1,206 @@
+"""Most Wanted (Phase 4): rivals saved by the ingestion, encounters, bounty, the sheet."""
+
+import asyncio
+import datetime as dt
+from types import SimpleNamespace as NS
+
+import ingest
+import most_wanted as mw
+import nights
+import sheets
+from fakes import T0, FakeHalo, match, mid
+
+A, B, C = "2533274800000001", "2533274800000002", "2533274800000003"
+R1, R2, R3 = "2533274811111111", "2533274822222222", "2533274833333333"
+MEMBERS = {A: "Alpha", B: "Bravo", C: "Charlie"}
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def with_bot(m):
+    """Adds a bot to a fake match (bots are never rivals)."""
+    bot = NS(**{**vars(m.players[-1]), "player_id": "bid(1.0)"})
+    return NS(**{**vars(m), "players": m.players + (bot,)})
+
+
+def group_game(n, start, outcome="win", rival_team=1):
+    """A and B on team 0, R1 on `rival_team`, R2 always on team 1."""
+    teams = ((0, outcome, 50), (1, "loss" if outcome == "win" else "win", 40))
+    return match(n, start, [(A, 0, outcome, 10), (B, 0, outcome, 8),
+                            (R1, rival_team, "loss", 6), (R2, 1, "loss", 5)], teams=teams)
+
+
+# ---------- pure ----------
+def test_bounty_and_label():
+    assert mw.bounty(8, 15, 1) == 4950        # mockup: 24 encounters, they won 15
+    assert mw.bounty(9, 3, 0) == 600
+    assert mw.bounty(10, 0, 0) == 0           # never below 0
+    assert mw.label(3, 10) == "dominates"     # 30 %
+    assert mw.label(5, 10) == "even"
+    assert mw.label(7, 10) == "customer"
+    assert mw.label(0, 0) is None
+
+
+def test_rival_rows_skip_members_and_bots():
+    m = with_bot(match(1, T0, [(A, 0, "win", 10), (R1, 1, "loss", 4)]))
+    rows = ingest.rival_rows(m, {A: "Alpha"})
+    assert [r["xuid"] for r in rows] == [R1]
+    assert rows[0]["team_id"] == 1 and rows[0]["kills"] == 4
+
+
+def test_plan_rivals_only_group_candidates():
+    seen = {mid(1): {A, B}, mid(2): {A}, mid(3): {A, B}, mid(4): {A, C}}
+    existing = {(mid(1), A), (mid(1), B), (mid(3), A), (mid(3), B)}
+    saved = {mid(1)}
+    # 1: complete and saved -> skip; 2: solo -> skip; 3: no rivals yet; 4: not stored
+    assert sorted(ingest.plan_rivals(seen, existing, saved)) == [mid(3), mid(4)]
+
+
+def test_encounters_count_only_the_other_team():
+    games_raw = [
+        {"match_id": mid(1), "start_time": T0, "map": "Live Fire", "mode": "Slayer",
+         "teams": [{"team_id": 0, "outcome": "win", "score": 50},
+                   {"team_id": 1, "outcome": "loss", "score": 40}],
+         "players": [{"xuid": A, "gamertag": "Alpha", "team_id": 0, "outcome": "win",
+                      "kills": 10, "deaths": 5},
+                     {"xuid": B, "gamertag": "Bravo", "team_id": 0, "outcome": "win",
+                      "kills": 8, "deaths": 6}]},
+        {"match_id": mid(2), "start_time": T0 + dt.timedelta(hours=1), "map": "Aquarius",
+         "mode": "CTF", "teams": [], "players": [            # solo: not a group game
+             {"xuid": A, "gamertag": "Alpha", "team_id": 0, "outcome": "loss"}]},
+    ]
+    rows = [{"match_id": mid(1), "xuid": R1, "team_id": 1, "kills": 7, "deaths": 9},
+            {"match_id": mid(1), "xuid": R2, "team_id": 0, "kills": 3, "deaths": 3},  # teammate
+            {"match_id": mid(1), "xuid": C, "team_id": 1, "kills": 1, "deaths": 1},   # member
+            {"match_id": mid(2), "xuid": R3, "team_id": 1, "kills": 5, "deaths": 5}]
+    aggs = mw.encounters(nights.group_games(games_raw, 2), rows, members=[A, B, C])
+    assert list(aggs) == [R1]
+    a = aggs[R1]
+    assert (a["encounters"], a["wins"], a["losses"]) == (1, 1, 0)
+    assert a["them"]["kills"] == 7 and a["faced"] == {"Alpha": 1, "Bravo": 1}
+    assert a["modes"] == {"Slayer": [1, 0, 0]} and a["maps"] == {"Live Fire": [1, 0, 0]}
+
+
+def test_board_declared_first_and_threshold():
+    cfg = {**mw.config(), "min_encounters": 2}
+    agg = {R1: {"xuid": R1, "encounters": 3, "wins": 1, "losses": 2, "ties": 0,
+                "first_seen": T0, "last_seen": T0, "recent": {}, "faced": {}, "modes": {},
+                "maps": {}, "matches": [],
+                "them": {"games": 3, "kills": 30, "deaths": 15, "assists": 0, "damage": 0,
+                         "score": 0}, "us": {"player_games": 0, "kills": 0, "deaths": 0}}}
+    agg[R2] = {**agg[R1], "xuid": R2, "encounters": 5, "wins": 4, "losses": 1}
+    agg[R3] = {**agg[R1], "xuid": R3, "encounters": 1}
+    profiles = {R1: {"gamertag": "Sniper"}, R2: {"gamertag": "Sword Guy"}, R3: {"gamertag": "x"}}
+    nem = [{"gamertag": "Sniper", "xuid": R1, "alias": "The tower", "notes": None,
+            "declared_by": "Hidan MX", "declared_on": None},
+           {"gamertag": "Ghost", "xuid": None, "alias": None, "notes": None,
+            "declared_by": None, "declared_on": None}]
+    b = mw.build_board(agg, profiles, nem, cfg)
+    assert [c["gamertag"] for c in b["declared"]] == ["Sniper", "Ghost"]
+    assert b["declared"][0]["bounty"] == 300 + 500 - 150
+    assert b["declared"][0]["record"] == "1-2-0" and b["declared"][0]["alias"] == "The tower"
+    assert b["declared"][1]["encounters"] == 0           # declared, never met (or not found)
+    assert [c["gamertag"] for c in b["earned"]] == ["Sword Guy"]   # R1 declared, R3 below 2
+    assert b["earned"][0]["label"] == "customer"
+
+
+def test_needs_profile_new_and_stale():
+    now = T0
+    aggs = {R1: {"encounters": 9}, R2: {"encounters": 6}, R3: {"encounters": 2}}
+    profiles = {R2: {"profile_at": now - dt.timedelta(days=1)}}
+    assert mw.needs_profile(aggs, profiles, [], now) == [R1]
+    profiles[R2]["profile_at"] = now - dt.timedelta(days=30)
+    assert mw.needs_profile(aggs, profiles, [R3], now) == [R1, R2, R3]
+
+
+def test_parse_most_wanted_sheet():
+    rows = [["Apodo", "Gamertag", "Notas", "Declarado por", "Fecha"],
+            ["The tower", "Sniper Guy", "Always on top", "Hidan MX", "29/11/2026"],
+            ["", "sniper guy", "", "", ""],          # repeated
+            ["", "", "", "", ""],
+            ["", "Ghost"]]
+    out = sheets.parse_most_wanted(rows)
+    assert [r["gamertag"] for r in out] == ["Sniper Guy", "Ghost"]
+    assert out[0]["alias"] == "The tower" and out[0]["declared_by"] == "Hidan MX"
+    assert out[0]["declared_on"] == dt.date(2026, 11, 29) and out[1]["position"] == 1
+    assert sheets.parse_most_wanted([["Sniper Guy", "Tower"]])[0]["alias"] == "Tower"
+    assert sheets.parse_most_wanted([]) == []
+
+
+# ---------- database ----------
+def test_ingest_saves_rivals(database):
+    halo = FakeHalo({A: [group_game(1, T0)], B: [group_game(1, T0)]})
+    run(ingest.run(halo, MEMBERS, days=3650, refresh_wanted=False))
+    with database.connection() as conn:
+        assert conn.execute("SELECT count(*) FROM match_rivals").fetchone()[0] == 2
+        assert conn.execute("SELECT count(*) FROM match_players").fetchone()[0] == 2
+        assert conn.execute("SELECT bool_and(rivals_saved) FROM matches").fetchone()[0]
+
+
+def test_rivals_backfill_refetches_old_group_games_once(database):
+    g = group_game(1, T0)
+    solo = match(2, T0 + dt.timedelta(hours=1), [(A, 0, "win", 3), (R3, 1, "loss", 1)])
+    halo = FakeHalo({A: [solo, g], B: [g]})
+    run(ingest.run(halo, MEMBERS, days=3650, refresh_wanted=False))
+    with database.connection() as conn:       # as if stored before migration 005
+        conn.execute("DELETE FROM match_rivals")
+        conn.execute("UPDATE matches SET rivals_saved = false")
+
+    halo.stats_calls.clear()
+    res = run(ingest.run(halo, MEMBERS, days=3650, rivals=True, refresh_wanted=False))
+    assert halo.stats_calls == [mid(1)]       # the group game only, never the solo one
+    assert res["new_matches"] == 0 and res["new_rows"] == 0
+    with database.connection() as conn:
+        assert conn.execute("SELECT count(*) FROM match_rivals").fetchone()[0] == 2
+
+    halo.stats_calls.clear()
+    run(ingest.run(halo, MEMBERS, days=3650, rivals=True, refresh_wanted=False))
+    assert halo.stats_calls == []             # nothing left: a second run asks Halo nothing
+
+
+def test_rivals_backfill_limit_leaves_the_rest(database):
+    games = [group_game(n, T0 + dt.timedelta(hours=n)) for n in range(1, 4)]
+    halo = FakeHalo({A: list(reversed(games)), B: list(reversed(games))})
+    res = run(ingest.run(halo, MEMBERS, days=3650, rivals=True, limit=2, refresh_wanted=False))
+    assert res["fetched"] == 2 and res["pending"] == 1
+    assert halo.stats_calls == [mid(3), mid(2)]          # newest first
+    res = run(ingest.run(halo, MEMBERS, days=3650, rivals=True, refresh_wanted=False))
+    assert res["fetched"] == 1
+
+
+def test_refresh_syncs_sheet_and_builds_board(database, monkeypatch):
+    now = dt.datetime.now(dt.timezone.utc)
+    games = [group_game(n, now - dt.timedelta(days=n), "win" if n % 3 == 0 else "loss")
+             for n in range(1, 13)]
+    halo = FakeHalo({A: list(games), B: list(games)},
+                    gamerpics={R1: "https://pic/r1.png", R2: "https://pic/r2.png"},
+                    gamertags={"Ghost Rider": R3})
+    run(ingest.run(halo, MEMBERS, days=30, refresh_wanted=False))
+    monkeypatch.setattr(sheets, "get_most_wanted", lambda: sheets.parse_most_wanted(
+        [["Gamertag", "Alias"], ["gt" + R1, "The tower"], ["Ghost Rider", ""], ["Nobody", ""]]))
+    monkeypatch.setenv("WANTED_MIN_ENCOUNTERS", "10")
+
+    run(mw.refresh(halo, MEMBERS, now=now))      # 1st: profiles; the sheet finds R1 next time
+    run(mw.refresh(halo, MEMBERS, now=now))
+    b = mw.board(now)
+    names = [c["gamertag"] for c in b["declared"]]
+    assert names == ["gt" + R1, "Ghost Rider", "Nobody"]
+    tower = b["declared"][0]
+    assert tower["xuid"] == R1 and tower["alias"] == "The tower"
+    assert tower["encounters"] == 12 and tower["record"] == "4-8-0"
+    assert tower["bounty"] == 1200 + 8 * 250 - 4 * 150
+    assert tower["gamerpic"] == "https://pic/r1.png"
+    assert b["declared"][1]["xuid"] == R3 and b["declared"][1]["encounters"] == 0
+    assert b["declared"][2]["xuid"] is None
+    assert [c["gamertag"] for c in b["earned"]] == ["gt" + R2]   # R1 is declared
+
+
+def test_refresh_never_raises(database, monkeypatch, sent_alerts):
+    def boom():
+        raise RuntimeError("sheet down")
+    monkeypatch.setattr(sheets, "get_most_wanted", boom)
+    monkeypatch.setattr(mw, "compute", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    run(mw.refresh(FakeHalo({}), MEMBERS))
+    assert sent_alerts and sent_alerts[0][1] == "most-wanted"

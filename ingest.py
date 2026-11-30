@@ -20,7 +20,16 @@ New members are easy: anyone who appears in the Sheets members list for the firs
 comes back) automatically gets INGEST_NEW_MEMBER_DAYS of history on the next run. The
 "Add member" workflow also runs a backfill right away.
 
-Only Trees in Space members are stored (not opponents).
+Rivals (Most Wanted, Phase 4): every fetched match also stores its other human players
+(match_rivals) and is marked rivals_saved. Matches stored before that have no rivals yet:
+
+    python ingest.py --rivals --days 365 --max-pages 200
+
+only looks at the matches where 2+ members appear in the histories (group game candidates)
+and fetches those that are missing or have no rivals yet. Solo matches are not fetched, so
+past the normal 90 days only group games are stored. --limit N stops after N fetches; a
+second run carries on where it stopped (idempotent). The night run and the backfills also
+sync the "Most Wanted" sheet and look up the rivals' gamertags (most_wanted.refresh).
 
 Every run also refreshes the members' Xbox gamerpics (players.gamerpic) for the Members
 page: one profile request per 50 members. If it fails the ingestion carries on.
@@ -157,6 +166,42 @@ def player_rows(stats, members):
     return rows
 
 
+def rival_rows(stats, members):
+    """Rows for every other human player of this match (bots and members left out)."""
+    rows = []
+    for p in stats.players:
+        x = xuid_of(p.player_id)
+        if x in members or not getattr(p, "is_human", True) or not x.isdigit():
+            continue
+        team_stats = p.player_team_stats[0].stats if p.player_team_stats else None
+        c = team_stats.core_stats if team_stats else None
+        part = p.participation_info
+        row = {"match_id": str(stats.match_id), "xuid": x,
+               "start_time": stats.match_info.start_time,
+               "team_id": p.last_team_id, "outcome": _name(p.outcome), "rank": p.rank,
+               "time_played_s": _secs(part.time_played) if part else None}
+        if c:
+            for k in ("kills", "deaths", "assists", "damage_dealt", "damage_taken", "score",
+                      "personal_score"):
+                row[k] = getattr(c, k, None)
+            row["accuracy"] = round(c.accuracy, 2) if c.accuracy is not None else None
+        rows.append(row)
+    return rows
+
+
+def group_candidates(seen, min_members=2):
+    """Matches where at least `min_members` members appear in the histories. A superset of
+    the group games (they could be on opposite teams); nights.group_games decides later."""
+    return {m: xs for m, xs in seen.items() if len(xs) >= min_members}
+
+
+def plan_rivals(seen, existing, saved, min_members=2):
+    """--rivals: group candidates that miss a member row or have no rivals stored yet."""
+    cands = group_candidates(seen, min_members)
+    missing = set(plan_fetch(cands, existing))
+    return [m for m in cands if m in missing or m not in saved]
+
+
 def plan_fetch(seen, existing):
     """seen: {match_id: {member xuids whose history lists it}}; existing: {(match_id, xuid)}.
     Returns the match ids that still miss at least one member row."""
@@ -166,10 +211,10 @@ def plan_fetch(seen, existing):
 # ==============================
 # Halo
 # ==============================
-async def member_history(client, xuid, since, max_pages=MAX_PAGES):
+async def member_history(client, xuid, since, max_pages=None):
     """{match_id: start_time} for this member since `since` (newest pages first)."""
     found, start = {}, 0
-    for _ in range(max_pages):
+    for _ in range(max_pages or MAX_PAGES):
         page = await api(client.stats.get_match_history, xuid, start=start, count=PAGE,
                          match_type="all")
         recent = [m for m in page.results if m.match_info.start_time >= since]
@@ -228,10 +273,14 @@ async def refresh_gamerpics(client, xuids):
 
 
 async def run(client, members, source="manual", hours=None, days=None, only=None,
-              recompute_nights=True):
+              recompute_nights=True, rivals=False, max_pages=None, limit=None,
+              refresh_wanted=None):
     """Ingests matches for `members` ({xuid: gamertag}). `only`: gamertag to backfill alone.
-    Then rebuilds the game nights its window touched (nights.py, from the DB only; a failure
-    there only alerts). Returns {"new_matches", "new_rows", "fetched", "errors"}."""
+    rivals=True: group game candidates only, adding the rivals of stored matches (see the top).
+    limit: stop after that many fetches. Then rebuilds the game nights its window touched
+    (nights.py, from the DB only; a failure there only alerts) and, for the night run and the
+    backfills (refresh_wanted), the Most Wanted sheet and rival profiles.
+    Returns {"new_matches", "new_rows", "fetched", "errors", "pending"}."""
     now = dt.datetime.now(dt.timezone.utc)
     if only:
         target = {x: gt for x, gt in members.items() if gt.lower() == only.lower()}
@@ -249,13 +298,13 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
     newcomer_since = min(default_since, now - dt.timedelta(days=NEW_MEMBER_DAYS))
 
     run_id = db.start_run(source)
-    result = {"new_matches": 0, "new_rows": 0, "fetched": 0, "errors": 0}
+    result = {"new_matches": 0, "new_rows": 0, "fetched": 0, "errors": 0, "pending": 0}
     try:
         seen, start_times = {}, {}
         for xuid, gt in target.items():
             since = newcomer_since if xuid in newcomers else default_since
             try:
-                found = await member_history(client, xuid, since)
+                found = await member_history(client, xuid, since, max_pages)
             except Exception as e:
                 log(f"- {gt}: history unavailable ({short_err(e)}). Private?")
                 result["errors"] += 1
@@ -264,11 +313,22 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
                 seen.setdefault(mid, set()).add(xuid)
                 start_times[mid] = when
         existing = db.existing_rows(list(seen))
-        todo = sorted(plan_fetch(seen, existing), key=start_times.get)
-        log(f"{len(seen)} matches in the members' history, {len(todo)} to fetch from Halo")
+        if rivals:
+            import nights
+            need = nights.min_players()
+            saved = db.rivals_saved(list(group_candidates(seen, need)))
+            todo = plan_rivals(seen, existing, saved, need)
+        else:
+            todo = plan_fetch(seen, existing)
+        todo = sorted(todo, key=start_times.get, reverse=bool(rivals))   # rivals: newest first
+        if limit is not None and len(todo) > limit:
+            result["pending"] = len(todo) - limit
+            todo = todo[:limit]
+        log(f"{len(seen)} matches in the members' history, {len(todo)} to fetch from Halo"
+            + (f" ({result['pending']} left for the next run)" if result["pending"] else ""))
 
         names = _Names(client)
-        for mid in todo:
+        for i, mid in enumerate(todo, 1):
             try:
                 stats = await api(client.stats.get_match_stats, mid)
             except Exception as e:
@@ -279,9 +339,12 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
             info = stats.match_info
             match = match_row(stats, await names.get("map", info.map_variant),
                               await names.get("playlist", info.playlist))
-            new, added = db.save_match(match, team_rows(stats), player_rows(stats, members))
+            new, added = db.save_match(match, team_rows(stats), player_rows(stats, members),
+                                       rival_rows(stats, members))
             result["new_matches"] += new
             result["new_rows"] += added
+            if i % 250 == 0:
+                log(f"  {i}/{len(todo)} fetched")
     except Exception:
         db.finish_run(run_id, "failed", result["new_matches"], result["new_rows"],
                       result["errors"] + 1)
@@ -293,6 +356,11 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
     if recompute_nights:
         import nights
         nights.recompute_after_ingest(newcomer_since if newcomers else default_since, now)
+    if refresh_wanted is None:
+        refresh_wanted = rivals or source in ("night", "backfill")
+    if refresh_wanted:
+        import most_wanted
+        await most_wanted.refresh(client, members)
     return result
 
 
@@ -314,7 +382,8 @@ async def main(args):
         members = await resolve_members(client)
         log(f"{len(members)} members")
         await run(client, members, source=args.source, hours=args.hours, days=args.days,
-                  only=args.gamertag)
+                  only=args.gamertag, rivals=args.rivals, max_pages=args.max_pages,
+                  limit=args.limit)
 
 
 def parse_args(argv):
@@ -324,6 +393,11 @@ def parse_args(argv):
     p.add_argument("--hours", type=float, default=None, help=f"lookback (default {HOURS:g})")
     p.add_argument("--days", type=float, default=None, help="lookback in days (backfill)")
     p.add_argument("--gamertag", default=None, help="backfill only this member")
+    p.add_argument("--rivals", action="store_true",
+                   help="only group game candidates; add the rivals of stored matches")
+    p.add_argument("--max-pages", type=int, default=None,
+                   help=f"history pages per member, 25 matches each (default {MAX_PAGES})")
+    p.add_argument("--limit", type=int, default=None, help="stop after this many fetches")
     return p.parse_args(argv)
 
 
