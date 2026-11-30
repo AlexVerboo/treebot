@@ -55,6 +55,11 @@
 - **`ingest.py --rivals`** (Database → `rivals-backfill`): one year of group games. Only matches where 2+ members appear are fetched, newest first; stored matches without rivals are fetched once more. Idempotent, `--limit` to split it.
 - **`most_wanted.py`:** encounters (rival on the other team in a group game, `nights.group_games`), record, bounty (100/+250/−150 cR, never below 0), label (Dominates us / Even rival / Our customer), their stats, who faced them, maps and modes. Earned = 10+ encounters in 365 days. `--preview` (Database → `wanted-preview`).
 - **Sheet "Most Wanted"** for the declared nemeses, synced by the night run and the backfills; rival gamertags and gamerpics looked up for those with 5+ encounters. Never breaks the ingestion (alerts instead).
+
+### Phase 4 — Most Wanted (pages)
+- **`/most-wanted`** (and `/api/most-wanted`): posters (declared first, then the 12 earned rivals with the highest bounty; the rest in a list). **`/blacklist`** (and `/api/blacklist`): a dossier per declared nemesis with record, last 30 days, K/D both ways, reward trend, maps, modes, who faced them and the last encounters. "Most Wanted" in the top bar.
+- **`wanted!`** in GroupMe: top 5 bounties. **ggs / 6 am recap:** up to 3 "Most Wanted spotted" lines for the tracked rivals met that night.
+- Earned rivals are ordered by bounty (was encounters).
 ### Small fixes
 - **One Flag records show the score too:** `3-0 / 11:48` (still ranked by time; old `11:48` rows compare fine).
 - **snakemagic!** links to `https://snakemagic.com` now that HTTPS is enforced.

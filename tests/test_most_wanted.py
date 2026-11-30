@@ -204,3 +204,109 @@ def test_refresh_never_raises(database, monkeypatch, sent_alerts):
     monkeypatch.setattr(mw, "compute", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
     run(mw.refresh(FakeHalo({}), MEMBERS))
     assert sent_alerts and sent_alerts[0][1] == "most-wanted"
+
+
+# ---------- part 2: pages, wanted!, recap sightings ----------
+import pytest
+
+
+def test_bounty_history_and_downsampling():
+    enc = [{"outcome": o} for o in ("loss", "loss", "win", "tie")]
+    assert mw.bounty_history(enc) == [350, 700, 650, 750]
+    many = [{"outcome": "loss"}] * 100
+    h = mw.bounty_history(many, points=10)
+    assert len(h) == 10 and h[-1] == 100 * 350
+
+
+def _card(gt, x, bounty, enc=10, declared=False, rec=(5, 5, 0)):
+    w, l, t = rec
+    return {"gamertag": gt, "xuid": x, "bounty": bounty, "encounters": enc, "declared": declared,
+            "record": f"{w}-{l}-{t}", "label_text": "Even rival", "wins": w, "losses": l,
+            "ties": t}
+
+
+def test_wanted_message_top_bounties():
+    b = {"declared": [_card("Nemo", R1, 900, declared=True), _card("Ghost", None, 0, enc=0,
+                                                                     declared=True)],
+         "earned": [_card("Big", R2, 4050), _card("Small", R3, 100)]}
+    msg = mw.wanted_message(b, top=2)
+    lines = msg.splitlines()
+    assert lines[1].startswith("1. Big — 4,050 cR") and lines[2].startswith("2. Nemo ⭐")
+    assert "Ghost" not in msg and msg.endswith("/most-wanted")
+    assert mw.wanted_message({"declared": [], "earned": []}).startswith("No outlaws")
+
+
+def test_sighting_lines_declared_first_and_capped():
+    b = {"declared": [_card("Nemo", R1, 900, declared=True)],
+         "earned": [_card("Big", R2, 4050), _card("Small", R3, 100), _card("Mid", "9", 500)]}
+    tonight = {x: {"encounters": 2, "wins": 1, "losses": 1, "ties": 0} for x in (R1, R2, R3, "9")}
+    tonight["777"] = tonight[R1]                     # not tracked: never shown
+    lines = mw.sighting_lines(tonight, b, limit=3)
+    assert lines[0] == "🎯 Most Wanted spotted: Nemo ⭐ — 2 games tonight, 1-1 (900 cR)"
+    assert "Big" in lines[1] and "Mid" in lines[2] and lines[3].startswith("…and 1 more")
+    assert mw.sighting_lines({}, b) == []
+
+
+def test_recap_shows_extra_lines_before_the_link():
+    s = {"games": 1, "wins": 1, "losses": 0, "ties": 0, "matches": [
+        {"outcome": "win", "mode": "Slayer", "map": "Live Fire", "ranked": False,
+         "score": "50-40"}], "leaders": []}
+    msg = nights.format_recap(dt.date(2026, 11, 27), s, extra=["🎯 Most Wanted spotted: X"])
+    lines = msg.splitlines()
+    assert lines[-3] == "🎯 Most Wanted spotted: X" and lines[-1].startswith("Full night:")
+
+
+@pytest.fixture
+def web(monkeypatch):
+    import app as bot
+    mw.clear_cache()
+    yield bot.app.test_client()
+    mw.clear_cache()
+
+
+def test_pages_without_database_are_503(web, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert web.get("/most-wanted").status_code == 503
+    assert web.get("/api/blacklist").status_code == 503
+
+
+def test_most_wanted_and_blacklist_pages(web, database, monkeypatch):
+    now = dt.datetime.now(dt.timezone.utc)
+    games = [group_game(n, now - dt.timedelta(days=n), "win" if n % 3 == 0 else "loss")
+             for n in range(1, 13)]
+    halo = FakeHalo({A: list(games), B: list(games)},
+                    gamerpics={R1: "https://pic/r1.png", R2: "https://pic/r2.png"})
+    run(ingest.run(halo, MEMBERS, days=30, refresh_wanted=False))
+    run(mw.refresh_profiles(halo, [R1, R2]))
+    database.sync_nemeses([{"gamertag": "gt" + R1, "xuid": R1, "alias": "The tower",
+                            "notes": "Always on top", "declared_by": "Hidan MX",
+                            "declared_on": None, "position": 0}])
+    monkeypatch.setattr(mw, "POSTERS", 0)            # R2 goes to the compact list
+
+    r = web.get("/api/most-wanted")
+    assert r.status_code == 200
+    d = r.get_json()
+    assert [c["gamertag"] for c in d["declared"]] == ["gt" + R1]
+    assert d["posters"] == [] and [c["gamertag"] for c in d["others"]] == ["gt" + R2]
+    assert "history" not in d["declared"][0]          # posters stay small
+    html = web.get("/most-wanted").get_data(as_text=True)
+    assert 'href="/most-wanted" aria-current="page"' in html and "MOST WANTED" in html
+
+    b = web.get("/api/blacklist").get_json()
+    n = b["nemeses"][0]
+    assert n["alias"] == "The tower" and n["notes"] == "Always on top"
+    assert n["record"] == "4-8-0" and len(n["history"]) == 12
+    assert n["modes_list"][0]["games"] == 12 and n["faced_list"][0]["games"] == 12
+    assert len(n["encounters_list"]) == 10 and n["encounters_list"][0]["night"]
+    assert web.get("/blacklist").status_code == 200
+
+
+def test_wanted_command(web, database, monkeypatch):
+    import app as bot
+    sent = []
+    monkeypatch.setattr(bot, "send_message", sent.append)
+    monkeypatch.setattr(mw, "board", lambda *a, **k: {
+        "declared": [], "earned": [_card("Big", R2, 4050)]})
+    monkeypatch.setattr(bot.time, "sleep", lambda s: None)
+    bot.handle_message({"text": "Wanted!", "name": "Hidan", "sender_id": "1"})
+    assert sent and sent[0].startswith("🤠 MOST WANTED") and "Big — 4,050 cR" in sent[0]

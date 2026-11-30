@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black List · Trees in Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Black List: one dossier per declared nemesis (same theme as /most-wanted). */
+  --sky: #0e1215;
+  --panel: #161b1f;
+  --panel2: #1d2328;
+  --line: #2a3238;
+  --text: #e8e3d6;
+  --muted: #a39d90;
+  --leaf: #f0a33a;
+  --paper: #e9dcbf;
+  --ink: #2a2116;
+  --ink2: #5e4d31;
+  --blood: #7a1d14;
+  --win: #6fcf97;
+  --loss: #ef7d6b;
+  --font-display: "Rajdhani", "Segoe UI", system-ui, sans-serif;
+  --font-west: "Rye", Georgia, serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 500 17px/1.45 var(--font-display); }
+a { color: var(--leaf); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 40px 20px 64px; display: grid; gap: 28px; }
+header { text-align: center; display: grid; gap: 6px; justify-items: center; }
+.kicker { font-size: 14px; letter-spacing: .4em; color: var(--leaf); font-weight: 700; }
+h1 { margin: 0; font: 400 clamp(44px, 9vw, 72px)/1 var(--font-west); color: #f2e6c9; letter-spacing: .03em; }
+.sub { margin: 6px 0 0; max-width: 680px; color: var(--muted); font-size: 19px; }
+.back { justify-self: center; font-weight: 700; text-decoration: none; }
+.dossier { background: var(--panel); border: 1px solid var(--line); display: flex; flex-wrap: wrap; }
+.card { flex: 0 0 250px; background: var(--paper); color: var(--ink); padding: 18px; display: flex; flex-direction: column;
+        align-items: center; gap: 8px; text-align: center; margin: 0 auto; }
+.wanted { font: 400 40px/1 var(--font-west); }
+.mug { width: 150px; height: 150px; border: 3px solid var(--ink); outline: 1px solid var(--leaf); outline-offset: -10px;
+       background: repeating-linear-gradient(0deg, #22282d 0 2px, #1b2024 2px 4px);
+       display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+.mug img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: sepia(.35) contrast(1.05); }
+.mug span { font-size: 54px; font-weight: 700; color: var(--leaf); }
+.name { font-size: 25px; font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; }
+.alias { font-style: italic; color: var(--ink2); }
+.tag { color: #fff6e3; font-size: 13px; font-weight: 700; letter-spacing: .12em; padding: 4px 10px; text-transform: uppercase; }
+.tag.dominates { background: #8a1c1c; } .tag.even { background: #5c4a1c; } .tag.customer { background: #1f5a3a; } .tag.none { background: #5e5a52; }
+.bounty { font: 400 32px/1 var(--font-west); color: var(--blood); }
+.small { font-size: 14px; color: var(--ink2); }
+.body { flex: 999 1 560px; min-width: 0; padding: 20px; display: grid; gap: 18px; align-content: start; }
+.notes { margin: 0; color: var(--muted); font-style: italic; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.tile { background: var(--panel2); border: 1px solid var(--line); padding: 10px 12px; }
+.tile b { display: block; font-size: 12px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+.tile span { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile em { font-style: normal; font-size: 14px; color: var(--muted); }
+h3 { margin: 0 0 8px; font-size: 15px; letter-spacing: .14em; color: var(--leaf); text-transform: uppercase; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 16px; }
+td, th { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+th { font-size: 12px; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
+.n { text-align: right; }
+.w { color: var(--win); font-weight: 700; } .l { color: var(--loss); font-weight: 700; } .t { color: var(--muted); font-weight: 700; }
+.trend svg { width: 100%; height: 70px; display: block; }
+.trend p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.scroll { overflow-x: auto; }
+.empty { color: var(--muted); margin: 0; }
+.error { background: var(--panel); border: 1px solid var(--line); padding: 24px; }
+footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+{% set active = "wanted" %}{% include "_sitebar.html" %}
+<div class="wrap">
+  <header>
+    <div class="kicker">CLASSIFIED · TREES IN SPACE</div>
+    <h1>BLACK LIST</h1>
+    <p class="sub">The nemeses we declared by name, and how the group is doing against each of them over the last year.</p>
+  </header>
+  <a class="back" href="/most-wanted">← All Most Wanted posters</a>
+
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <div id="list" style="display: grid; gap: 28px"></div>
+  <footer id="footer"></footer>
+  {% endif %}
+</div>
+
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => Number(n || 0).toLocaleString("en-US");
+const initials = gt => (String(gt || "?").replace(/[^A-Za-z0-9 ]/g, "").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2) || "?").toUpperCase();
+const day = iso => !iso ? "—" : /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + "T12:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}) : new Date(iso).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "America/Mexico_City"});
+const httpsOnly = u => /^https:\/\//.test(u || "") ? u : "";
+const rec = r => `${r.wins}-${r.losses}-${r.ties}`;
+const pct = r => { const g = r.wins + r.losses + r.ties; return g ? Math.round(100 * r.wins / g) + "%" : "—"; };
+const res = o => o === "win" ? `<span class="w">W</span>` : o === "tie" ? `<span class="t">T</span>` : `<span class="l">L</span>`;
+
+function spark(values) {
+  if (!values || values.length < 2) return `<p>Not enough encounters for a trend yet.</p>`;
+  const w = 300, h = 70, max = Math.max(...values, 1);
+  const pts = values.map((v, i) => `${(i / (values.length - 1) * w).toFixed(1)},${(h - 4 - v / max * (h - 8)).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Reward over time, from ${num(values[0])} to ${num(values[values.length - 1])} cR">
+    <polyline points="${pts}" fill="none" stroke="#f0a33a" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+    <p>Reward after each encounter · now ${num(values[values.length - 1])} cR</p>`;
+}
+
+function table(rows, label) {
+  if (!rows.length) return `<p class="empty">Not enough games yet.</p>`;
+  return `<table><thead><tr><th>${label}</th><th class="n">Games</th><th class="n">Our W-L-T</th><th class="n">Win %</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${r.games}</td><td class="n">${rec(r)}</td><td class="n">${pct(r)}</td></tr>`).join("") +
+    `</tbody></table>`;
+}
+
+function dossier(c) {
+  const pic = httpsOnly(c.gamerpic);
+  const mug = `<span aria-hidden="true">${esc(initials(c.gamertag))}</span>` +
+    (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "");
+  let card = `<div class="card"><div class="wanted">WANTED</div><div class="mug">${mug}</div>
+    <div class="name">${esc(c.gamertag)}</div>` +
+    (c.alias ? `<div class="alias">“${esc(c.alias)}”</div>` : "") +
+    `<span class="tag ${esc(c.label || "none")}">${esc(c.label_text || "Not met yet")}</span>
+    <div class="bounty">${num(c.bounty)} cR</div>` +
+    (c.declared_by ? `<div class="small">Declared by ${esc(c.declared_by)}${c.declared_on ? " · " + day(c.declared_on) : ""}</div>` : "") +
+    `</div>`;
+  let body = `<div class="body">` + (c.notes ? `<p class="notes">“${esc(c.notes)}”</p>` : "");
+  if (!c.xuid) {
+    body += `<p class="empty">This gamertag was not found in Xbox. Check the spelling in the “Most Wanted” sheet (it may need the #number suffix).</p></div>`;
+    return `<article class="dossier">${card}${body}</article>`;
+  }
+  if (!c.encounters) {
+    body += `<p class="empty">No group games against them in the last year yet. The board will start counting the next time they show up.</p></div>`;
+    return `<article class="dossier">${card}${body}</article>`;
+  }
+  const r = c.recent || {};
+  body += `<div class="tiles">
+    <div class="tile"><b>Our record</b><span>${esc(c.record)}</span> <em>${pct(c)} won</em></div>
+    <div class="tile"><b>Last 30 days</b><span>${r.encounters ? rec(r) : "—"}</span> <em>${r.encounters || 0} games</em></div>
+    <div class="tile"><b>Encounters</b><span>${c.encounters}</span> <em>since ${day(c.first_seen)}</em></div>
+    <div class="tile"><b>Their K/D vs us</b><span>${c.them.kd ?? "—"}</span> <em>${c.them.kills_pg ?? "—"} kills/game</em></div>
+    <div class="tile"><b>Our K/D in those games</b><span>${c.us.kd ?? "—"}</span></div>
+  </div>
+  <div class="trend"><h3>Reward trend</h3>${spark(c.history)}</div>
+  <div class="cols">
+    <div><h3>Modes</h3>${table(c.modes_list, "Mode")}</div>
+    <div><h3>Maps</h3>${table(c.maps_list, "Map")}</div>
+    <div><h3>Trees who faced them most</h3>` +
+      (c.faced_list.length ? `<table><tbody>` + c.faced_list.map(f => `<tr><td><a href="/player/${encodeURIComponent(f.gamertag)}">${esc(f.gamertag)}</a></td><td class="n">${f.games} games</td></tr>`).join("") + `</tbody></table>` : `<p class="empty">—</p>`) +
+    `</div>
+  </div>
+  <div><h3>Last encounters</h3><div class="scroll"><table><thead><tr><th>Night</th><th>Game</th><th class="n">Us</th><th class="n">Their K-D</th></tr></thead><tbody>` +
+    c.encounters_list.map(e => `<tr><td>${e.night ? `<a href="/night/${esc(e.night)}">${day(e.start_time)}</a>` : day(e.start_time)}</td>
+      <td>${esc(e.mode)} on ${esc(e.map)}</td><td class="n">${res(e.outcome)}</td>
+      <td class="n">${e.kills ?? "—"}-${e.deaths ?? "—"}</td></tr>`).join("") +
+  `</tbody></table></div></div></div>`;
+  return `<article class="dossier" aria-label="${esc(c.gamertag)}">${card}${body}</article>`;
+}
+
+function render() {
+  if (!DATA) return;
+  $("list").innerHTML = DATA.nemeses.length ? DATA.nemeses.map(dossier).join("")
+    : `<p class="empty">The Black List is empty. Write a gamertag in the “Most Wanted” sheet of the Trees in Space spreadsheet; it shows up here after the next night run.</p>`;
+  const r = DATA.rules;
+  $("footer").textContent = `Last ${r.days} days. Encounter = group game (2+ Trees on one team) with them on the other side. Reward: ${r.per_encounter} cR per encounter + ${r.their_win} when they win − ${r.our_win} when we win. The sheet is synced every night. Updated ${DATA.updated}.`;
+}
+render();
+</script>
+</body>
+</html>

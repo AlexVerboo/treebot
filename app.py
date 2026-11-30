@@ -17,6 +17,7 @@ from flask import Flask, request, jsonify, render_template
 
 import alerts
 import calendar_page
+import most_wanted
 import db
 import nights
 import player_page
@@ -101,6 +102,7 @@ def show_help():
         "- mystats! → Your stats\n"
         "- daysoff! → Days off\n"
         "- ggs → Tonight's recap (or the last night played), with a link to its page\n"
+        "- wanted! → Top 5 Most Wanted rivals (by bounty)\n"
         "- menu! / help → This list"
     )
 
@@ -157,6 +159,17 @@ def cmd_ggs():
         return send_message("GGs! 🌴 (I couldn't get tonight's recap, try later)")
     _last_ggs[0] = time.time()
     return send_message("GGs! 🌴 Counting tonight's games, give me a minute or two...")
+
+def cmd_wanted():
+    if not db.enabled():
+        return send_message("The bounty board is closed right now 🤠🌴")
+    try:
+        board = most_wanted._cached("board", most_wanted.board)
+    except Exception as e:
+        log(f"wanted!: {e!r}")
+        alerts.send(f"`wanted!` failed: {type(e).__name__}: {str(e)[:200]}", key="wanted")
+        return send_message("The bounty board is closed right now 🤠🔥 try later")
+    return send_message(most_wanted.wanted_message(board))
 
 @safe
 def cmd_records(kind, query):
@@ -380,6 +393,40 @@ def api_night(day):
     return jsonify(data)
 
 
+# ===== Most Wanted (Phase 4) =====
+_WANTED_ERRORS = {503: "The bounty board is closed right now 🤠🔥 try later"}
+
+
+@app.route("/most-wanted", methods=['GET'])
+def most_wanted_view():
+    data, status = most_wanted.page_data()
+    return render_template("most_wanted.html", data_json=_json_for_page(data),
+                           error=_WANTED_ERRORS.get(status, "")), status
+
+
+@app.route("/api/most-wanted", methods=['GET'])
+def api_most_wanted():
+    data, status = most_wanted.page_data()
+    if data is None:
+        return jsonify({"error": _WANTED_ERRORS[status]}), status
+    return jsonify(data)
+
+
+@app.route("/blacklist", methods=['GET'])
+def blacklist_view():
+    data, status = most_wanted.blacklist_data()
+    return render_template("blacklist.html", data_json=_json_for_page(data),
+                           error=_WANTED_ERRORS.get(status, "")), status
+
+
+@app.route("/api/blacklist", methods=['GET'])
+def api_blacklist():
+    data, status = most_wanted.blacklist_data()
+    if data is None:
+        return jsonify({"error": _WANTED_ERRORS[status]}), status
+    return jsonify(data)
+
+
 def _check_sheets():
     sheets._values(sheets.MEMBERS_SHEET)  # uses the 5-minute cache
     return "ok"
@@ -548,6 +595,8 @@ def handle_message(data):
         "daysoff!": lambda: cmd_daysoff(),
         "ggs": lambda: cmd_ggs(),
         "ggs!": lambda: cmd_ggs(),
+        "wanted!": lambda: cmd_wanted(),
+        "mostwanted!": lambda: cmd_wanted(),
         "butthole!": lambda: send_message("you have reached the butthole limit of the month"),
         "menu!": lambda: send_message(show_help()),
         "menu": lambda: send_message(show_help()),

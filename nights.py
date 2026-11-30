@@ -198,8 +198,9 @@ def record(s):
     return f"{s['wins']}W - {s['losses']}L" + (f" - {s['ties']}T" if s["ties"] else "")
 
 
-def format_recap(night_date, s, intro=None):
-    """The GroupMe message (ggs and the 6 am post): title with the date, games, leaders, link."""
+def format_recap(night_date, s, intro=None, extra=None):
+    """The GroupMe message (ggs and the 6 am post): title with the date, games, leaders, extra
+    lines (Most Wanted sightings), link."""
     out = []
     if intro:
         out.append(intro)
@@ -216,6 +217,8 @@ def format_recap(night_date, s, intro=None):
         for ld in s["leaders"]:
             tail = " — thanks for your sacrifice" if ld["key"] == "deaths" else ""
             out.append(f"{ld['emoji']} {ld['label']}: {ld['gamertag']} ({ld['text']}){tail}")
+    if extra:
+        out += [""] + list(extra)
     out += ["", f"Full night: {night_url(night_date)}"]
     return "\n".join(out)
 

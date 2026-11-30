@@ -28,11 +28,17 @@ import argparse
 import datetime as dt
 import os
 import sys
+import threading
+import time
 from collections import Counter
 
 import db
 
 PROFILE_BATCH = 50
+POSTERS = 12                 # earned rivals shown as posters; the rest go in a compact list
+CACHE_TTL = 600              # the site and wanted! (the data only changes after an ingestion)
+SIGHTINGS = 3                # Most Wanted lines in the ggs / 6 am recap
+_EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
 
 
 def log(msg):
@@ -91,7 +97,7 @@ def encounters(games, rival_rows, members=(), recent_since=None):
     {encounters, wins, losses, ties, first_seen, last_seen, recent: {...same 4 + encounters},
      them: {games, kills, deaths, assists, damage, score}, us: {player_games, kills, deaths},
      faced: {member gamertag: games}, modes: {mode: [w, l, t]}, maps: {map: [w, l, t]},
-     matches: [match_id, ...] newest first}."""
+     matches: [{match_id, start_time, map, mode, outcome, kills, deaths}] oldest first}."""
     members = {str(x) for x in members}
     by_match = {}
     for r in rival_rows:
@@ -139,11 +145,34 @@ def encounters(games, rival_rows, members=(), recent_since=None):
                     a["us"]["deaths"] += p.get("deaths") or 0
             a["modes"].setdefault(m.get("mode") or "?", [0, 0, 0])[idx] += 1
             a["maps"].setdefault(m.get("map") or "?", [0, 0, 0])[idx] += 1
-            a["matches"].append(str(m["match_id"]))
+            a["matches"].append({"match_id": str(m["match_id"]), "start_time": when,
+                                 "map": m.get("map") or "?", "mode": m.get("mode") or "?",
+                                 "outcome": res, "kills": r.get("kills"),
+                                 "deaths": r.get("deaths")})
     for a in out.values():
-        a["matches"].reverse()
+        a["matches"].sort(key=lambda e: e["start_time"] or _EPOCH)
         a["faced"] = dict(a["faced"].most_common())
     return out
+
+
+def bounty_history(matches, cfg=None, points=40):
+    """Bounty after each encounter, oldest first (at most `points` values, the last one is
+    always the current bounty). Uses the same formula, never below 0 at the end."""
+    cfg = cfg or config()
+    w = l = t = 0
+    values = []
+    for e in matches:
+        if e["outcome"] == "win":
+            w += 1
+        elif e["outcome"] == "tie":
+            t += 1
+        else:
+            l += 1
+        values.append(bounty(w, l, t, cfg))
+    if len(values) > points:
+        step = len(values) / points
+        values = [values[int(i * step)] for i in range(points - 1)] + [values[-1]]
+    return values
 
 
 def _card(a, profile, cfg, nemesis=None):
@@ -175,8 +204,18 @@ def _card(a, profile, cfg, nemesis=None):
         "us": {**u, "kd": round(u["kills"] / max(u["deaths"], 1), 2) if u["player_games"]
                else None},
         "faced": a["faced"], "modes": a["modes"], "maps": a["maps"],
-        "matches": a["matches"][:20],
+        "history": bounty_history(a["matches"], cfg),
+        "encounters_list": [{**e, "start_time": _iso(e["start_time"]),
+                             "night": _night(e["start_time"])}
+                            for e in reversed(a["matches"][-10:])],
     }
+
+
+def _night(when):
+    if when is None:
+        return None
+    import nights
+    return nights.night_of(when).isoformat()
 
 
 def _iso(value):
@@ -184,7 +223,7 @@ def _iso(value):
 
 
 def build_board(aggs, profiles, nemeses, cfg=None):
-    """{"declared": [cards in sheet order], "earned": [cards, most encounters first]}.
+    """{"declared": [cards in sheet order], "earned": [cards, highest bounty first]}.
     A declared rival never shows again under earned. An earned rival without a gamertag yet
     (profile not looked up) is left out until the next refresh."""
     cfg = cfg or config()
@@ -202,7 +241,7 @@ def build_board(aggs, profiles, nemeses, cfg=None):
         if not p.get("gamertag"):
             continue
         earned.append(_card(a, p, cfg))
-    earned.sort(key=lambda c: (-c["encounters"], -c["bounty"], c["gamertag"].lower()))
+    earned.sort(key=lambda c: (-c["bounty"], -c["encounters"], c["gamertag"].lower()))
     return {"declared": declared, "earned": earned}
 
 
@@ -320,6 +359,148 @@ async def refresh(client, members=None, now=None):
                         key="most-wanted")
         except Exception:
             pass
+
+
+# ==============================
+# Site, wanted! and the recap
+# ==============================
+_cache = {}
+_lock = threading.Lock()
+
+
+def _cached(key, fn):
+    with _lock:
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < CACHE_TTL:
+            return hit[1]
+    value = fn()
+    with _lock:
+        _cache[key] = (time.time(), value)
+    return value
+
+
+def clear_cache():
+    with _lock:
+        _cache.clear()
+
+
+def public_url():
+    return (os.getenv("PUBLIC_URL") or "https://treesinspace.net").rstrip("/")
+
+
+_POSTER_KEYS = ("xuid", "gamertag", "gamerpic", "declared", "alias", "declared_by",
+                "declared_on", "encounters", "wins", "losses", "ties", "record", "bounty",
+                "label", "label_text", "last_seen")
+
+
+def page_json(b, cfg=None):
+    """/most-wanted: posters only (the detail lives on /blacklist)."""
+    cfg = cfg or config()
+    slim = lambda c: {k: c.get(k) for k in _POSTER_KEYS}
+    return {"declared": [slim(c) for c in b["declared"]],
+            "posters": [slim(c) for c in b["earned"][:POSTERS]],
+            "others": [slim(c) for c in b["earned"][POSTERS:]],
+            "earned_total": len(b["earned"]),
+            "rules": {"days": int(cfg["days"]), "min_encounters": cfg["min_encounters"],
+                      "per_encounter": cfg["per_encounter"], "their_win": cfg["their_win"],
+                      "our_win": cfg["our_win"]},
+            "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+
+
+def blacklist_json(b, cfg=None):
+    """/blacklist: every declared nemesis with the full detail, highest bounty first."""
+    cfg = cfg or config()
+    cards = sorted(b["declared"], key=lambda c: -c["bounty"])
+    for c in cards:
+        c["maps_list"] = _split(c["maps"])
+        c["modes_list"] = _split(c["modes"])
+        c["faced_list"] = [{"gamertag": g, "games": n} for g, n in list(c["faced"].items())[:6]]
+    return {"nemeses": cards, "rules": page_json({"declared": [], "earned": []}, cfg)["rules"],
+            "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+
+
+def _split(by_name, minimum=2):
+    """{name: [w, l, t]} -> rows with at least `minimum` games, most games first."""
+    rows = [{"name": k, "wins": v[0], "losses": v[1], "ties": v[2], "games": sum(v)}
+            for k, v in by_name.items() if sum(v) >= minimum]
+    return sorted(rows, key=lambda r: (-r["games"], r["name"]))[:8]
+
+
+def _data(kind):
+    """(json, http status) for the site. kind: 'page' | 'blacklist'."""
+    if not db.enabled():
+        return None, 503
+    try:
+        b = _cached("board", board)
+        return (page_json(b) if kind == "page" else blacklist_json(_copy(b))), 200
+    except Exception as e:
+        log(f"Most Wanted page failed: {e!r}")
+        return None, 503
+
+
+def _copy(b):
+    import copy
+    return copy.deepcopy(b)
+
+
+def page_data():
+    return _data("page")
+
+
+def blacklist_data():
+    return _data("blacklist")
+
+
+def wanted_message(b, top=5):
+    """The wanted! answer: top bounties among declared and earned."""
+    everyone = sorted(b["declared"] + b["earned"], key=lambda c: (-c["bounty"], -c["encounters"]))
+    everyone = [c for c in everyone if c["encounters"]][:top]
+    if not everyone:
+        return "No outlaws on the board yet 🤠🌴"
+    days = int(config()["days"])
+    out = [f"🤠 MOST WANTED (last {days} days)"]
+    for i, c in enumerate(everyone, 1):
+        star = " ⭐" if c["declared"] else ""
+        out.append(f"{i}. {c['gamertag']}{star} — {c['bounty']:,} cR · {c['record']} "
+                   f"· {c['label_text']}")
+    out += ["", "⭐ = on our Black List", f"Full board: {public_url()}/most-wanted"]
+    return "\n".join(out)
+
+
+def sighting_lines(tonight, b, limit=SIGHTINGS):
+    """tonight: encounters() of one night. Lines for the tracked rivals (declared or earned)
+    met that night: declared first, then highest bounty."""
+    tracked = {c["xuid"]: c for c in b["earned"] + b["declared"] if c.get("xuid")}
+    seen = [(tracked[x], a) for x, a in tonight.items() if x in tracked]
+    seen.sort(key=lambda ca: (not ca[0]["declared"], -ca[0]["bounty"]))
+    lines = []
+    for c, a in seen[:limit]:
+        star = " ⭐" if c["declared"] else ""
+        n = a["encounters"]
+        lines.append(f"🎯 Most Wanted spotted: {c['gamertag']}{star} — {n} game"
+                     f"{'' if n == 1 else 's'} tonight, {a['wins']}-{a['losses']}"
+                     + (f"-{a['ties']}" if a["ties"] else "") + f" ({c['bounty']:,} cR)")
+    if len(seen) > limit:
+        lines.append(f"…and {len(seen) - limit} more outlaws: {public_url()}/most-wanted")
+    return lines
+
+
+def night_sightings(night_date):
+    """The recap's Most Wanted lines for that night. Never raises (returns [])."""
+    try:
+        import nights
+        start, end = nights.window(night_date)
+        members = db.all_player_xuids()
+        games = nights.group_games(db.matches_since(start, members, until=end))
+        if not games:
+            return []
+        tonight = encounters(games, db.rival_rows([g[0]["match_id"] for g in games]), members)
+        if not tonight:
+            return []
+        return sighting_lines(tonight, board())
+    except Exception as e:
+        log(f"Most Wanted sightings failed: {e!r}")
+        return []
 
 
 def format_board(b, top=15):
