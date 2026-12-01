@@ -65,6 +65,12 @@
 - **snakemagic!** links to `https://snakemagic.com` now that HTTPS is enforced.
 - **Members page** (`/members`, `/api/members`): a card per member with their Xbox gamerpic (initials when there is none) and role tags, with search. "Members" is now in the top bar on every page; the old Members tab on the records page was removed (the "trees in the group" tile links to the new page). The player page shows the gamerpic too. Ingestion saves the gamerpics (migration `003_gamerpics`, one Halo profile request per 50 members; a failure never stops the ingestion).
 
+### Less noise in GroupMe (1 Dec 2026)
+- **One post per night.** The 02:47 run no longer posts the Night awards: it computes and saves them (`night_awards`, still read by the night page and the monthly recap), and they go out inside the `ggs` answer or the 6 am recap, between the leaders and the link (`awards.recap_lines()`, `nights.recap_extras()`). `python awards.py --post` keeps the old separate post for a manual run.
+- **Minimum games for the 6 am recap:** `MORNING_MIN_GAMES` (default 3). A night with one or two quick games gets no automatic post; `ggs` still always answers.
+- **Most Wanted in one line:** `🎯 Most Wanted spotted: A ⭐ (1-0), B (2-1), C (1-0) +3 more: …/most-wanted` instead of a line per rival.
+- **Tests:** 156 `pytest` tests.
+
 ## 1.0.0 (frozen 18 Nov 2026)
 - Release: https://github.com/AlexVerboo/treebot/releases/tag/v1.0.0
 

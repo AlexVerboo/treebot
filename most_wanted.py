@@ -37,7 +37,7 @@ import db
 PROFILE_BATCH = 50
 POSTERS = 12                 # earned rivals shown as posters; the rest go in a compact list
 CACHE_TTL = 600              # the site and wanted! (the data only changes after an ingestion)
-SIGHTINGS = 3                # Most Wanted lines in the ggs / 6 am recap
+SIGHTINGS = 3                # Most Wanted names in the ggs / 6 am recap line
 _EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
 
 
@@ -468,21 +468,23 @@ def wanted_message(b, top=5):
 
 
 def sighting_lines(tonight, b, limit=SIGHTINGS):
-    """tonight: encounters() of one night. Lines for the tracked rivals (declared or earned)
-    met that night: declared first, then highest bounty."""
+    """tonight: encounters() of one night. ONE line for the tracked rivals (declared or
+    earned) met that night: declared first, then highest bounty, at most `limit` names; the
+    rest are counted and linked. [] when none was met."""
     tracked = {c["xuid"]: c for c in b["earned"] + b["declared"] if c.get("xuid")}
     seen = [(tracked[x], a) for x, a in tonight.items() if x in tracked]
     seen.sort(key=lambda ca: (not ca[0]["declared"], -ca[0]["bounty"]))
-    lines = []
+    if not seen:
+        return []
+    names = []
     for c, a in seen[:limit]:
         star = " ⭐" if c["declared"] else ""
-        n = a["encounters"]
-        lines.append(f"🎯 Most Wanted spotted: {c['gamertag']}{star} — {n} game"
-                     f"{'' if n == 1 else 's'} tonight, {a['wins']}-{a['losses']}"
-                     + (f"-{a['ties']}" if a["ties"] else "") + f" ({c['bounty']:,} cR)")
+        names.append(f"{c['gamertag']}{star} ({a['wins']}-{a['losses']}"
+                     + (f"-{a['ties']}" if a["ties"] else "") + ")")
+    line = "🎯 Most Wanted spotted: " + ", ".join(names)
     if len(seen) > limit:
-        lines.append(f"…and {len(seen) - limit} more outlaws: {public_url()}/most-wanted")
-    return lines
+        line += f" +{len(seen) - limit} more: {public_url()}/most-wanted"
+    return [line]
 
 
 def night_sightings(night_date):

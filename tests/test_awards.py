@@ -117,7 +117,48 @@ def _seed(db, night, results):
                         "personal_score": s} for x, k, d, s in rows])
 
 
-def test_run_posts_once_and_retries_after_groupme_failure(database, monkeypatch):
+def test_night_run_only_saves_and_never_posts(database, monkeypatch):
+    monkeypatch.setenv("NIGHT_AWARDS", "1")
+    night = dt.date(2026, 11, 27)
+    _seed(database, night, [("win", [("101", 15, 5, 1800), ("102", 8, 6, 900)])] * 6)
+    now = dt.datetime(2026, 11, 28, 8, 50, tzinfo=UTC)
+
+    def must_not_post(text):
+        raise AssertionError("the night run must not post")
+
+    assert awards.run(night, now=now, sender=must_not_post) == "saved"
+    assert awards.run(night, now=now, sender=must_not_post) == "saved"   # refreshes, no error
+    saved = database.awards_for(night)
+    assert saved["games"] == 6 and saved["payload"]["mvp"]["gamertag"] == "Alpha"
+    # saving late is fine: the deadline only applies to a post of their own
+    late = dt.datetime(2026, 11, 28, 19, 0, tzinfo=UTC)
+    assert awards.run(night, now=late, sender=must_not_post) == "saved"
+
+
+def test_recap_lines_are_the_awards_without_title_and_saved(database, monkeypatch):
+    night = dt.date(2026, 11, 27)
+    _seed(database, night, [("win", [("101", 15, 5, 1800), ("102", 8, 6, 900)])] * 6)
+    monkeypatch.delenv("NIGHT_AWARDS", raising=False)
+    assert awards.recap_lines(night) == []                       # off: nothing
+    monkeypatch.setenv("NIGHT_AWARDS", "1")
+    lines = awards.recap_lines(night)
+    assert lines[0].startswith("👑 MVP: Alpha") and any("Best duo" in x for x in lines)
+    assert not any("Night awards" in x or "MVP page" in x or not x for x in lines)
+    assert database.awards_for(night)["payload"]["mvp"]["gamertag"] == "Alpha"
+    assert awards.recap_lines(dt.date(2026, 11, 20)) == []        # no games that night
+
+
+def test_recap_lines_never_break_the_recap(monkeypatch):
+    monkeypatch.setenv("NIGHT_AWARDS", "1")
+
+    def boom(*a, **kw):
+        raise ConnectionError("db down")
+
+    monkeypatch.setattr(awards, "build", boom)
+    assert awards.recap_lines(dt.date(2026, 11, 27)) == []
+
+
+def test_post_flag_posts_once_and_retries_after_groupme_failure(database, monkeypatch):
     monkeypatch.setenv("NIGHT_AWARDS", "1")
     night = dt.date(2026, 11, 27)
     _seed(database, night, [("win", [("101", 15, 5, 1800), ("102", 8, 6, 900)])] * 6)
@@ -127,12 +168,12 @@ def test_run_posts_once_and_retries_after_groupme_failure(database, monkeypatch)
         raise RuntimeError("GroupMe down")
 
     with pytest.raises(RuntimeError):
-        awards.run(night, now=now, sender=broken)
+        awards.run(night, now=now, sender=broken, post_it=True)
     assert database.awards_for(night) is None                # claim released
 
     sent = []
-    assert awards.run(night, now=now, sender=sent.append) == "posted"
-    assert awards.run(night, now=now, sender=sent.append) == "already-posted"
+    assert awards.run(night, now=now, sender=sent.append, post_it=True) == "posted"
+    assert awards.run(night, now=now, sender=sent.append, post_it=True) == "already-posted"
     assert len(sent) == 1 and "👑 MVP: Alpha" in sent[0] and "Best duo: Alpha + Bravo" in sent[0]
     saved = database.awards_for(night)
     assert saved["games"] == 6 and saved["payload"]["mvp"]["gamertag"] == "Alpha"
@@ -143,6 +184,6 @@ def test_run_too_late_and_no_games(database, monkeypatch):
     night = dt.date(2026, 11, 27)
     database.sync_players({"101": "Alpha"})
     late = dt.datetime(2026, 11, 28, 19, 0, tzinfo=UTC)
-    assert awards.run(night, now=late, sender=lambda t: None) == "too-late"
+    assert awards.run(night, now=late, sender=lambda t: None, post_it=True) == "too-late"
     early = dt.datetime(2026, 11, 28, 7, 50, tzinfo=UTC)
     assert awards.run(night, now=early, sender=lambda t: None) == "no-games"

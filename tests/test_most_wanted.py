@@ -242,8 +242,10 @@ def test_sighting_lines_declared_first_and_capped():
     tonight = {x: {"encounters": 2, "wins": 1, "losses": 1, "ties": 0} for x in (R1, R2, R3, "9")}
     tonight["777"] = tonight[R1]                     # not tracked: never shown
     lines = mw.sighting_lines(tonight, b, limit=3)
-    assert lines[0] == "🎯 Most Wanted spotted: Nemo ⭐ — 2 games tonight, 1-1 (900 cR)"
-    assert "Big" in lines[1] and "Mid" in lines[2] and lines[3].startswith("…and 1 more")
+    assert len(lines) == 1                           # one line, never a block
+    assert lines[0].startswith("🎯 Most Wanted spotted: Nemo ⭐ (1-1), Big (1-1), Mid (1-1) +1 more: ")
+    assert lines[0].endswith("/most-wanted") and "Small" not in lines[0]
+    assert mw.sighting_lines({R2: tonight[R2]}, b) == ["🎯 Most Wanted spotted: Big (1-1)"]
     assert mw.sighting_lines({}, b) == []
 
 
