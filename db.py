@@ -529,13 +529,15 @@ def night_dates_saved(first, last):
     return [r[0] for r in rows]
 
 
-def save_night(night_date, summary):
+def save_night(night_date, summary, games=None):
     """Writes the recap and the attendance of one night (nights.summarize() output, or None).
+    games: nights.game_rows() of that night, for night_games (None = leave them as they are).
     Keeps ggs_requested_at and auto_posted_at. A night without group games only keeps a row
     if it already had one (e.g. somebody said ggs), with games = 0."""
     with connection() as conn, conn.transaction():
         if summary is None:
             conn.execute("DELETE FROM night_attendance WHERE night_date = %s", (night_date,))
+            conn.execute("DELETE FROM night_games WHERE night_date = %s", (night_date,))
             conn.execute("UPDATE game_nights SET games = 0, wins = 0, losses = 0, ties = 0, "
                          "first_game_at = NULL, last_game_at = NULL, summary = NULL, "
                          "updated_at = now() WHERE night_date = %s", (night_date,))
@@ -553,6 +555,14 @@ def save_night(night_date, summary):
         for p in summary["players"]:
             conn.execute("INSERT INTO night_attendance (night_date, xuid, games) "
                          "VALUES (%s, %s, %s)", (night_date, int(p["xuid"]), p["games"]))
+        if games is not None:
+            conn.execute("DELETE FROM night_games WHERE night_date = %s", (night_date,))
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO night_games (night_date, match_id, start_time, team_id, map, "
+                    "mode, outcome) VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                    [(night_date, _uuid(g["match_id"]), g["start_time"], g["team_id"], g["map"],
+                      g["mode"], g["outcome"]) for g in games])
 
 
 def record_ggs(night_date, at):
@@ -745,3 +755,275 @@ def player_data(xuid, since, trend_since):
                             (x,)).fetchone()[0]
         out["last_played"] = last.isoformat() if last else None
     return out
+
+
+# ==============================
+# Search, calendar filters, streaks and monthly recap (migration 006)
+# ==============================
+# Names are compared lowercase and without spaces ("Live Fire" = "livefire"), the same key the
+# trigram index on rivals is built on.
+def _key_sql(col):
+    return f"lower(replace({col}, ' ', ''))"
+
+
+def _like(key):
+    """'%key%' with LIKE's wildcards escaped."""
+    return "%" + key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def search(text, threshold=0.3, limit=8, rival_min=5):
+    """Fuzzy matches for the search box. text: the query, lowercase with single spaces.
+    {"players": [...], "rivals": [...], "nemeses": [...], "maps": [...], "modes": [...]}.
+    Similarity = the best of
+      - similarity() of the names without spaces ("alphawolf" vs "Alpha Wolf"), and
+      - word_similarity() of the query inside the name with its spaces (a half-typed or
+        misspelled word of a longer name: "towr" in "Tower Camper").
+    Exact and prefix matches (without spaces) always come first."""
+    key = "".join(text.split())
+    like = _like(key)
+    p = {"q": text, "k": key, "like": like, "prefix": like[1:], "t": threshold, "n": limit,
+         "hits": limit * 8, "min": rival_min}
+    out = {}
+    with connection() as conn, conn.transaction():
+        # SET LOCAL lasts until the end of this transaction (safe with Neon's pooler)
+        conn.execute(f"SET LOCAL pg_trgm.similarity_threshold = {float(threshold)}")
+        conn.execute(f"SET LOCAL pg_trgm.word_similarity_threshold = {float(threshold)}")
+        sim, order = _sim("k", "w"), _order("k", "w")
+        out["players"] = [
+            {"gamertag": r[0], "active": r[1], "nights": r[2], "sim": float(r[3])}
+            for r in conn.execute(
+                f"SELECT gamertag, active, (SELECT count(*) FROM night_attendance a "
+                f"WHERE a.xuid = p.xuid), {sim} FROM (SELECT xuid, gamertag, active, "
+                f"{_key_sql('gamertag')} AS k, lower(gamertag) AS w FROM players) p "
+                f"WHERE k LIKE %(like)s OR {sim} >= %(t)s "
+                f"ORDER BY {order}, active DESC, lower(gamertag) LIMIT %(n)s", p).fetchall()]
+        # rivals: the trigram indexes find the candidates (LIKE, %% and <%% use them), then only
+        # those with rival_min+ encounters in group games (or declared) are kept. The planner
+        # thinks a trigram comparison costs as little as "=", so on a big table it would still
+        # pick a full scan (measured: ~370 ms at 50k named rivals vs ~5 ms with the indexes);
+        # seq scans are turned off for this one query only.
+        conn.execute("SET LOCAL enable_seqscan = off")
+        k, w = _key_sql("gamertag"), "lower(gamertag)"
+        out["rivals"] = [
+            {"xuid": str(r[0]), "gamertag": r[1], "sim": float(r[2]), "encounters": r[3],
+             "declared": r[4]}
+            for r in conn.execute(
+                f"WITH cand AS (SELECT xuid, gamertag, {k} AS k, {w} AS w FROM rivals "
+                f"  WHERE gamertag IS NOT NULL AND ({k} LIKE %(like)s OR {k} %% %(k)s "
+                f"  OR %(q)s <%% {w})), "
+                f"hits AS (SELECT * FROM cand ORDER BY {order} LIMIT %(hits)s), "
+                f"counted AS (SELECT h.*, {sim} AS sim, "
+                "  (SELECT count(*) FROM match_rivals r JOIN night_games ng "
+                "   ON ng.match_id = r.match_id AND r.team_id IS DISTINCT FROM ng.team_id "
+                "   WHERE r.xuid = h.xuid) AS enc, "
+                "  EXISTS (SELECT 1 FROM nemeses n WHERE n.xuid = h.xuid) AS declared FROM hits h) "
+                "SELECT xuid, gamertag, sim, enc, declared FROM counted "
+                "WHERE enc >= %(min)s OR declared "
+                f"ORDER BY {order}, enc DESC LIMIT %(n)s", p).fetchall()]
+        conn.execute("SET LOCAL enable_seqscan = on")
+        # declared nemeses, also by nickname (a handful of rows: no index)
+        best = f"greatest({_sim('kg', 'wg')}, {_sim('ka', 'wa')})"
+        out["nemeses"] = [
+            {"gamertag": r[0], "xuid": str(r[1]) if r[1] is not None else None, "alias": r[2],
+             "sim": float(r[3])}
+            for r in conn.execute(
+                f"SELECT gamertag, xuid, alias, {best} FROM (SELECT gamertag, xuid, alias, "
+                f"{_key_sql('gamertag')} AS kg, lower(gamertag) AS wg, "
+                f"coalesce({_key_sql('alias')}, '') AS ka, coalesce(lower(alias), '') AS wa "
+                f"FROM nemeses) n WHERE kg LIKE %(like)s OR ka LIKE %(like)s OR {best} >= %(t)s "
+                f"ORDER BY (kg = %(k)s OR ka = %(k)s) DESC, 4 DESC, lower(gamertag) "
+                f"LIMIT %(n)s", p).fetchall()]
+        for col, name in (("map", "maps"), ("mode", "modes")):
+            out[name] = [
+                {"name": r[0], "games": r[1], "sim": float(r[2])}
+                for r in conn.execute(
+                    f"SELECT name, games, {sim} FROM (SELECT {col} AS name, count(*) AS games, "
+                    f"{_key_sql(col)} AS k, lower({col}) AS w FROM night_games "
+                    f"WHERE {col} IS NOT NULL GROUP BY {col}) x "
+                    f"WHERE k LIKE %(like)s OR {sim} >= %(t)s "
+                    f"ORDER BY {order}, games DESC LIMIT %(n)s", p).fetchall()]
+    return out
+
+
+def _sim(k, w):
+    """SQL: best of similarity (names without spaces) and word similarity (with spaces)."""
+    return f"greatest(similarity({k}, %(k)s), word_similarity(%(q)s, {w}))"
+
+
+def _order(k, w):
+    return f"({k} = %(k)s) DESC, ({k} LIKE %(prefix)s) DESC, {_sim(k, w)} DESC"
+
+
+def nights_on(dates):
+    """{date: games} of the given dates that had group games."""
+    if not dates:
+        return {}
+    with connection() as conn:
+        rows = conn.execute("SELECT night_date, games FROM game_nights WHERE games > 0 "
+                            "AND night_date = ANY(%s)", (list(dates),)).fetchall()
+    return {r[0]: r[1] for r in rows}
+
+
+def find_rival_xuid(name):
+    """xuid str of a rival by gamertag, declared gamertag or nickname (ignoring case and
+    spaces), or by its xuid. None if unknown."""
+    text = (name or "").strip()
+    if text.isdigit() and len(text) >= 10:
+        return text
+    key = "".join(text.lower().split())
+    if not key:
+        return None
+    with connection() as conn:
+        row = conn.execute(
+            f"SELECT xuid FROM nemeses WHERE xuid IS NOT NULL AND ({_key_sql('gamertag')} = %s "
+            f"OR {_key_sql('alias')} = %s) ORDER BY position LIMIT 1", (key, key)).fetchone()
+    return str(row[0]) if row else find_rival(text)
+
+
+def rival_name(xuid):
+    """Display name of a rival: declared gamertag, then the looked-up one. None if unknown."""
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT coalesce((SELECT n.gamertag FROM nemeses n WHERE n.xuid = %s LIMIT 1), "
+            "(SELECT r.gamertag FROM rivals r WHERE r.xuid = %s))", (int(xuid), int(xuid))).fetchone()
+    return row[0] if row else None
+
+
+def _filter_where(f):
+    """WHERE conditions on night_games ng for the calendar filters, and their params.
+    f: {"players": [xuid], "rival": xuid, "map": name, "mode": name} (missing = no filter)."""
+    where, params = [], []
+    for col in ("map", "mode"):
+        if f.get(col):
+            where.append(f"{_key_sql('ng.' + col)} = %s")
+            params.append("".join(f[col].lower().split()))
+    for x in f.get("players") or []:          # every given member in the group's team
+        where.append("EXISTS (SELECT 1 FROM match_players mp WHERE mp.match_id = ng.match_id "
+                     "AND mp.team_id IS NOT DISTINCT FROM ng.team_id AND mp.xuid = %s)")
+        params.append(int(x))
+    if f.get("rival"):                       # an encounter: the rival on another team
+        where.append("EXISTS (SELECT 1 FROM match_rivals r WHERE r.match_id = ng.match_id "
+                     "AND r.xuid = %s AND r.team_id IS DISTINCT FROM ng.team_id)")
+        params.append(int(f["rival"]))
+    return where, params
+
+
+def calendar_filtered(first, last, f):
+    """[{date, games, wins, losses, ties}] counting only the group games that pass the filters,
+    for the nights in [first, last] with at least one."""
+    where, params = _filter_where(f)
+    sql = ("SELECT ng.night_date, count(*), count(*) FILTER (WHERE ng.outcome = 'win'), "
+           "count(*) FILTER (WHERE ng.outcome = 'loss'), count(*) FILTER (WHERE ng.outcome = 'tie') "
+           "FROM night_games ng WHERE ng.night_date BETWEEN %s AND %s "
+           + "".join(f" AND {w}" for w in where) + " GROUP BY ng.night_date ORDER BY 1")
+    with connection() as conn:
+        rows = conn.execute(sql, [first, last] + params).fetchall()
+    return [{"date": r[0].isoformat(), "games": r[1], "wins": r[2], "losses": r[3], "ties": r[4]}
+            for r in rows]
+
+
+def filter_options(rival_min=5, rival_limit=300):
+    """Choices for the calendar filter form: members who came at least once, maps and modes of
+    group games (most played first), and the rivals worth filtering by (declared or rival_min+
+    encounters, with a known gamertag)."""
+    with connection() as conn:
+        players = [r[0] for r in conn.execute(
+            "SELECT p.gamertag FROM players p WHERE EXISTS (SELECT 1 FROM night_attendance a "
+            "WHERE a.xuid = p.xuid) ORDER BY p.active DESC, lower(p.gamertag)").fetchall()]
+        maps = [r[0] for r in conn.execute(
+            "SELECT map FROM night_games WHERE map IS NOT NULL GROUP BY map "
+            "ORDER BY count(*) DESC, map").fetchall()]
+        modes = [r[0] for r in conn.execute(
+            "SELECT mode FROM night_games WHERE mode IS NOT NULL GROUP BY mode "
+            "ORDER BY count(*) DESC, mode").fetchall()]
+        rivals = [r[0] for r in conn.execute(
+            "SELECT coalesce(n.gamertag, rv.gamertag) AS gt FROM ("
+            "  SELECT r.xuid, count(*) AS enc FROM match_rivals r JOIN night_games ng "
+            "  ON ng.match_id = r.match_id AND r.team_id IS DISTINCT FROM ng.team_id "
+            "  GROUP BY r.xuid) e "
+            "LEFT JOIN rivals rv ON rv.xuid = e.xuid LEFT JOIN nemeses n ON n.xuid = e.xuid "
+            "WHERE (e.enc >= %s OR n.xuid IS NOT NULL) "
+            "AND coalesce(n.gamertag, rv.gamertag) IS NOT NULL "
+            "ORDER BY (n.xuid IS NOT NULL) DESC, e.enc DESC LIMIT %s",
+            (rival_min, rival_limit)).fetchall()]
+    return {"players": players, "maps": maps, "modes": modes, "rivals": rivals}
+
+
+def group_night_dates(until=None):
+    """Every night with group games, oldest first (optionally up to `until`, inclusive)."""
+    with connection() as conn:
+        rows = conn.execute("SELECT night_date FROM game_nights WHERE games > 0 "
+                            "AND (%s::date IS NULL OR night_date <= %s::date) ORDER BY 1",
+                            (until, until)).fetchall()
+    return [r[0] for r in rows]
+
+
+def attendance_history(until=None, xuid=None, since=None):
+    """[{night_date, xuid, gamertag, active, games}] oldest first, nights in [since, until]
+    (either can be None), one member with xuid."""
+    x = int(xuid) if xuid else None
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT a.night_date, a.xuid, p.gamertag, p.active, a.games FROM night_attendance a "
+            "JOIN players p ON p.xuid = a.xuid JOIN game_nights g ON g.night_date = a.night_date "
+            "WHERE g.games > 0 AND (%s::date IS NULL OR a.night_date <= %s::date) "
+            "AND (%s::date IS NULL OR a.night_date >= %s::date) "
+            "AND (%s::bigint IS NULL OR a.xuid = %s::bigint) "
+            "ORDER BY a.night_date, a.games DESC, lower(p.gamertag)",
+            (until, until, since, since, x, x)).fetchall()
+    return [{"night_date": r[0], "xuid": str(r[1]), "gamertag": r[2], "active": r[3],
+             "games": r[4]} for r in rows]
+
+
+def mvps_between(first, last):
+    """[{night_date, gamertag}] of the Night awards MVPs posted for nights in [first, last]."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT night_date, payload->'mvp'->>'gamertag' FROM night_awards "
+            "WHERE night_date BETWEEN %s AND %s AND payload->'mvp'->>'gamertag' IS NOT NULL "
+            "ORDER BY night_date", (first, last)).fetchall()
+    return [{"night_date": r[0], "gamertag": r[1]} for r in rows]
+
+
+def top_rivals_between(first, last, limit=5):
+    """Rivals met most in the group games of [first, last] (encounters = rival on another
+    team), with the group's record against them. Only rivals with a known gamertag.
+    [{xuid, gamertag, alias, declared, encounters, wins, losses, ties}]"""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT e.xuid, coalesce(n.gamertag, rv.gamertag), n.alias, n.xuid IS NOT NULL, "
+            "e.enc, e.w, e.l, e.t FROM ("
+            "  SELECT r.xuid, count(*) AS enc, count(*) FILTER (WHERE ng.outcome = 'win') AS w, "
+            "  count(*) FILTER (WHERE ng.outcome = 'loss') AS l, "
+            "  count(*) FILTER (WHERE ng.outcome = 'tie') AS t "
+            "  FROM night_games ng JOIN match_rivals r ON r.match_id = ng.match_id "
+            "  AND r.team_id IS DISTINCT FROM ng.team_id "
+            "  WHERE ng.night_date BETWEEN %s AND %s "
+            "  AND NOT EXISTS (SELECT 1 FROM players p WHERE p.xuid = r.xuid) GROUP BY r.xuid) e "
+            "LEFT JOIN rivals rv ON rv.xuid = e.xuid LEFT JOIN nemeses n ON n.xuid = e.xuid "
+            "WHERE coalesce(n.gamertag, rv.gamertag) IS NOT NULL "
+            "ORDER BY e.enc DESC, e.w DESC, 2 LIMIT %s", (first, last, limit)).fetchall()
+    return [{"xuid": str(r[0]), "gamertag": r[1], "alias": r[2], "declared": r[3],
+             "encounters": r[4], "wins": r[5], "losses": r[6], "ties": r[7]} for r in rows]
+
+
+def claim_monthly_recap(month, payload, message):
+    """Reserves the month. True only for the first caller: that one posts."""
+    with connection() as conn:
+        cur = conn.execute("INSERT INTO monthly_recaps (month, payload, message) "
+                           "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                           (month, _jsonb(payload), message))
+        return cur.rowcount == 1
+
+
+def release_monthly_recap(month):
+    """Undo claim_monthly_recap() when GroupMe failed, so the next run retries."""
+    with connection() as conn:
+        conn.execute("DELETE FROM monthly_recaps WHERE month = %s", (month,))
+
+
+def monthly_recap_for(month):
+    with connection() as conn:
+        row = conn.execute("SELECT payload, message, posted_at FROM monthly_recaps "
+                           "WHERE month = %s", (month,)).fetchone()
+    return None if row is None else {"payload": row[0], "message": row[1], "posted_at": row[2]}

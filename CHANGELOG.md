@@ -67,3 +67,12 @@
 
 ## 1.0.0 (frozen 18 Nov 2026)
 - Release: https://github.com/AlexVerboo/treebot/releases/tag/v1.0.0
+
+### Search, calendar filters, year view, streaks and monthly recap
+- **Search box in the top bar** (every page) backed by `/api/search`: members, rivals (5+ encounters or declared, also by nickname), maps, modes and dates (`nov 27`, `2026-11-27`, `november 2026`). Tolerates typos with `pg_trgm`, ignores case and spaces. Keyboard: arrows, Enter, Esc, `/`.
+- **Calendar filters** in the URL: `player` (one or two together), `rival` (encounters only), `map`, `mode`, `result`, `min_games`. Non-matching nights are drawn dashed; totals only count the matching ones. Same parameters on `/api/calendar`.
+- **Year view** `/calendar?year=YYYY`: 12 months as a heat map with the same filters and totals; Month / Year switch.
+- **Streaks and attendance** (`attendance.py`): current and longest streak plus nights per month on the player page; who came this month and the 🌲 Iron Tree on the month view. Nights nobody played never break a streak.
+- **Monthly recap** (`monthly_recap.py`): posted by the morning run on the 1st (retried until `MONTHLY_RECAP_MAX_DAY`, default 3) when `MONTHLY_RECAP` = `1`; never twice (`monthly_recaps`, released if GroupMe fails). **Database** → `recap-preview` / `recap-post`. Shown on the month view once the month is over.
+- **Migration `006_search_streaks_recaps`:** `pg_trgm`, two partial trigram indexes on rival gamertags, `night_games` (filled from the stored recaps) and `monthly_recaps`. `/blacklist` dossiers now have anchors and a link to the calendar filtered by that rival.
+- **Tests:** 150 `pytest` tests.

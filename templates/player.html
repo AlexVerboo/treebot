@@ -82,6 +82,12 @@ a { color: var(--leaf); }
 .error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
 footer { color: var(--muted); font-size: 13px; }
 [hidden] { display: none !important; }
+.bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 150px; }
+.bars div { display: grid; grid-template-rows: auto 1fr auto; height: 100%; text-align: center; font-variant-numeric: tabular-nums; }
+.bars b { font: 600 12px var(--font-display); color: var(--text); align-self: end; }
+.bars span { align-self: end; background: var(--leaf); border-radius: 4px 4px 0 0; min-height: 2px; }
+.bars span.zero { background: var(--line); }
+.bars small { color: var(--muted); font-size: 11px; padding-top: 4px; }
 .who { display: flex; align-items: center; gap: 16px; }
 .who .pic { flex: none; width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--leaf);
   background: #0f182b center / cover no-repeat; display: grid; place-items: center;
@@ -104,6 +110,12 @@ footer { color: var(--muted); font-size: 13px; }
   <div class="error"><p>{{ error }}</p><p class="note"><a href="/roles">See all the Trees</a></p></div>
   {% else %}
   <section class="tiles" id="tiles" aria-label="Last 30 days"></section>
+
+  <section id="nights-sec" hidden>
+    <div class="head"><h2>Game nights</h2><span class="note" id="nights-note"></span></div>
+    <div class="tiles" id="streak-tiles"></div>
+    <div class="panel"><div class="bars" id="month-bars" role="img"></div></div>
+  </section>
 
   <section>
     <div class="head">
@@ -211,6 +223,8 @@ function render() {
     tiles.push([DATA.nights_played, `nights played (${c.trend_days} days)`, `<small class="vs"><a href="/calendar">calendar</a></small>`]);
   $("tiles").innerHTML = tiles.map(([v, l, x]) => `<div class="tile"><b>${v}</b><small>${l}</small>${x}</div>`).join("");
 
+  renderNights();
+
   $("window-note").textContent = `Last ${c.window_days} days, at least ${c.map_min_games} games on the map or mode. These never go to GroupMe: the Night awards only post the good stuff.`;
   $("duo-note").textContent = `Members on your team, last ${c.window_days} days, at least ${c.duo_min_games} games together.`;
   const item = (r, key) => `<li><span>${esc(r[key])}</span><span>${pct(r.win_pct)} · ${r.wins}-${r.losses} · KDA ${signed(r.kda_pg, 1)}</span></li>`;
@@ -244,6 +258,28 @@ function render() {
 
   $("footer").textContent = `Matchmaking and custom games saved by TreeBot. Updated ${DATA.updated}.`;
   setupChart();
+}
+
+// ===== Game nights: streaks and nights per month (only nights played are shown) =====
+function renderNights() {
+  const a = DATA.attendance;
+  if (!a || !a.total_nights) return;
+  const day = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"});
+  const n = (v, w) => `${v} ${w}${v === 1 ? "" : "s"}`;
+  const tiles = [];
+  if (a.current > 0)
+    tiles.push([`🔥 ${a.current}`, `${a.current === 1 ? "night" : "nights in a row"} right now`, `<small class="vs">since ${esc(day(a.current_from))}</small>`]);
+  else if (a.last_night)
+    tiles.push([esc(day(a.last_night)), "last game night", `<small class="vs"><a href="/night/${a.last_night}">see that night</a></small>`]);
+  tiles.push([a.longest, `longest streak (nights in a row)`, `<small class="vs">${esc(day(a.longest_from))} – ${esc(day(a.longest_to))}</small>`]);
+  tiles.push([a.total_nights, "game nights played", `<small class="vs">all saved history</small>`]);
+  $("streak-tiles").innerHTML = tiles.map(([v, l, x]) => `<div class="tile"><b>${v}</b><small>${l}</small>${x}</div>`).join("");
+  const max = Math.max(1, ...a.months.map(m => m.nights));
+  $("month-bars").innerHTML = a.months.map(m => `<div title="${esc(m.month)}: ${n(m.nights, "night")}, ${n(m.games, "group game")}">
+      <b>${m.nights || ""}</b><span class="${m.nights ? "" : "zero"}" style="height:${Math.round(100 * m.nights / max)}%"></span><small>${esc(m.label)}</small></div>`).join("");
+  $("month-bars").setAttribute("aria-label", "Game nights per month, last 12 months: " + a.months.map(m => `${m.label} ${m.nights}`).join(", "));
+  $("nights-note").innerHTML = `A streak counts the group's game nights in a row; nights nobody played don't break it. <a href="/calendar?player=${encodeURIComponent(DATA.gamertag)}">On the calendar</a>`;
+  $("nights-sec").hidden = false;
 }
 
 // ===== Trend chart: plain SVG, no library (the page stays small and loads fast) =====

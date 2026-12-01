@@ -97,6 +97,7 @@ const DATA = {{ data_json | safe }};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = n => Number(n || 0).toLocaleString("en-US");
+const anchor = gt => "nemesis-" + String(gt || "").toLowerCase().replace(/[^a-z0-9]/g, "");   // = search.anchor
 const initials = gt => (String(gt || "?").replace(/[^A-Za-z0-9 ]/g, "").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2) || "?").toUpperCase();
 const day = iso => !iso ? "—" : /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + "T12:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}) : new Date(iso).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "America/Mexico_City"});
 const httpsOnly = u => /^https:\/\//.test(u || "") ? u : "";
@@ -134,11 +135,11 @@ function dossier(c) {
   let body = `<div class="body">` + (c.notes ? `<p class="notes">“${esc(c.notes)}”</p>` : "");
   if (!c.xuid) {
     body += `<p class="empty">This gamertag was not found in Xbox. Check the spelling in the “Most Wanted” sheet (it may need the #number suffix).</p></div>`;
-    return `<article class="dossier">${card}${body}</article>`;
+    return `<article class="dossier" id="${anchor(c.gamertag)}">${card}${body}</article>`;
   }
   if (!c.encounters) {
     body += `<p class="empty">No group games against them in the last year yet. The board will start counting the next time they show up.</p></div>`;
-    return `<article class="dossier">${card}${body}</article>`;
+    return `<article class="dossier" id="${anchor(c.gamertag)}">${card}${body}</article>`;
   }
   const r = c.recent || {};
   body += `<div class="tiles">
@@ -156,12 +157,13 @@ function dossier(c) {
       (c.faced_list.length ? `<table><tbody>` + c.faced_list.map(f => `<tr><td><a href="/player/${encodeURIComponent(f.gamertag)}">${esc(f.gamertag)}</a></td><td class="n">${f.games} games</td></tr>`).join("") + `</tbody></table>` : `<p class="empty">—</p>`) +
     `</div>
   </div>
+  <p class="small"><a href="/calendar?year=${new Date().getFullYear()}&amp;rival=${encodeURIComponent(c.gamertag)}">Every night we met them on the calendar →</a></p>
   <div><h3>Last encounters</h3><div class="scroll"><table><thead><tr><th>Night</th><th>Game</th><th class="n">Us</th><th class="n">Their K-D</th></tr></thead><tbody>` +
     c.encounters_list.map(e => `<tr><td>${e.night ? `<a href="/night/${esc(e.night)}">${day(e.start_time)}</a>` : day(e.start_time)}</td>
       <td>${esc(e.mode)} on ${esc(e.map)}</td><td class="n">${res(e.outcome)}</td>
       <td class="n">${e.kills ?? "—"}-${e.deaths ?? "—"}</td></tr>`).join("") +
   `</tbody></table></div></div></div>`;
-  return `<article class="dossier" aria-label="${esc(c.gamertag)}">${card}${body}</article>`;
+  return `<article class="dossier" id="${anchor(c.gamertag)}" aria-label="${esc(c.gamertag)}">${card}${body}</article>`;
 }
 
 function render() {
@@ -172,6 +174,10 @@ function render() {
   $("footer").textContent = `Last ${r.days} days. Encounter = group game (2+ Trees on one team) with them on the other side. Reward: ${r.per_encounter} cR per encounter + ${r.their_win} when they win − ${r.our_win} when we win. The sheet is synced every night. Updated ${DATA.updated}.`;
 }
 render();
+if (location.hash) {                  // the dossiers are drawn by JS: scroll to the one asked for
+  const el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (el) el.scrollIntoView();
+}
 </script>
 </body>
 </html>

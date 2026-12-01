@@ -1,6 +1,7 @@
-{#- Site-wide top bar: the site title (always links home) plus the main pages.
+{#- Site-wide top bar: the site title (always links home), the search box and the main pages.
     Include with: {% set active = "records" %}{% include "_sitebar.html" %}
-    Uses the page's own CSS variables (--sky, --line, --leaf, --muted, --font-display). -#}
+    Uses the page's own CSS variables (--sky, --line, --leaf, --muted, --font-display).
+    Search: /api/search (search.py) while typing; arrows + Enter, Esc closes, "/" focuses. -#}
 <style>
 .sitebar {
   position: sticky; top: 0; z-index: 10;
@@ -18,10 +19,49 @@
 .sitebar .links a { text-decoration: none; color: var(--muted); }
 .sitebar .links a:hover { color: var(--text, #e6ecf5); }
 .sitebar .links a[aria-current="page"] { color: var(--leaf); }
+.ss { position: relative; flex: 1 1 220px; max-width: 340px; order: 2; }
+.sitebar .links { order: 3; }
+.ss input {
+  width: 100%; box-sizing: border-box; font: 15px var(--font-body, system-ui, sans-serif);
+  color: var(--text, #e6ecf5); background: var(--panel, #131e33); border: 1px solid var(--line);
+  border-radius: 99px; padding: 6px 14px 6px 34px; outline: none; -webkit-appearance: none; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238d9bb5' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: 12px center;
+}
+.ss input::placeholder { color: var(--muted); }
+.ss input:focus { border-color: var(--leaf); }
+.ss input::-webkit-search-cancel-button { filter: grayscale(1); }
+.ss-list {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 20;
+  min-width: min(340px, calc(100vw - 32px));
+  max-height: min(70vh, 460px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--panel, #131e33); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 12px 32px #0008; padding: 6px;
+}
+.ss-group { font: 600 11px var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 8px 10px 4px; }
+.ss-opt { display: block; padding: 7px 10px; border-radius: 8px; text-decoration: none; color: var(--text, #e6ecf5); }
+.ss-opt b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-opt small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-opt[aria-selected="true"], .ss-opt:hover { background: color-mix(in srgb, var(--leaf) 18%, transparent); }
+.ss-note { color: var(--muted); font-size: 13px; padding: 8px 10px; margin: 0; }
+.ss-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) {
+  .ss { order: 4; flex-basis: 100%; max-width: none; }
+  .ss input { font-size: 16px; padding-top: 8px; padding-bottom: 8px; }  /* 16px: iOS does not zoom */
+}
 </style>
 <div class="sitebar" role="navigation" aria-label="Site">
   <div class="sitebar-in">
     <a class="brand" href="/">Trees in <span>Space</span></a>
+    <div class="ss" role="search">
+      <label class="ss-sr" for="site-search">Search members, rivals, maps, modes and dates</label>
+      <input id="site-search" type="search" role="combobox" aria-expanded="false"
+             aria-controls="site-search-list" aria-autocomplete="list" autocomplete="off"
+             autocapitalize="off" spellcheck="false" enterkeyhint="go"
+             placeholder="Search Trees, rivals, maps, dates…">
+      <div class="ss-list" id="site-search-list" role="listbox" aria-label="Search results" hidden></div>
+      <div class="ss-sr" id="site-search-status" aria-live="polite"></div>
+    </div>
     <div class="links">
       <a href="/members"{% if active == "members" %} aria-current="page"{% endif %}>Members</a>
       <a href="/calendar"{% if active == "calendar" %} aria-current="page"{% endif %}>Calendar</a>
@@ -31,3 +71,82 @@
     </div>
   </div>
 </div>
+<script>
+(() => {
+  const input = document.getElementById("site-search");
+  const list = document.getElementById("site-search-list");
+  const status = document.getElementById("site-search-status");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  let opts = [], active = -1, timer = 0, ctrl = null, last = "";
+
+  const open = on => { list.hidden = !on; input.setAttribute("aria-expanded", String(on)); };
+  const setActive = i => {
+    active = i;
+    opts.forEach((o, j) => o.setAttribute("aria-selected", String(j === i)));
+    if (i >= 0) { input.setAttribute("aria-activedescendant", opts[i].id); opts[i].scrollIntoView({block: "nearest"}); }
+    else input.removeAttribute("aria-activedescendant");
+  };
+  const note = text => { list.innerHTML = `<p class="ss-note">${esc(text)}</p>`; opts = []; setActive(-1); open(true); status.textContent = text; };
+
+  function show(data) {
+    const groups = data.groups || [];
+    if (!groups.length) return note(data.error || "Nothing found. Try a gamertag, a map or a date like “nov 27”.");
+    let html = "", n = 0;
+    for (const g of groups) {
+      html += `<div class="ss-group" role="presentation">${esc(g.label)}</div>`;
+      for (const r of g.results) {
+        html += `<a class="ss-opt" role="option" id="ss-opt-${n++}" href="${esc(r.url)}" aria-selected="false" tabindex="-1"><b>${esc(r.label)}</b><small>${esc(r.sub)}</small></a>`;
+      }
+    }
+    list.innerHTML = html;
+    opts = [...list.querySelectorAll(".ss-opt")];
+    setActive(-1);
+    open(true);
+    status.textContent = `${n} result${n === 1 ? "" : "s"}`;
+  }
+
+  async function query() {
+    const q = input.value.trim();
+    if (q.replace(/\s/g, "").length < 2) { last = ""; opts = []; open(false); return; }
+    if (q === last) { open(true); return; }
+    last = q;
+    if (ctrl) ctrl.abort();
+    ctrl = new AbortController();
+    try {
+      const r = await fetch("/api/search?q=" + encodeURIComponent(q), {signal: ctrl.signal});
+      const data = await r.json();
+      if (input.value.trim() === q) show(r.ok ? data : {groups: [], error: data.error || "Search is unavailable right now."});
+    } catch (e) {
+      if (e.name !== "AbortError") note("Search is unavailable right now.");
+    }
+  }
+
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(query, 140); });
+  input.addEventListener("focus", () => { if (opts.length || list.innerHTML) query(); });
+  input.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (list.hidden) { query(); return; }
+      if (!opts.length) return;
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive(active < 0 ? (step > 0 ? 0 : opts.length - 1) : (active + step + opts.length) % opts.length);
+    } else if (e.key === "Enter") {
+      const pick = opts[active >= 0 ? active : 0];
+      if (pick) { e.preventDefault(); location.href = pick.href; }
+    } else if (e.key === "Escape") {
+      if (!list.hidden) { e.preventDefault(); open(false); setActive(-1); }
+      else if (input.value) { input.value = ""; last = ""; }
+      else input.blur();
+    }
+  });
+  list.addEventListener("mousedown", e => e.preventDefault());   // keep focus while clicking
+  document.addEventListener("click", e => { if (!e.target.closest(".ss")) open(false); });
+  input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) open(false); }, 120));
+  document.addEventListener("keydown", e => {
+    const t = e.target;
+    if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !(t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
+      e.preventDefault(); input.focus(); input.select();
+    }
+  });
+})();
+</script>

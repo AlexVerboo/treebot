@@ -71,6 +71,64 @@ a.day .n, a.day .r { color: inherit; }
 .l4, .legend i.l4 { background: var(--leaf); border-color: var(--leaf); color: #07110c; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .legend i { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); }
+.day.dim { background: var(--panel); border-color: color-mix(in srgb, var(--leaf) 30%, var(--line)); border-style: dashed; color: var(--muted); }
+.day.dim .n, .day.dim .g { color: var(--muted); font-weight: 500; }
+.views { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.views a { font: 600 13px var(--font-display); padding: 5px 14px; text-decoration: none; color: var(--muted); }
+.views a[aria-current="page"] { background: var(--leaf); color: var(--sky); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+details.filters { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+details.filters summary { cursor: pointer; padding: 10px 14px; font: 600 14px var(--font-display); color: var(--muted); }
+details.filters[open] summary { border-bottom: 1px solid var(--line); }
+.fform { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; padding: 14px; }
+.fform label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.fform input, .fform select {
+  font: 15px var(--font-body); color: var(--text); background: var(--sky); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 9px; width: 100%; min-width: 0;
+}
+.fform input:focus, .fform select:focus { outline: 2px solid var(--leaf); outline-offset: 0; }
+.fform .actions { display: flex; gap: 8px; align-items: end; }
+.btn { font: 600 14px var(--font-display); border-radius: 8px; padding: 8px 16px; cursor: pointer; text-decoration: none; border: 1px solid var(--leaf); background: var(--leaf); color: var(--sky); }
+.btn.ghost { background: none; color: var(--muted); border-color: var(--line); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { font: 600 13px var(--font-body); padding: 3px 6px 3px 11px; border-radius: 99px; border: 1px solid var(--leaf); color: var(--text); display: inline-flex; gap: 6px; align-items: center; }
+.chip a { text-decoration: none; color: var(--muted); padding: 0 5px; border-radius: 99px; }
+.chip a:hover { color: var(--sky); background: var(--leaf); }
+.chips .clear { font-size: 13px; color: var(--muted); }
+/* year view: 12 small months, GitHub-style squares */
+.year { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 700px) { .year { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
+@media (min-width: 940px) { .year { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .ym { padding: 8px; } .ym h3 { flex-direction: column; gap: 0; } .sqs { gap: 2px; } }
+.ym { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; }
+.ym.future { opacity: .45; }
+.ym h3 { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 700 15px var(--font-display); }
+.ym h3 a { color: var(--text); text-decoration: none; }
+.ym h3 a:hover { color: var(--leaf); }
+.ym h3 small { font: 500 12px var(--font-body); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sqs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+/* :where() = no specificity, so the .l1-.l4 intensity colors above win over the empty square */
+:where(.sq) { aspect-ratio: 1; border-radius: 3px; background: color-mix(in srgb, var(--line) 55%, var(--panel)); border: 1px solid transparent; display: block; }
+.sq.blank { background: none; border-color: transparent; }
+.sq.future { opacity: .35; }
+.sq.today { outline: 2px solid var(--gold); outline-offset: -1px; }
+.sq.dim { background: none; border-color: color-mix(in srgb, var(--leaf) 35%, var(--line)); }   /* played, but does not match */
+a.sq:hover, a.sq:focus-visible { outline: 2px solid var(--text); outline-offset: 0; }
+/* month extras */
+.extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
+.card h2 { font: 700 18px var(--font-display); margin: 0; }
+.card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.card .note { color: var(--muted); font-size: 13px; margin: 0; }
+.iron { font: 600 15px var(--font-display); color: var(--leaf); margin: 0; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+th { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+th.num, td.num { text-align: right; }
+tr:last-child td { border-bottom: 0; }
+td a { color: var(--text); text-decoration: none; font-weight: 600; }
+td a:hover { color: var(--leaf); }
+[hidden] { display: none !important; }
 .error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
 footer { color: var(--muted); font-size: 13px; }
 @media (max-width: 560px) {
@@ -91,6 +149,27 @@ footer { color: var(--muted); font-size: 13px; }
   {% if error %}
   <div class="error"><p>{{ error }}</p><p class="sub"><a href="/calendar">Back to this month</a></p></div>
   {% else %}
+  <div class="bar">
+    <nav class="views" aria-label="View" id="views"></nav>
+    <div class="chips" id="chips"></div>
+  </div>
+  <details class="filters" id="filters">
+    <summary>Filters</summary>
+    <form class="fform" id="fform" method="get" action="/calendar">
+      <input type="hidden" id="f-when">
+      <label>Tree <select name="player" id="f-p1"></select></label>
+      <label>Together with <select name="player" id="f-p2"></select></label>
+      <label>Rival <input name="rival" id="f-rival" list="f-rivals" placeholder="Gamertag or nickname" autocomplete="off"></label>
+      <datalist id="f-rivals"></datalist>
+      <label>Map <select name="map" id="f-map"></select></label>
+      <label>Mode <select name="mode" id="f-mode"></select></label>
+      <label>Result <select name="result" id="f-result">
+        <option value="any">Any night</option><option value="won" title="More wins than losses">Won</option><option value="lost" title="More losses than wins">Lost</option>
+      </select></label>
+      <label>Min. games <input name="min_games" id="f-min" type="number" min="1" max="200" inputmode="numeric" placeholder="1"></label>
+      <div class="actions"><button class="btn" type="submit">Apply</button><a class="btn ghost" id="f-clear" href="/calendar">Clear</a></div>
+    </form>
+  </details>
   <div class="nav">
     <span id="prev"></span>
     <h2 id="title"></h2>
@@ -98,9 +177,15 @@ footer { color: var(--muted); font-size: 13px; }
   </div>
   <p class="totals" id="totals"></p>
   <section class="grid" id="grid" aria-label="Month"></section>
+  <section class="year" id="year" aria-label="Year" hidden></section>
   <div class="legend" aria-hidden="true">
     Fewer games <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> more games
+    <span id="legend-dim" hidden>· dashed / outlined = played, but not matching the filters</span>
   </div>
+  <section class="extras" id="extras" hidden>
+    <div class="card" id="recap" hidden></div>
+    <div class="card" id="attendance" hidden></div>
+  </section>
   {% endif %}
 
   <footer id="footer">A night runs from 4 pm to 10 am Mexico City; games after midnight count for the evening they started.</footer>
@@ -112,33 +197,166 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rec = d => `${d.wins}W-${d.losses}L` + (d.ties ? `-${d.ties}T` : "");
 
+const F = DATA && DATA.filters ? DATA.filters : {active: false, query: "", chips: [], player: []};
+const withQ = (base, extra) => {
+  const q = [extra, F.query].filter(Boolean).join("&");
+  return q ? `${base}?${q}` : base;
+};
+const fRec = d => `${d.wins}-${d.losses}-${d.ties}`;
+
 function render() {
   if (!DATA) return;
+  const isYear = DATA.view === "year";
   $("title").textContent = DATA.title;
-  $("prev").outerHTML = DATA.prev ? `<a href="/calendar?month=${DATA.prev}" rel="prev">← ${esc(DATA.prev)}</a>` : `<span class="off">←</span>`;
-  $("next").outerHTML = DATA.next ? `<a href="/calendar?month=${DATA.next}" rel="next">${esc(DATA.next)} →</a>` : `<span class="off">→</span>`;
+  const key = isYear ? "year" : "month";
+  $("prev").outerHTML = DATA.prev ? `<a href="${esc(withQ("/calendar", key + "=" + DATA.prev))}" rel="prev">← ${esc(DATA.prev)}</a>` : `<span class="off">←</span>`;
+  $("next").outerHTML = DATA.next ? `<a href="${esc(withQ("/calendar", key + "=" + DATA.next))}" rel="next">${esc(DATA.next)} →</a>` : `<span class="off">→</span>`;
+  $("views").innerHTML =
+    `<a href="${esc(withQ("/calendar", "month=" + DATA.month))}"${isYear ? "" : ' aria-current="page"'}>Month</a>` +
+    `<a href="${esc(withQ("/calendar", "year=" + DATA.year))}"${isYear ? ' aria-current="page"' : ""}>Year</a>`;
   const t = DATA.totals;
-  $("totals").textContent = t.nights
-    ? `${t.nights} game night${t.nights === 1 ? "" : "s"} · ${t.games} group games · ${rec(t)}`
-    : "No group games this month.";
+  const span = isYear ? "this year" : "this month";
+  if (F.active) {
+    $("totals").textContent = t.nights
+      ? `${t.nights} night${t.nights === 1 ? "" : "s"} · ${t.games} game${t.games === 1 ? "" : "s"} · ${fRec(t)}`
+      : `No nights match these filters ${span}.`;
+  } else {
+    $("totals").textContent = t.nights
+      ? `${t.nights} game night${t.nights === 1 ? "" : "s"} · ${t.games} group games · ${rec(t)}`
+      : `No group games ${span}.`;
+  }
+  renderFilters(isYear);
+  $("legend-dim").hidden = !F.active;
+  if (isYear) renderYear(); else renderMonth();
+  $("footer").textContent += ` Updated ${DATA.updated}.`;
+}
 
+function renderFilters(isYear) {
+  const when = $("f-when");
+  when.name = isYear ? "year" : "month";
+  when.value = isYear ? DATA.year : DATA.month;
+  const o = DATA.options || {players: [], maps: [], modes: [], rivals: []};
+  const sel = (id, items, value, empty) => {
+    const list = value && !items.some(v => v.toLowerCase() === value.toLowerCase()) ? [value, ...items] : items;
+    $(id).innerHTML = `<option value="">${empty}</option>` + list.map(v =>
+      `<option${value && v.toLowerCase() === value.toLowerCase() ? " selected" : ""}>${esc(v)}</option>`).join("");
+  };
+  sel("f-p1", o.players, F.player[0], "Anyone");
+  sel("f-p2", o.players, F.player[1], "—");
+  sel("f-map", o.maps, F.map, "Any map");
+  sel("f-mode", o.modes, F.mode, "Any mode");
+  $("f-rivals").innerHTML = o.rivals.map(r => `<option value="${esc(r)}">`).join("");
+  $("f-rival").value = F.rival || "";
+  $("f-result").value = F.result || "any";
+  $("f-min").value = F.min_games || "";
+  $("f-clear").href = `/calendar?${when.name}=${encodeURIComponent(when.value)}`;
+  $("fform").addEventListener("submit", () => {         // keep the shared link short
+    for (const el of $("fform").elements) {
+      if (el.name && (el.value === "" || (el.name === "result" && el.value === "any"))) el.disabled = true;
+    }
+  });
+  if (F.active) {
+    const base = `${when.name}=${encodeURIComponent(when.value)}`;
+    const without = key => {
+      const p = new URLSearchParams(F.query);
+      p.delete(key);
+      const rest = p.toString();
+      return `/calendar?${base}${rest ? "&" + rest : ""}`;
+    };
+    $("chips").innerHTML = F.chips.map(c =>
+      `<span class="chip">${esc(c.text)}<a href="${esc(without(c.key))}" aria-label="Remove filter ${esc(c.text)}">×</a></span>`).join("")
+      + `<a class="clear" href="/calendar?${esc(base)}">Clear all</a>`;
+  } else {
+    $("filters").open = false;
+  }
+}
+
+function dayLabel(d, f) {
+  return `${d.date}: ${f.games} ${F.active ? "matching" : "group"} game${f.games === 1 ? "" : "s"}, ${rec(f)}` + (F.active ? "" : `, ${d.players} Trees`);
+}
+
+function renderMonth() {
   const dows = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const lead = (DATA.first_weekday + 1) % 7;            // weeks start on Sunday
   let html = dows.map(d => `<div class="dow">${d}</div>`).join("");
   html += `<div class="day blank"></div>`.repeat(lead);
   for (const d of DATA.days) {
-    const cls = ["day", d.level ? "l" + d.level : "", d.today ? "today" : "", d.future ? "future" : ""].join(" ");
-    if (d.games) {
-      const label = `${d.date}: ${d.games} group games, ${rec(d)}, ${d.players} Trees`;
+    const shown = F.active ? (d.match ? d.f : null) : (d.games ? d : null);
+    const lvl = F.active ? (d.match ? d.f_level : d.level) : d.level;
+    const dim = F.active && d.games && !d.match;
+    const cls = ["day", lvl ? "l" + lvl : "", d.today ? "today" : "", d.future ? "future" : "", dim ? "dim" : ""].join(" ");
+    if (shown) {
+      const label = dayLabel(d, shown);
       html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}">
-        <span class="n">${d.day}</span><span><span class="g">${d.games}<span class="w"> game${d.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(d)} · ${d.players} 🌴</span></span></a>`;
+        <span class="n">${d.day}</span><span><span class="g">${shown.games}<span class="w"> game${shown.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(shown)}${F.active ? "" : ` · ${d.players} 🌴`}</span></span></a>`;
+    } else if (dim) {
+      const label = `${d.date}: ${d.games} group games (not matching the filters)`;
+      html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}"><span class="n">${d.day}</span><span><span class="g">${d.games}</span></span></a>`;
     } else {
       html += `<div class="${cls}"><span class="n">${d.day}</span></div>`;
     }
   }
   $("grid").innerHTML = html;
-  $("footer").textContent += ` Updated ${DATA.updated}.`;
+  renderExtras();
 }
+
+function renderYear() {
+  $("grid").hidden = true;
+  $("year").hidden = false;
+  $("year").innerHTML = DATA.months.map(m => {
+    const lead = (m.first_weekday + 1) % 7;
+    let sq = `<span class="sq blank"></span>`.repeat(lead);
+    for (const d of m.days) {
+      const shown = F.active ? (d.match ? d.f : null) : (d.games ? d : null);
+      const lvl = F.active ? (d.match ? d.f_level : d.level) : d.level;
+      const dim = F.active && d.games && !d.match;
+      const cls = ["sq", lvl ? "l" + lvl : "", d.today ? "today" : "", d.future ? "future" : "", dim ? "dim" : ""].join(" ");
+      if (shown || dim) {
+        const label = shown ? dayLabel(d, shown) : `${d.date}: ${d.games} group games (not matching the filters)`;
+        sq += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}"></a>`;
+      } else {
+        sq += `<span class="${cls}" title="${d.date}"></span>`;
+      }
+    }
+    const t = m.totals;
+    const sum = t.nights ? `${t.nights} night${t.nights === 1 ? "" : "s"} · ${t.games} game${t.games === 1 ? "" : "s"}` : "";
+    return `<article class="ym${m.future ? " future" : ""}"><h3><a href="${esc(withQ("/calendar", "month=" + m.month))}">${esc(m.title)}</a><small>${sum}</small></h3><div class="sqs">${sq}</div></article>`;
+  }).join("");
+}
+
+function renderExtras() {
+  const box = $("extras");
+  const a = DATA.attendance || [];
+  if (a.length) {
+    const top = new Set(DATA.iron_tree ? DATA.iron_tree.gamertags : []);
+    const it = DATA.iron_tree;
+    $("attendance").innerHTML = `<h2>Who came this month</h2>` +
+      (it ? `<p class="iron">🌲 Iron Tree: ${esc(it.gamertags.join(" & "))} — ${it.nights} night${it.nights === 1 ? "" : "s"}, ${it.games} games</p>` : "") +
+      `<table><thead><tr><th>Tree</th><th class="num">Nights</th><th class="num">Group games</th></tr></thead><tbody>` +
+      a.map(r => `<tr><td><a href="/player/${encodeURIComponent(r.gamertag)}">${esc(r.gamertag)}</a>${top.has(r.gamertag) ? " 🌲" : ""}</td><td class="num">${r.nights}</td><td class="num">${r.games}</td></tr>`).join("") +
+      `</tbody></table><p class="note">Iron Tree = most nights; ties go to more group games.</p>`;
+    $("attendance").hidden = false;
+  }
+  const p = DATA.recap;
+  if (p) {
+    const wlt = d => `${d.wins}W - ${d.losses}L` + (d.ties ? ` - ${d.ties}T` : "");
+    const names = g => esc(g.join(" & "));
+    const lines = [`🎮 ${p.nights} game night${p.nights === 1 ? "" : "s"} · ${p.games} games · ${wlt(p)} (${p.win_pct}% wins)`];
+    if (p.best_night) lines.push(`🏆 Best night: <a href="/night/${p.best_night.date}">${esc(p.best_night.label)}</a> — ${wlt(p.best_night)}`);
+    lines.push(`⏱️ Longest night: <a href="/night/${p.longest_night.date}">${esc(p.longest_night.label)}</a> — ${p.longest_night.games} games`);
+    if (p.iron_tree) lines.push(`🌲 Iron Tree: ${names(p.iron_tree.gamertags)}`);
+    if (p.mvp) lines.push(`👑 Most MVPs: ${names(p.mvp.gamertags)} (${p.mvp.count})`);
+    if (p.streak) lines.push(`🔥 Longest active streak: ${names(p.streak.gamertags)} — ${p.streak.nights} nights in a row`);
+    if (p.rival) {
+      const r = p.rival;
+      lines.push(`🎯 Most faced rival: <a href="/calendar?month=${DATA.month}&amp;rival=${encodeURIComponent(r.gamertag)}">${esc(r.gamertag)}</a>${r.alias ? ` “${esc(r.alias)}”` : ""} — ${r.encounters} games, we went ${r.wins}-${r.losses}${r.ties ? "-" + r.ties : ""}`);
+    }
+    $("recap").innerHTML = `<h2>${esc(p.title)} recap</h2><ul>${lines.map(l => `<li>${l}</li>`).join("")}</ul>`;
+    $("recap").hidden = false;
+  }
+  box.hidden = !(a.length || p);
+}
+
 render();
 </script>
 </body>

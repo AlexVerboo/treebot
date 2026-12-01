@@ -152,6 +152,12 @@ def load(gamertag, roles_for=None, profile_for=None, now=None):
         print(f"player page: nights played unavailable ({e!r})", flush=True)
         nights = None
     data = build(raw, player, cfg, roles or [], profile or "", nights)
+    try:
+        import attendance
+        data["attendance"] = attendance.player_summary(player[0], now.astimezone(db.CDMX).date())
+    except Exception as e:                 # before migration 006, or the query failed
+        print(f"player page: streaks unavailable ({e!r})", flush=True)
+        data["attendance"] = None
     with _cache_lock:
         _cache[key] = (time.time(), data)
     return data

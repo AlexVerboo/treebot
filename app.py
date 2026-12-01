@@ -24,6 +24,7 @@ import player_page
 import sheets
 import roles
 import scheduler
+import search
 import snakemagic
 
 # ==============================
@@ -365,17 +366,25 @@ def _json_for_page(data):
 
 @app.route("/calendar", methods=['GET'])
 def calendar_view():
-    data, status = calendar_page.month_data(request.args.get("month"))
+    data, status = calendar_page.calendar_data(request.args)
     return render_template("calendar.html", data_json=_json_for_page(data),
-                           error=calendar_page.ERRORS.get(status, "")), status
+                           error=calendar_page.error_text(status, request.args)
+                           if status != 200 else ""), status
 
 
 @app.route("/api/calendar", methods=['GET'])
 def api_calendar():
-    data, status = calendar_page.month_data(request.args.get("month"))
+    data, status = calendar_page.calendar_data(request.args)
     if status != 200:
-        return jsonify({"error": calendar_page.ERRORS[status]}), status
+        return jsonify({"error": calendar_page.error_text(status, request.args)}), status
     return jsonify(data)
+
+
+# ===== Search (top bar) =====
+@app.route("/api/search", methods=['GET'])
+def api_search():
+    data, status = search.run(request.args.get("q", ""))
+    return jsonify(data), status
 
 
 @app.route("/night/<day>", methods=['GET'])
