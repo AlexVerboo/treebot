@@ -159,6 +159,17 @@ def summarize(matches, min_count=None):
             "matches": rows, "players": plist, "leaders": leaders(plist, len(rows))}
 
 
+def game_rows(matches, min_count=None):
+    """One row per group game for the night_games table (calendar filters, rival of the month):
+    [{match_id, start_time, team_id, map, mode, outcome}]. Same games as summarize()."""
+    out = []
+    for m, squad, outcome, _mine, _theirs in group_games(matches, min_count):
+        out.append({"match_id": str(m.get("match_id", "")), "start_time": m.get("start_time"),
+                    "team_id": squad[0]["team_id"], "map": m.get("map"), "mode": m.get("mode"),
+                    "outcome": outcome if outcome in ("win", "tie") else "loss"})
+    return out
+
+
 def _iso(value):
     if value is None:
         return None
@@ -230,8 +241,9 @@ def recompute(night_date):
     """Rebuilds the game_nights row and the attendance of one night from the stored matches.
     Returns the summary (None without group games)."""
     start, end = window(night_date)
-    summary = summarize(db.matches_since(start, db.all_player_xuids(), until=end))
-    db.save_night(night_date, summary)
+    matches = db.matches_since(start, db.all_player_xuids(), until=end)
+    summary = summarize(matches)
+    db.save_night(night_date, summary, game_rows(matches) if summary else [])
     return summary
 
 

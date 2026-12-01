@@ -11,7 +11,8 @@ run-name: Ingest matches (${{ github.event_name == 'schedule' && (github.event.s
 #                          NIGHT_AWARDS is 1. Never posts the same night twice.
 #   06:00  source=morning  then the 6 am recap if nobody said ggs (morning_ggs.py) when the
 #                          repository variable MORNING_GGS is 1. Never posts twice, and
-#                          nothing after 10:00.
+#                          nothing after 10:00. Then, on days 1-3 of the month, last month's
+#                          recap (monthly_recap.py) when the variable MONTHLY_RECAP is 1.
 # The run name carries the source: the bot uses it to tell the night and morning runs apart.
 on:
   schedule:
@@ -82,6 +83,13 @@ jobs:
           MORNING_GGS: "1"
           GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
           MORNING_DEADLINE_HOUR: ${{ vars.MORNING_DEADLINE_HOUR || '' }}
+      - name: Monthly recap (day 1; retried until MONTHLY_RECAP_MAX_DAY, never twice)
+        if: env.SOURCE == 'morning' && vars.MONTHLY_RECAP == '1'
+        run: python monthly_recap.py
+        env:
+          MONTHLY_RECAP: "1"
+          GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
+          MONTHLY_RECAP_MAX_DAY: ${{ vars.MONTHLY_RECAP_MAX_DAY || '' }}
       - name: Alert on failure
         if: failure()
         env:

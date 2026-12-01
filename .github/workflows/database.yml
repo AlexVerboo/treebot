@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, rivals-backfill, nights-backfill, wanted-preview, awards-preview, morning-preview]
+        options: [status, migrate, import-sheets, backfill, rivals-backfill, nights-backfill, wanted-preview, awards-preview, morning-preview, recap-preview, recap-post]
         default: status
       target:
         description: "Rama de Neon"
@@ -25,6 +25,10 @@ on:
         type: string
       night:
         description: "awards-preview / morning-preview: noche YYYY-MM-DD (vacío = la última)"
+        default: ""
+        type: string
+      month:
+        description: "recap-preview / recap-post: mes YYYY-MM (vacío = el mes pasado)"
         default: ""
         type: string
 
@@ -100,6 +104,25 @@ jobs:
           NIGHT: ${{ inputs.night }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
           GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+      - name: Monthly recap preview (does not post)
+        if: inputs.task == 'recap-preview'
+        run: python monthly_recap.py --dry-run ${MONTH:+--month "$MONTH"}
+        env:
+          MONTH: ${{ inputs.month }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
+      - name: Post a monthly recap to GroupMe (production only; never twice)
+        if: inputs.task == 'recap-post'
+        run: |
+          if [ "$TARGET" != "production" ]; then
+            echo "::error::recap-post posts to the real GroupMe group: run it with target=production"
+            exit 1
+          fi
+          python monthly_recap.py --post ${MONTH:+--month "$MONTH"}
+        env:
+          TARGET: ${{ inputs.target }}
+          MONTH: ${{ inputs.month }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
+          GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
       - name: Night awards preview (does not post)
         if: inputs.task == 'awards-preview'
         run: python awards.py --dry-run ${NIGHT:+--night "$NIGHT"}
