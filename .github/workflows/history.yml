@@ -1,0 +1,64 @@
+name: Full history
+
+# Fills the members' full Halo Infinite match history (back to Nov 2021) in short blocks.
+# history.py remembers where it stopped, so every block carries on from the last one.
+# Scheduled blocks only run when the repository variable HISTORY_BACKFILL is 1; turn it off
+# (or delete it) when the queue is empty: the run that finishes it sends a note to #bot-alerts.
+# Blocks never run during game time (history.py --quiet-hours, 18:00-04:00 Mexico City), even
+# when GitHub's cron arrives late. Times stay away from the bot's 06:17, 08:47 and 12:00 UTC jobs.
+on:
+  schedule:
+    - cron: "23 16 * * *"   # 10:23 Mexico City
+    - cron: "23 21 * * *"   # 15:23 Mexico City
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "auto = escanea y llena; status = solo muestra el avance"
+        type: choice
+        options: [auto, status, scan, fill]
+        default: auto
+      minutes:
+        description: "Minutos de trabajo en este bloque"
+        default: "25"
+        type: string
+
+concurrency:
+  group: history
+  cancel-in-progress: false
+
+jobs:
+  block:
+    if: github.event_name == 'workflow_dispatch' || vars.HISTORY_BACKFILL == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: ${{ secrets.NEON_PROD_POOLER }}
+      GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      HALO_REFRESH_TOKEN: ${{ secrets.HALO_REFRESH_TOKEN }}
+      GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
+      DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+      GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+      HISTORY_RIVALS_DAYS: ${{ vars.HISTORY_RIVALS_DAYS || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-updater.txt
+      - run: pip install -r requirements-updater.txt
+      - run: python migrate.py
+      - name: Block
+        run: python history.py "$COMMAND" --minutes "$MINUTES" $QUIET
+        env:
+          COMMAND: ${{ inputs.command || 'auto' }}
+          MINUTES: ${{ inputs.minutes || vars.HISTORY_BLOCK_MINUTES || '25' }}
+          QUIET: ${{ github.event_name == 'schedule' && '--quiet-hours' || '' }}
+      - name: Alert on failure
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python alerts.py "Workflow **$GITHUB_WORKFLOW** failed ($GITHUB_EVENT_NAME). Logs: $RUN_URL"

@@ -427,6 +427,88 @@ def matches_since(since, xuids, until=None):
 
 
 # ==============================
+# Full history backfill (history.py)
+# ==============================
+def history_scan_targets(xuids):
+    """{xuid str: next_start} of the given members whose history is not fully scanned yet.
+    Members seen for the first time get a row (they start at offset 0)."""
+    ids = [int(x) for x in xuids]
+    if not ids:
+        return {}
+    with connection() as conn, conn.transaction():
+        conn.execute("INSERT INTO history_scan (xuid) SELECT unnest(%s::bigint[]) "
+                     "ON CONFLICT DO NOTHING", (ids,))
+        rows = conn.execute("SELECT xuid, next_start FROM history_scan "
+                            "WHERE xuid = ANY(%s) AND done_at IS NULL ORDER BY xuid",
+                            (ids,)).fetchall()
+    return {str(x): n for x, n in rows}
+
+
+def history_save_page(xuid, entries, next_start, done, oldest=None):
+    """One history page, atomically: queue `entries` [(match_id, start_time)] for this member
+    (a match already queued by another member just gains this xuid) and move the cursor."""
+    x = int(xuid)
+    with connection() as conn, conn.transaction():
+        if entries:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO history_queue (match_id, start_time, xuids) "
+                    "VALUES (%s, %s, ARRAY[%s]::bigint[]) "
+                    "ON CONFLICT (match_id) DO UPDATE SET xuids = "
+                    "(SELECT array_agg(DISTINCT v) FROM unnest(history_queue.xuids || EXCLUDED.xuids) v)",
+                    [(_uuid(m), t, x) for m, t in entries])
+        conn.execute(
+            "UPDATE history_scan SET next_start = %s, pages = pages + 1, queued = queued + %s, "
+            "oldest = LEAST(COALESCE(oldest, %s), %s), "
+            "done_at = CASE WHEN %s THEN now() ELSE NULL END, updated_at = now() WHERE xuid = %s",
+            (next_start, len(entries), oldest, oldest, done, x))
+
+
+def history_next(limit, exclude=()):
+    """Pending queue rows, newest first: [(match_id str, start_time, [xuid str])]."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT match_id, start_time, xuids FROM history_queue WHERE status = 'pending' "
+            "AND NOT (match_id = ANY(%s)) ORDER BY start_time DESC LIMIT %s",
+            ([_uuid(m) for m in exclude], limit)).fetchall()
+    return [(str(m), t, [str(x) for x in xs]) for m, t, xs in rows]
+
+
+def history_done(match_ids):
+    ids = [_uuid(m) for m in match_ids]
+    if ids:
+        with connection() as conn:
+            conn.execute("UPDATE history_queue SET status = 'done', done_at = now(), "
+                         "last_error = NULL WHERE match_id = ANY(%s)", (ids,))
+
+
+def history_error(match_id, error, max_tries=3):
+    """Counts a failed fetch; after max_tries the match is left as 'failed' (not retried)."""
+    with connection() as conn:
+        conn.execute("UPDATE history_queue SET tries = tries + 1, last_error = %s, "
+                     "status = CASE WHEN tries + 1 >= %s THEN 'failed' ELSE 'pending' END "
+                     "WHERE match_id = %s", (str(error)[:200], max_tries, _uuid(match_id)))
+
+
+def history_status():
+    """Progress numbers for the logs and the workflow summary."""
+    with connection() as conn:
+        scan = conn.execute(
+            "SELECT count(*), count(*) FILTER (WHERE s.done_at IS NOT NULL), "
+            "COALESCE(sum(s.pages), 0), min(s.oldest) "
+            "FROM players p LEFT JOIN history_scan s USING (xuid) WHERE p.active").fetchone()
+        queue = dict(conn.execute("SELECT status, count(*) FROM history_queue "
+                                  "GROUP BY status").fetchall())
+        span = conn.execute(
+            "SELECT min(start_time) FILTER (WHERE status = 'done'), "
+            "max(start_time) FILTER (WHERE status = 'pending') FROM history_queue").fetchone()
+    return {"members": scan[0], "scanned": scan[1], "pages": int(scan[2]), "oldest_seen": scan[3],
+            "pending": queue.get("pending", 0), "done": queue.get("done", 0),
+            "failed": queue.get("failed", 0), "filled_back_to": span[0],
+            "next_pending": span[1]}
+
+
+# ==============================
 # Ingestion log
 # ==============================
 def start_run(source):

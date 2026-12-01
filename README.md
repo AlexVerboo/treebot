@@ -140,6 +140,13 @@ Version 2.0 is in progress; see [CHANGELOG.md](CHANGELOG.md). What keeps the sys
 - **Data:** migration `006_search_streaks_recaps` enables `pg_trgm`, adds trigram indexes on rival gamertags, `night_games` (each night's group games with the group's team, filled from the stored recaps) and `monthly_recaps`.
 - **Variables:** `MONTHLY_RECAP`, `MONTHLY_RECAP_MAX_DAY` (GitHub), `SEARCH_MIN_SIMILARITY` (default 0.3), `SEARCH_RIVAL_MIN_ENCOUNTERS` (default 5) (Render).
 
+### Full match history (v2.0)
+
+- **What:** every Halo Infinite match the members played, back to the game's launch (Nov 2021), so the calendar and search reach the group's whole Infinite history. [`history.py`](history.py), workflow **Full history**.
+- **How:** `scan` pages each member's history once and queues the matches that still miss a member row; `fill` fetches the queue newest first. Both resume where the previous block stopped. Scheduled blocks of 25 minutes at 10:23 and 15:23 Mexico City, only when the repository variable `HISTORY_BACKFILL` is `1`, and never during game time (18:00–04:00). The run that finishes posts a note to #bot-alerts; then the variable can be turned off.
+- **Progress:** each run's job summary, or Actions → **Full history** → `status`.
+- **Rivals** are stored only for matches newer than `HISTORY_RIVALS_DAYS` (default 365). **Variables (GitHub):** `HISTORY_BACKFILL`, `HISTORY_BLOCK_MINUTES` (25), `HISTORY_RIVALS_DAYS` (365).
+
 ## Challenges and technical decisions
 
 - **Two Python runtimes.** The web service's dependencies ([`requirements.txt`](requirements.txt)) are pinned for an older Python, while SPNKr requires 3.11+. Instead of a risky full migration, the heavy logic moved to GitHub Actions with its own dependency file, and the bot only *triggers* it through the GitHub API. The result is a lightweight web bot plus serverless workers.
@@ -265,6 +272,13 @@ La versión 2.0 está en desarrollo; ver [CHANGELOG.md](CHANGELOG.md). Lo que ma
 - **Resumen mensual** ([`monthly_recap.py`](monthly_recap.py)): el día 1 la corrida de la mañana publica el mes anterior en GroupMe (noches, partidas, W‑L‑T y % de victorias, mejor noche y noche más larga, Iron Tree, más MVPs, racha activa más larga, rival más enfrentado, link al mes). Se activa con la variable de repo `MONTHLY_RECAP` = `1`. Si esa corrida falla, se reintenta las mañanas siguientes hasta `MONTHLY_RECAP_MAX_DAY` (default 3). Nunca dos veces (tabla `monthly_recaps`). **Database** → `recap-preview` lo imprime; `recap-post` (production) publica un mes a mano cualquier día. La vista de mes muestra el mismo resumen cuando el mes ya terminó.
 - **Datos:** la migración `006_search_streaks_recaps` activa `pg_trgm`, agrega índices de trigramas para los gamertags de rivales, `night_games` (las partidas del grupo de cada noche con el equipo del grupo, llenada desde los resúmenes guardados) y `monthly_recaps`.
 - **Variables:** `MONTHLY_RECAP`, `MONTHLY_RECAP_MAX_DAY` (GitHub), `SEARCH_MIN_SIMILARITY` (default 0.3), `SEARCH_RIVAL_MIN_ENCOUNTERS` (default 5) (Render).
+
+#### Historial completo de partidas (v2.0)
+
+- **Qué:** todas las partidas de Halo Infinite de los miembros, desde el lanzamiento del juego (nov 2021), para que el calendario y la búsqueda lleguen a toda la historia del grupo en Infinite. [`history.py`](history.py), workflow **Full history**.
+- **Cómo:** `scan` recorre una sola vez el historial de cada miembro y pone en cola las partidas a las que les falta la fila de un miembro; `fill` baja la cola de la más nueva a la más vieja. Los dos siguen donde se quedó el bloque anterior. Bloques programados de 25 minutos a las 10:23 y 15:23 (hora de CDMX), solo si la variable de repo `HISTORY_BACKFILL` vale `1`, y nunca en horario de juego (18:00–04:00). La corrida que termina avisa en #bot-alerts; después se puede apagar la variable.
+- **Avance:** el resumen de cada corrida, o Actions → **Full history** → `status`.
+- **Rivales:** solo se guardan para partidas de menos de `HISTORY_RIVALS_DAYS` días (default 365). **Variables (GitHub):** `HISTORY_BACKFILL`, `HISTORY_BLOCK_MINUTES` (25), `HISTORY_RIVALS_DAYS` (365).
 
 ### Retos y decisiones técnicas
 
