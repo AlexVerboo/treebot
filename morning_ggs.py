@@ -14,6 +14,10 @@ Rules:
   - The night must have group games (nights.py).
   - Nobody said ggs during the night before 06:00 (game_nights.ggs_requested_at, written by the
     bot). A ggs said after 06:00 does not count: by then the recap was already due.
+  - At least MORNING_MIN_GAMES group games (default 3): one or two quick games are not worth
+    an automatic post (anyone can still say ggs).
+  - Since 1 Dec 2026 the Night awards travel inside this recap (and the ggs one) instead of
+    a post of their own at 02:47: one message per night.
   - Not before 06:00 and not after MORNING_DEADLINE_HOUR (default 10:00) Mexico City of the
     next morning: a very late run (GitHub's cron) posts nothing.
   - Never twice: the night is reserved in game_nights.auto_posted_at first, and only the run
@@ -23,6 +27,8 @@ Environment:
   DATABASE_URL, GROUPME_BOT_ID
   MORNING_GGS=1               turns it on (off by default)
   MORNING_DEADLINE_HOUR       default 10
+  MORNING_MIN_GAMES           default 3
+  NIGHT_AWARDS=1              adds the awards block
   GGS_MIN_PLAYERS, PUBLIC_URL same as ggs
 """
 
@@ -49,6 +55,10 @@ def enabled():
     return os.getenv("MORNING_GGS", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def min_games():
+    return int(os.getenv("MORNING_MIN_GAMES") or 3)
+
+
 def deadline_hour():
     return int(os.getenv("MORNING_DEADLINE_HOUR") or 10)
 
@@ -65,7 +75,7 @@ def post(text):
 
 def run(night_date=None, now=None, dry_run=False, sender=post):
     """Returns what happened: 'off', 'too-early', 'too-late', 'no-games', 'ggs-said',
-    'already-posted', 'dry-run', 'posted'."""
+    'too-few-games', 'already-posted', 'dry-run', 'posted'."""
     now = now or dt.datetime.now(dt.timezone.utc)
     if night_date is None and dry_run:
         # A preview without a date shows the last night with group games (at 4 pm "tonight"
@@ -92,9 +102,12 @@ def run(night_date=None, now=None, dry_run=False, sender=post):
     if row.get("ggs_requested_at"):
         log(f"Somebody said ggs at {row['ggs_requested_at']:%H:%M} UTC: no morning recap.")
         return "ggs-said"
-    import most_wanted
+    if not dry_run and summary["games"] < min_games():
+        log(f"Only {summary['games']} group game(s) on {night_date} "
+            f"(MORNING_MIN_GAMES={min_games()}): no morning recap.")
+        return "too-few-games"
     message = nights.format_recap(night_date, summary, intro=INTRO,
-                                  extra=most_wanted.night_sightings(night_date))
+                                  extra=nights.recap_extras(night_date))
     log("---- Morning recap ----\n" + message)
     if dry_run:
         return "dry-run"

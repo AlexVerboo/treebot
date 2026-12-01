@@ -1,10 +1,16 @@
 """
-"Night awards": after a game night, post to GroupMe who stood out (TreeBot v2.0, Phase 3).
+"Night awards": who stood out on a game night (TreeBot v2.0, Phase 3).
 
-    python awards.py                      # tonight's (or last night's) awards
+Since 1 Dec 2026 the awards are no longer a post of their own (one message per night): the
+night run (02:47) only computes and saves them in night_awards (the night page and the monthly
+recap read them there), and they travel inside the recap, either the ggs answer or the 6 am
+post (recap_lines(), used by nights.recap_extras()).
+
+    python awards.py                      # compute and save tonight's (or last night's) awards
     python awards.py --night 2026-11-27   # a given night
-    python awards.py --dry-run            # print, do not post or save
-    python awards.py --force              # post even if that night was already posted
+    python awards.py --dry-run            # print, do not save
+    python awards.py --post               # old behaviour: post them on their own (once)
+    python awards.py --post --force       # post even if that night was already posted
 
 What counts as "the night": nights.py (the one definition for awards, ggs and the calendar):
 the Mexico City evening of night_date, from 16:00 to 10:00 the next morning. The group plays
@@ -29,14 +35,14 @@ The three awards (only positive things go public):
 
 KDA here is Halo's: kills + assists / 3 - deaths, per game.
 
-Nothing is posted twice: the night is "claimed" in the night_awards table first, and only the
-run that claimed it posts. If GroupMe fails, the claim is released so the next run retries.
-Nothing is posted after AWARDS_DEADLINE_HOUR (Mexico City) of the next day: if the job ran
-very late (GitHub's cron), the moment has passed.
+With --post nothing is posted twice: the night is "claimed" in the night_awards table first,
+and only the run that claimed it posts. If GroupMe fails, the claim is released so the next run
+retries. Nothing is posted after AWARDS_DEADLINE_HOUR (Mexico City) of the next day.
 
 Environment:
   DATABASE_URL, GROUPME_BOT_ID
-  NIGHT_AWARDS=1                 turns the awards on (off by default)
+  NIGHT_AWARDS=1                 turns the awards on (off by default): saved by the night run
+                                 and shown in the ggs / 6 am recap
   AWARDS_MIN_PLAYERS             default GGS_MIN_PLAYERS or 2
   AWARDS_MIN_GAMES               default 3
   AWARDS_DUO_MIN_GAMES           default 5
@@ -242,16 +248,39 @@ def build(night_date, cfg=None):
     return payload, format_message(night_date, payload)
 
 
-def run(night_date=None, now=None, dry_run=False, force=False, sender=post):
+def recap_lines(night_date):
+    """The awards block of the ggs / 6 am recap (no title: the recap already has one).
+    Also saves them, so the night page matches what was posted. [] when the awards are off,
+    nobody played enough, or anything fails (never breaks the recap)."""
+    if not enabled():
+        return []
+    try:
+        payload, message = build(night_date)
+        if not payload or not (payload["mvp"] or payload["improved"] or payload["duo"]):
+            return []
+        db.save_awards(night_date, payload["games"], payload, message)
+        return award_lines(payload)
+    except Exception as e:
+        log(f"Night awards for the recap failed: {e!r}")
+        return []
+
+
+def award_lines(p):
+    """The MVP / most improved / best duo lines (format_message() without title and link)."""
+    return [line for line in format_message(dt.date(2000, 1, 1), p).split("\n")[2:]
+            if line and not line.startswith("MVP page:")]
+
+
+def run(night_date=None, now=None, dry_run=False, force=False, post_it=False, sender=post):
     """Returns what happened: 'off', 'too-late', 'no-games', 'no-awards', 'already-posted',
-    'dry-run', 'posted'."""
+    'dry-run', 'saved', 'posted'. Without post_it the awards are only saved."""
     now = now or dt.datetime.now(dt.timezone.utc)
     night_date = night_date or night_of(now)
     cfg = config()
     if not (enabled() or dry_run or force):
         log("NIGHT_AWARDS is off: nothing to do.")
         return "off"
-    if not (dry_run or force) and too_late(night_date, now, cfg["deadline_hour"]):
+    if post_it and not (dry_run or force) and too_late(night_date, now, cfg["deadline_hour"]):
         log(f"Too late to post the awards of {night_date} (deadline "
             f"{cfg['deadline_hour']}:00 Mexico City the next day).")
         return "too-late"
@@ -265,6 +294,10 @@ def run(night_date=None, now=None, dry_run=False, force=False, sender=post):
     log("---- Night awards ----\n" + message)
     if dry_run:
         return "dry-run"
+    if not post_it:
+        db.save_awards(night_date, payload["games"], payload, message)
+        log("Saved (they go out inside the ggs / 6 am recap).")
+        return "saved"
     if force:
         db.release_awards(night_date)
     if not db.claim_awards(night_date, payload["games"], payload, message):
@@ -280,11 +313,12 @@ def run(night_date=None, now=None, dry_run=False, force=False, sender=post):
 
 
 def parse_args(argv):
-    p = argparse.ArgumentParser(description="Post the Night awards to GroupMe")
+    p = argparse.ArgumentParser(description="Compute and save the Night awards")
     p.add_argument("--night", type=dt.date.fromisoformat, default=None,
                    help="evening date YYYY-MM-DD (Mexico City)")
     p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--force", action="store_true", help="post again even if already posted")
+    p.add_argument("--post", action="store_true", help="also post them on their own (old behaviour)")
+    p.add_argument("--force", action="store_true", help="with --post: post again even if already posted")
     return p.parse_args(argv)
 
 
@@ -295,7 +329,7 @@ if __name__ == "__main__":
         log("DATABASE_URL is not set: no awards.")
         sys.exit(0)
     try:
-        run(args.night, dry_run=dry, force=args.force)
+        run(args.night, dry_run=dry, force=args.force, post_it=args.post)
     except Exception as e:
         log(f"Night awards failed: {e!r}")
         alerts.send(f"Night awards failed: {type(e).__name__}: {str(e)[:200]}", key="awards")

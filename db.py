@@ -483,6 +483,18 @@ def claim_awards(night_date, games, payload, message):
         return cur.rowcount == 1
 
 
+def save_awards(night_date, games, payload, message):
+    """Stores (or refreshes) the awards of a night without posting them. Since the awards
+    travel inside the ggs / 6 am recap, a later run simply replaces an earlier one."""
+    with connection() as conn:
+        conn.execute(
+            "INSERT INTO night_awards (night_date, games, payload, message) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT (night_date) DO UPDATE SET "
+            "games = EXCLUDED.games, payload = EXCLUDED.payload, message = EXCLUDED.message, "
+            "posted_at = now()",
+            (night_date, games, _jsonb(payload), message))
+
+
 def release_awards(night_date):
     """Undo claim_awards() when posting to GroupMe failed, so the next run retries."""
     with connection() as conn:

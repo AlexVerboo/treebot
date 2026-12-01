@@ -104,6 +104,7 @@ jobs:
           NIGHT: ${{ inputs.night }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
           GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+          NIGHT_AWARDS: ${{ vars.NIGHT_AWARDS || '' }}
       - name: Monthly recap preview (does not post)
         if: inputs.task == 'recap-preview'
         run: python monthly_recap.py --dry-run ${MONTH:+--month "$MONTH"}

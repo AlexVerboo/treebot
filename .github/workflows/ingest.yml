@@ -7,11 +7,13 @@ run-name: Ingest matches (${{ github.event_name == 'schedule' && (github.event.s
 # Every run then recomputes the game nights it touched (nights.py, calendar).
 # The bot starts two runs itself (scheduler.py) because GitHub's cron arrives hours late;
 # the cron entries stay as a backup. The ingestion is idempotent.
-#   02:47  source=night    then the Night awards (awards.py) if the repository variable
-#                          NIGHT_AWARDS is 1. Never posts the same night twice.
-#   06:00  source=morning  then the 6 am recap if nobody said ggs (morning_ggs.py) when the
-#                          repository variable MORNING_GGS is 1. Never posts twice, and
-#                          nothing after 10:00. Then, on days 1-3 of the month, last month's
+#   02:47  source=night    then saves the Night awards (awards.py) if the repository variable
+#                          NIGHT_AWARDS is 1. It posts nothing: the awards go out inside the
+#                          ggs answer or the 6 am recap (one post per night).
+#   06:00  source=morning  then the 6 am recap (with the awards) if nobody said ggs
+#                          (morning_ggs.py) when the repository variable MORNING_GGS is 1 and
+#                          the night had MORNING_MIN_GAMES group games (default 3). Never posts
+#                          twice, and nothing after 10:00. Then, on days 1-3 of the month, last month's
 #                          recap (monthly_recap.py) when the variable MONTHLY_RECAP is 1.
 # The run name carries the source: the bot uses it to tell the night and morning runs apart.
 on:
@@ -26,7 +28,7 @@ on:
         default: "48"
         type: string
       source:
-        description: "night = también publica los Night awards (si NIGHT_AWARDS=1); morning = resumen de las 6 am (si MORNING_GGS=1)"
+        description: "night = también guarda los Night awards (si NIGHT_AWARDS=1, sin publicar); morning = resumen de las 6 am con los premios (si MORNING_GGS=1)"
         default: manual
         type: choice
         options: [manual, night, morning]
@@ -64,18 +66,16 @@ jobs:
         env:
           HOURS: ${{ inputs.hours || vars.INGEST_HOURS || '48' }}
           WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
-      - name: Night awards
+      - name: Night awards (saved; they go out inside the ggs / 6 am recap)
         if: env.SOURCE == 'night' && vars.NIGHT_AWARDS == '1'
         run: python awards.py
         env:
-          NIGHT_AWARDS: "1"
-          GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
+          NIGHT_AWARDS: ${{ vars.NIGHT_AWARDS || '' }}
           AWARDS_MIN_PLAYERS: ${{ vars.AWARDS_MIN_PLAYERS || '' }}
           AWARDS_MIN_GAMES: ${{ vars.AWARDS_MIN_GAMES || '' }}
           AWARDS_DUO_MIN_GAMES: ${{ vars.AWARDS_DUO_MIN_GAMES || '' }}
           AWARDS_BASELINE_DAYS: ${{ vars.AWARDS_BASELINE_DAYS || '' }}
           AWARDS_BASELINE_MIN_GAMES: ${{ vars.AWARDS_BASELINE_MIN_GAMES || '' }}
-          AWARDS_DEADLINE_HOUR: ${{ vars.AWARDS_DEADLINE_HOUR || '' }}
       - name: Morning recap (if nobody said ggs)
         if: env.SOURCE == 'morning' && vars.MORNING_GGS == '1'
         run: python morning_ggs.py
@@ -83,6 +83,13 @@ jobs:
           MORNING_GGS: "1"
           GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
           MORNING_DEADLINE_HOUR: ${{ vars.MORNING_DEADLINE_HOUR || '' }}
+          MORNING_MIN_GAMES: ${{ vars.MORNING_MIN_GAMES || '' }}
+          NIGHT_AWARDS: ${{ vars.NIGHT_AWARDS || '' }}
+          AWARDS_MIN_PLAYERS: ${{ vars.AWARDS_MIN_PLAYERS || '' }}
+          AWARDS_MIN_GAMES: ${{ vars.AWARDS_MIN_GAMES || '' }}
+          AWARDS_DUO_MIN_GAMES: ${{ vars.AWARDS_DUO_MIN_GAMES || '' }}
+          AWARDS_BASELINE_DAYS: ${{ vars.AWARDS_BASELINE_DAYS || '' }}
+          AWARDS_BASELINE_MIN_GAMES: ${{ vars.AWARDS_BASELINE_MIN_GAMES || '' }}
       - name: Monthly recap (day 1; retried until MONTHLY_RECAP_MAX_DAY, never twice)
         if: env.SOURCE == 'morning' && vars.MONTHLY_RECAP == '1'
         run: python monthly_recap.py

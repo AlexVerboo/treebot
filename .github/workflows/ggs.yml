@@ -45,6 +45,12 @@ jobs:
           GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '2' }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          NIGHT_AWARDS: ${{ vars.NIGHT_AWARDS || '' }}
+          AWARDS_MIN_PLAYERS: ${{ vars.AWARDS_MIN_PLAYERS || '' }}
+          AWARDS_MIN_GAMES: ${{ vars.AWARDS_MIN_GAMES || '' }}
+          AWARDS_DUO_MIN_GAMES: ${{ vars.AWARDS_DUO_MIN_GAMES || '' }}
+          AWARDS_BASELINE_DAYS: ${{ vars.AWARDS_BASELINE_DAYS || '' }}
+          AWARDS_BASELINE_MIN_GAMES: ${{ vars.AWARDS_BASELINE_MIN_GAMES || '' }}
       - name: Alert on failure
         if: failure()
         env:

@@ -252,6 +252,44 @@ def test_morning_time_limits_and_switch(database, morning, monkeypatch):
     assert morning == []
 
 
+def test_morning_needs_a_minimum_of_games(database, morning, monkeypatch):
+    friday(database)                                   # 3 group games
+    monkeypatch.setenv("MORNING_MIN_GAMES", "4")
+    assert morning_ggs.run(now=cdmx(2026, 11, 28, 6, 0), sender=morning.append) == "too-few-games"
+    assert morning == [] and database.get_night(FRI)["auto_posted_at"] is None
+    monkeypatch.delenv("MORNING_MIN_GAMES")            # default 3
+    assert morning_ggs.run(now=cdmx(2026, 11, 28, 6, 5), sender=morning.append) == "posted"
+
+
+def test_one_post_per_night_awards_inside_the_recap(database, morning, monkeypatch):
+    import awards
+    friday(database)
+    monkeypatch.setenv("NIGHT_AWARDS", "1")
+    # 02:47: the night run only saves the awards
+    assert awards.run(FRI, now=cdmx(2026, 11, 28, 2, 47),
+                      sender=lambda t: pytest.fail("posted at 02:47")) == "saved"
+    # 06:00: the only post of the night carries them, between the leaders and the link
+    assert morning_ggs.run(now=cdmx(2026, 11, 28, 6, 0), sender=morning.append) == "posted"
+    assert len(morning) == 1
+    lines = morning[0].splitlines()
+    mvp = next(i for i, x in enumerate(lines) if x.startswith("👑 MVP: Alpha"))
+    assert lines[-1].startswith("Full night:") and mvp < len(lines) - 2
+    assert "Night awards" not in morning[0] and "MVP page" not in morning[0]
+    # the ggs answer carries them too
+    import ggs_summary
+    assert "👑 MVP: Alpha" in ggs_summary.recap_message(cdmx(2026, 11, 28, 1, 50))
+
+
+def test_recap_extras_blocks_are_separated(monkeypatch):
+    import awards
+    import most_wanted
+    monkeypatch.setattr(awards, "recap_lines", lambda d: ["👑 MVP: X"])
+    monkeypatch.setattr(most_wanted, "night_sightings", lambda d: ["🎯 Most Wanted spotted: Y"])
+    assert nights.recap_extras(FRI) == ["👑 MVP: X", "", "🎯 Most Wanted spotted: Y"]
+    monkeypatch.setattr(awards, "recap_lines", lambda d: [])
+    assert nights.recap_extras(FRI) == ["🎯 Most Wanted spotted: Y"]
+
+
 def test_morning_preview_without_date_shows_the_last_night_played(database, monkeypatch):
     friday(database)
     monkeypatch.delenv("MORNING_GGS", raising=False)

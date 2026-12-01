@@ -209,9 +209,22 @@ def record(s):
     return f"{s['wins']}W - {s['losses']}L" + (f" - {s['ties']}T" if s["ties"] else "")
 
 
+def recap_extras(night_date):
+    """Extra lines of the ggs / 6 am recap: the Night awards and the Most Wanted line, each
+    block separated by a blank line. Both never raise (they return [] on failure)."""
+    import awards
+    import most_wanted
+    blocks = [awards.recap_lines(night_date), most_wanted.night_sightings(night_date)]
+    out = []
+    for block in blocks:
+        if block:
+            out += ([""] if out else []) + list(block)
+    return out
+
+
 def format_recap(night_date, s, intro=None, extra=None):
     """The GroupMe message (ggs and the 6 am post): title with the date, games, leaders, extra
-    lines (Most Wanted sightings), link."""
+    lines (recap_extras(): Night awards, Most Wanted), link."""
     out = []
     if intro:
         out.append(intro)
