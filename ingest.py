@@ -360,7 +360,9 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
         refresh_wanted = rivals or source in ("night", "backfill")
     if refresh_wanted:
         import most_wanted
+        import wingmen
         await most_wanted.refresh(client, members)
+        await wingmen.refresh(client)
     return result
 
 

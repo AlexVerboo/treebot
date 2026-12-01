@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, rivals-backfill, nights-backfill, wanted-preview, awards-preview, morning-preview, recap-preview, recap-post]
+        options: [status, migrate, import-sheets, backfill, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
         default: status
       target:
         description: "Rama de Neon"
@@ -91,6 +91,12 @@ jobs:
         env:
           GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
           WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
+      - name: Wingmen preview (does not post)
+        if: inputs.task == 'wingmen-preview'
+        run: python wingmen.py --preview --top 25
+        env:
+          GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+          WINGMEN_MIN_GAMES: ${{ vars.WINGMEN_MIN_GAMES || '' }}
       - name: Game nights from the stored matches (calendar; does not ask Halo)
         if: inputs.task == 'nights-backfill'
         run: python nights.py --backfill --days "$DAYS"

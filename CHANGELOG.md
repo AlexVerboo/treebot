@@ -60,6 +60,14 @@
 - **`/most-wanted`** (and `/api/most-wanted`): posters (declared first, then the 12 earned rivals with the highest bounty; the rest in a list). **`/blacklist`** (and `/api/blacklist`): a dossier per declared nemesis with record, last 30 days, K/D both ways, reward trend, maps, modes, who faced them and the last encounters. "Most Wanted" in the top bar.
 - **`wanted!`** in GroupMe: top 5 bounties. **ggs / 6 am recap:** up to 3 "Most Wanted spotted" lines for the tracked rivals met that night.
 - Earned rivals are ordered by bounty (was encounters).
+### Phase 4 — Wingmen and Honorary Trees (1 Dec 2026)
+- **`/wingmen`** (+ `/api/wingmen`): the allies' side of Most Wanted. Non-members who play on the group's team (game together = group game with them on that team), from the `match_rivals` data already stored: no new Halo requests for games.
+- **Honorary Trees:** new sheet "Honorary Trees" (Gamertag, Apodo, Notas, Nominado por, Fecha), synced every night into the new `honoraries` table (migration 007). Each one gets a dossier: our record with them vs. the group overall, their K/D with us, the Trees' K/D with them, modes, maps, who they play with most and the last games together.
+- **Frequent wingmen:** anyone with 10+ games together in the last year (`WINGMEN_MIN_GAMES`), as cards plus a compact list.
+- **Graduated:** an honorary who becomes a member leaves the lists and shows as "Honorary → Tree" with a link to their player page.
+- **Tabs** Most Wanted · Black List · Wingmen on the three pages. No new link in the top bar.
+- `python wingmen.py --preview` and the **wingmen-preview** task in the Database workflow.
+
 ### Small fixes
 - **One Flag records show the score too:** `3-0 / 11:48` (still ranked by time; old `11:48` rows compare fine).
 - **snakemagic!** links to `https://snakemagic.com` now that HTTPS is enforced.
