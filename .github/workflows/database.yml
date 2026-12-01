@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
+        options: [status, migrate, import-sheets, backfill, history-probe, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
         default: status
       target:
         description: "Rama de Neon"
@@ -20,7 +20,7 @@ on:
         default: "30"
         type: string
       gamertag:
-        description: "backfill: solo este miembro (vacío = todos)"
+        description: "backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear"
         default: ""
         type: string
       night:
@@ -66,7 +66,7 @@ jobs:
         if: inputs.task == 'status'
         run: python migrate.py --status
       - name: Migrate
-        if: inputs.task != 'status'
+        if: inputs.task != 'status' && inputs.task != 'history-probe'
         run: python migrate.py
       - name: Import from Google Sheets
         if: inputs.task == 'import-sheets'
@@ -76,6 +76,11 @@ jobs:
         run: python ingest.py --source backfill --days "$DAYS" ${GAMERTAG:+--gamertag "$GAMERTAG"}
         env:
           DAYS: ${{ inputs.days }}
+          GAMERTAG: ${{ inputs.gamertag }}
+      - name: Full history probe (read only, does not touch the database)
+        if: inputs.task == 'history-probe'
+        run: python history_probe.py --gamertag "$GAMERTAG"
+        env:
           GAMERTAG: ${{ inputs.gamertag }}
       - name: Rivals of the group games (Most Wanted; safe to run again, it carries on)
         if: inputs.task == 'rivals-backfill'
