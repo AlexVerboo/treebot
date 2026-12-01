@@ -195,9 +195,12 @@ _WANTED_HEADERS = {
     "gamertag": ("gamertag", "gt"),
     "alias": ("alias", "apodo", "nickname"),
     "notes": ("notes", "notas", "nota"),
-    "declared_by": ("declared by", "declarado por", "by", "por"),
-    "declared_on": ("date", "fecha", "declared on", "declarado el"),
+    "declared_by": ("declared by", "declarado por", "by", "por",
+                    "nominated by", "nominado por"),
+    "declared_on": ("date", "fecha", "declared on", "declarado el",
+                    "nominated on", "nominado el"),
 }
+HONORARY_SHEET = "Honorary Trees"
 
 
 def parse_most_wanted(rows):
@@ -248,6 +251,16 @@ def _wanted_date(s):
 def get_most_wanted():
     """Los némesis declarados a mano (hoja "Most Wanted"; [] si todavía no existe)."""
     return parse_most_wanted(_optional_values(MOST_WANTED_SHEET))
+
+
+def get_honorary_trees():
+    """Los Honorary Trees nombrados a mano (hoja "Honorary Trees", mismas columnas que
+    "Most Wanted": Gamertag, Apodo, Notas, Nominado por, Fecha; [] si no existe).
+    Devuelve [{gamertag, alias, notes, nominated_by, nominated_on, position}]."""
+    rows = parse_most_wanted(_optional_values(HONORARY_SHEET))
+    return [{"gamertag": r["gamertag"], "alias": r["alias"], "notes": r["notes"],
+             "nominated_by": r["declared_by"], "nominated_on": r["declared_on"],
+             "position": r["position"]} for r in rows]
 
 
 def get_player_stats():

@@ -82,7 +82,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <h1>BLACK LIST</h1>
     <p class="sub">The nemeses we declared by name, and how the group is doing against each of them over the last year.</p>
   </header>
-  <a class="back" href="/most-wanted">← All Most Wanted posters</a>
+  <div>{% set tab = "blacklist" %}{% include "_wanted_tabs.html" %}</div>
 
   {% if error %}
   <div class="error"><p>{{ error }}</p></div>

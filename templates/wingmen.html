@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wingmen · Trees in Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Wingmen: the allies' side of Most Wanted. Same dark HUD, green instead of amber.
+     The sitebar reads --sky, --line, --leaf, --muted, --font-display. */
+  --sky: #0e1215;
+  --panel: #161b1f;
+  --panel2: #1d2328;
+  --line: #2a3238;
+  --text: #e8e3d6;
+  --muted: #a39d90;
+  --leaf: #6fcf97;
+  --leaf-dim: #1f5a3a;
+  --win: #6fcf97;
+  --loss: #ef7d6b;
+  --font-display: "Rajdhani", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 500 17px/1.45 var(--font-display); }
+a { color: var(--leaf); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 40px 20px 64px; }
+header { text-align: center; display: grid; gap: 6px; justify-items: center; margin-bottom: 32px; }
+.kicker { font-size: 14px; letter-spacing: .4em; color: var(--leaf); font-weight: 700; }
+h1 { margin: 0; font: 700 clamp(46px, 9vw, 76px)/1 var(--font-display); color: #f2e6c9; letter-spacing: .12em; }
+.sub { margin: 6px 0 0; max-width: 680px; color: var(--muted); font-size: 19px; }
+section { margin-bottom: 52px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px;
+        border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 24px; }
+h2 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: .08em; color: #f2e6c9; }
+h2 small { color: var(--muted); font-weight: 600; font-size: 18px; letter-spacing: .02em; }
+.note { color: var(--muted); font-size: 16px; }
+.base { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; color: var(--muted); margin: -8px 0 40px; }
+.base b { color: var(--text); }
+.list { display: grid; gap: 28px; }
+.dossier { background: var(--panel); border: 1px solid var(--line); display: flex; flex-wrap: wrap; }
+.card { flex: 0 0 250px; background: var(--panel2); border-right: 3px solid var(--leaf); padding: 18px; display: flex;
+        flex-direction: column; align-items: center; gap: 8px; text-align: center; margin: 0 auto; }
+.badge { font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--sky);
+         background: var(--leaf); padding: 4px 10px; }
+.mug { width: 150px; height: 150px; border: 2px solid var(--leaf); border-radius: 50%;
+       background: repeating-linear-gradient(0deg, #22282d 0 2px, #1b2024 2px 4px);
+       display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+.mug img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mug span { font-size: 54px; font-weight: 700; color: var(--leaf); }
+.name { font-size: 25px; font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; }
+.alias { font-style: italic; color: var(--muted); }
+.big { font-size: 34px; font-weight: 700; color: var(--leaf); font-variant-numeric: tabular-nums; line-height: 1; }
+.small { font-size: 14px; color: var(--muted); }
+.body { flex: 999 1 560px; min-width: 0; padding: 20px; display: grid; gap: 18px; align-content: start; }
+.notes { margin: 0; color: var(--muted); font-style: italic; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { background: var(--panel2); border: 1px solid var(--line); padding: 10px 12px; }
+.tile b { display: block; font-size: 12px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+.tile span { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile em { font-style: normal; font-size: 14px; color: var(--muted); }
+.up { color: var(--win); } .down { color: var(--loss); }
+h3 { margin: 0 0 8px; font-size: 15px; letter-spacing: .14em; color: var(--leaf); text-transform: uppercase; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 16px; }
+td, th { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+th { font-size: 12px; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
+.n { text-align: right; }
+.w { color: var(--win); font-weight: 700; } .l { color: var(--loss); font-weight: 700; } .t { color: var(--muted); font-weight: 700; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 20px; }
+.mini { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--leaf); padding: 14px;
+        display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.mini .mug { width: 96px; height: 96px; }
+.mini .mug span { font-size: 36px; }
+.mini .name { font-size: 21px; }
+.line { font-weight: 700; }
+.scroll { overflow-x: auto; }
+.empty { color: var(--muted); border: 1px dashed var(--line); padding: 20px; text-align: center; margin: 0; }
+.error { background: var(--panel); border: 1px solid var(--line); padding: 24px; }
+footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+{% set active = "wanted" %}{% include "_sitebar.html" %}
+<div class="wrap">
+  <header>
+    <div class="kicker">FRIENDLY FIRE OFF · TREES IN SPACE</div>
+    <h1>WINGMEN</h1>
+    <p class="sub">Not Trees (yet), but always on our side. How the group plays with them, compared with how it plays overall.</p>
+  </header>
+  {% set tab = "wingmen" %}{% include "_wanted_tabs.html" %}
+
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <div class="base" id="base"></div>
+
+  <section aria-labelledby="h-honorary">
+    <div class="head">
+      <h2 id="h-honorary">🌱 HONORARY TREES <small>· named by the group</small></h2>
+      <span class="note">Add a gamertag to the “Honorary Trees” sheet to name one</span>
+    </div>
+    <div class="list" id="honorary"></div>
+  </section>
+
+  <section aria-labelledby="h-frequent">
+    <div class="head">
+      <h2 id="h-frequent">FREQUENT WINGMEN <small id="frequent-sub"></small></h2>
+      <span class="note">Suggestions from the bot</span>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section aria-labelledby="h-others" id="others-sec" hidden>
+    <div class="head"><h2 id="h-others">ALSO ON OUR SIDE</h2></div>
+    <div class="scroll"><table>
+      <thead><tr><th class="n">#</th><th>Gamertag</th><th class="n">Games</th><th class="n">Our W-L-T</th><th class="n">Win %</th><th class="n">Their K/D</th><th>Last seen</th></tr></thead>
+      <tbody id="others"></tbody>
+    </table></div>
+  </section>
+
+  <section aria-labelledby="h-graduated" id="graduated-sec" hidden>
+    <div class="head"><h2 id="h-graduated">🎓 GRADUATED <small>· honorary, now official Trees</small></h2></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Honorary as</th><th>Now a Tree</th><th>Nominated by</th></tr></thead>
+      <tbody id="graduated"></tbody>
+    </table></div>
+  </section>
+
+  <footer id="footer"></footer>
+  {% endif %}
+</div>
+
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const anchor = gt => "wingman-" + String(gt || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const initials = gt => (String(gt || "?").replace(/[^A-Za-z0-9 ]/g, "").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2) || "?").toUpperCase();
+const day = iso => !iso ? "—" : /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + "T12:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}) : new Date(iso).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "America/Mexico_City"});
+const httpsOnly = u => /^https:\/\//.test(u || "") ? u : "";
+const rec = r => `${r.wins}-${r.losses}-${r.ties}`;
+const pct = r => { const g = r.wins + r.losses + r.ties; return g ? Math.round(100 * r.wins / g) + "%" : "—"; };
+const res = o => o === "win" ? `<span class="w">W</span>` : o === "tie" ? `<span class="t">T</span>` : `<span class="l">L</span>`;
+const signed = (v, unit) => v == null ? "—" : `<span class="${v > 0 ? "up" : v < 0 ? "down" : ""}">${v > 0 ? "+" : ""}${v}${unit}</span>`;
+const player = gt => `<a href="/player/${encodeURIComponent(gt)}">${esc(gt)}</a>`;
+const BASE = (DATA && DATA.baseline) || {};
+
+function mug(c) {
+  const pic = httpsOnly(c.gamerpic);
+  return `<div class="mug"><span aria-hidden="true">${esc(initials(c.gamertag))}</span>` +
+    (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "") + `</div>`;
+}
+
+function table(rows, label) {
+  if (!rows.length) return `<p class="small">Not enough games yet.</p>`;
+  return `<table><thead><tr><th>${label}</th><th class="n">Games</th><th class="n">Our W-L-T</th><th class="n">Win %</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${r.games}</td><td class="n">${rec(r)}</td><td class="n">${pct(r)}</td></tr>`).join("") +
+    `</tbody></table>`;
+}
+
+function dossier(c) {
+  let card = `<div class="card"><span class="badge">🌱 Honorary Tree</span>${mug(c)}
+    <div class="name">${esc(c.gamertag)}</div>` +
+    (c.alias ? `<div class="alias">“${esc(c.alias)}”</div>` : "") +
+    (c.games ? `<div class="big">${c.win_pct}%</div><div class="small">won together · ${c.games} games</div>` : "") +
+    (c.nominated_by ? `<div class="small">Nominated by ${esc(c.nominated_by)}${c.nominated_on ? " · " + day(c.nominated_on) : ""}</div>` : "") +
+    `</div>`;
+  let body = `<div class="body">` + (c.notes ? `<p class="notes">“${esc(c.notes)}”</p>` : "");
+  if (!c.xuid) {
+    body += `<p class="small">This gamertag was not found in Xbox. Check the spelling in the “Honorary Trees” sheet (it may need the #number suffix).</p></div>`;
+  } else if (!c.games) {
+    body += `<p class="small">No group games together in the last year yet. It starts counting the next time they play on our side.</p></div>`;
+  } else {
+    const r = c.recent || {};
+    body += `<div class="tiles">
+      <div class="tile"><b>Our record with them</b><span>${esc(c.record)}</span> <em>${c.win_pct}% won</em></div>
+      <div class="tile"><b>vs. group overall</b><span>${signed(c.lift, " pts")}</span> <em>group wins ${BASE.win_pct ?? "—"}%</em></div>
+      <div class="tile"><b>Last 30 days</b><span>${r.games ? rec(r) : "—"}</span> <em>${r.games || 0} games</em></div>
+      <div class="tile"><b>Their K/D with us</b><span>${c.them.kd ?? "—"}</span> <em>${c.them.kills_pg ?? "—"} kills/game</em></div>
+      <div class="tile"><b>Trees' K/D with them</b><span>${c.us.kd ?? "—"}</span> <em>overall ${BASE.kd ?? "—"}</em></div>
+      <div class="tile"><b>Games together</b><span>${c.games}</span> <em>since ${day(c.first_seen)}</em></div>
+    </div>
+    <div class="cols">
+      <div><h3>Modes</h3>${table(c.modes_list, "Mode")}</div>
+      <div><h3>Maps</h3>${table(c.maps_list, "Map")}</div>
+      <div><h3>Plays most with</h3>` +
+        (c.with_list.length ? `<table><tbody>` + c.with_list.map(f => `<tr><td>${player(f.gamertag)}</td><td class="n">${f.games} games</td></tr>`).join("") + `</tbody></table>` : `<p class="small">—</p>`) +
+      `</div>
+    </div>
+    <div><h3>Last games together</h3><div class="scroll"><table><thead><tr><th>Night</th><th>Game</th><th class="n">Result</th><th class="n">Their K-D</th></tr></thead><tbody>` +
+      c.games_list.map(e => `<tr><td>${e.night ? `<a href="/night/${esc(e.night)}">${day(e.start_time)}</a>` : day(e.start_time)}</td>
+        <td>${esc(e.mode)} on ${esc(e.map)}</td><td class="n">${res(e.outcome)}</td>
+        <td class="n">${e.kills ?? "—"}-${e.deaths ?? "—"}</td></tr>`).join("") +
+    `</tbody></table></div></div></div>`;
+  }
+  return `<article class="dossier" id="${anchor(c.gamertag)}" aria-label="${esc(c.gamertag)}">${card}${body}</article>`;
+}
+
+function mini(c) {
+  return `<article class="mini" aria-label="${esc(c.gamertag)}">${mug(c)}
+    <div class="name">${esc(c.gamertag)}</div>
+    <div class="line">${esc(c.record)} · ${c.win_pct}% won</div>
+    <div class="small">${c.games} games · ${signed(c.lift, " pts")} vs. group</div>
+    <div class="small">K/D ${c.kd ?? "—"}${c.top_with ? " · mostly with " + esc(c.top_with) : ""}</div>
+    <div class="small">Last seen ${day(c.last_seen)}</div></article>`;
+}
+
+function render() {
+  if (!DATA) return;
+  const r = DATA.rules;
+  if (BASE.games) $("base").innerHTML = `<span>Group overall, last ${r.days} days: <b>${rec(BASE)}</b> (${BASE.win_pct}% won)</span><span>Trees' K/D: <b>${BASE.kd}</b></span>`;
+  $("honorary").innerHTML = DATA.honorary.length ? DATA.honorary.map(dossier).join("")
+    : `<p class="empty">No Honorary Trees yet. Write a gamertag in the “Honorary Trees” sheet of the Trees in Space spreadsheet; it shows up here after the next night run.</p>`;
+  $("frequent-sub").textContent = `· ${r.min_games}+ group games on our side in the last ${r.days} days`;
+  $("cards").innerHTML = DATA.cards.length ? DATA.cards.map(mini).join("")
+    : `<p class="empty">Nobody has played that much on our side yet.</p>`;
+  if (DATA.others.length) {
+    $("others-sec").hidden = false;
+    $("others").innerHTML = DATA.others.map((c, i) => `<tr>
+      <td class="n">${DATA.cards.length + i + 1}</td><td>${esc(c.gamertag)}</td><td class="n">${c.games}</td>
+      <td class="n">${esc(c.record)}</td><td class="n">${c.win_pct}%</td><td class="n">${c.kd ?? "—"}</td><td>${day(c.last_seen)}</td></tr>`).join("");
+  }
+  if (DATA.graduated.length) {
+    $("graduated-sec").hidden = false;
+    $("graduated").innerHTML = DATA.graduated.map(g => `<tr><td>${esc(g.gamertag)}${g.alias ? ` “${esc(g.alias)}”` : ""}</td>
+      <td>${player(g.member_gamertag)}</td><td>${esc(g.nominated_by || "—")}${g.nominated_on ? " · " + day(g.nominated_on) : ""}</td></tr>`).join("");
+  }
+  $("footer").textContent = `Last ${r.days} days. Game together = group game (2+ Trees on one team) with them on that same team. “vs. group” = our win % with them minus our win % in every group game. The sheet is synced every night. Updated ${DATA.updated}.`;
+}
+render();
+if (location.hash) {
+  const el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (el) el.scrollIntoView();
+}
+</script>
+</body>
+</html>

@@ -18,6 +18,7 @@ from flask import Flask, request, jsonify, render_template
 import alerts
 import calendar_page
 import most_wanted
+import wingmen
 import db
 import nights
 import player_page
@@ -431,6 +432,21 @@ def blacklist_view():
 @app.route("/api/blacklist", methods=['GET'])
 def api_blacklist():
     data, status = most_wanted.blacklist_data()
+    if data is None:
+        return jsonify({"error": _WANTED_ERRORS[status]}), status
+    return jsonify(data)
+
+
+@app.route("/wingmen", methods=['GET'])
+def wingmen_view():
+    data, status = wingmen.page_data()
+    return render_template("wingmen.html", data_json=_json_for_page(data),
+                           error=_WANTED_ERRORS.get(status, "")), status
+
+
+@app.route("/api/wingmen", methods=['GET'])
+def api_wingmen():
+    data, status = wingmen.page_data()
     if data is None:
         return jsonify({"error": _WANTED_ERRORS[status]}), status
     return jsonify(data)

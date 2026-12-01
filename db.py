@@ -347,6 +347,39 @@ def sync_nemeses(rows):
     return len(rows)
 
 
+HONORARY_COLS = ("gamertag", "xuid", "alias", "notes", "nominated_by", "nominated_on",
+                 "position")
+
+
+def sync_honoraries(rows):
+    """Replaces the Honorary Trees with the sheet's rows ([{gamertag, xuid, alias, notes,
+    nominated_by, nominated_on, position}]). Returns how many are stored."""
+    with connection() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute("DELETE FROM honoraries")
+        if rows:
+            cur.executemany(
+                f"INSERT INTO honoraries ({', '.join(HONORARY_COLS)}) "
+                f"VALUES ({', '.join(['%s'] * len(HONORARY_COLS))}) ON CONFLICT DO NOTHING",
+                [tuple(int(r[c]) if c == "xuid" and r.get(c) else r.get(c)
+                       for c in HONORARY_COLS) for r in rows])
+    return len(rows)
+
+
+def honoraries():
+    """Honorary Trees in sheet order: [{gamertag, xuid (str|None), alias, notes, nominated_by,
+    nominated_on}]."""
+    with connection() as conn:
+        rows = conn.execute(f"SELECT {', '.join(HONORARY_COLS)} FROM honoraries "
+                            "ORDER BY position, lower(gamertag)").fetchall()
+    out = []
+    for r in rows:
+        d = dict(zip(HONORARY_COLS, r))
+        d["xuid"] = str(d["xuid"]) if d["xuid"] is not None else None
+        d["nominated_on"] = d["nominated_on"].isoformat() if d["nominated_on"] else None
+        out.append(d)
+    return out
+
+
 def nemeses():
     """Declared nemeses in sheet order: [{gamertag, xuid (str|None), alias, notes, declared_by,
     declared_on}]."""

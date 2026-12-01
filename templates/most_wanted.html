@@ -92,6 +92,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <h1>MOST WANTED</h1>
     <p class="sub">Rivals who keep showing up across from the group. Declared by us, or earned the hard way.</p>
   </header>
+  {% set tab = "wanted" %}{% include "_wanted_tabs.html" %}
 
   {% if error %}
   <div class="error"><p>{{ error }}</p></div>

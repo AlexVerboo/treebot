@@ -1,0 +1,14 @@
+{# Tabs shared by /most-wanted, /blacklist and /wingmen (set `tab` before including).
+   Wingmen has no link in the top bar: these tabs are the way in. #}
+<style>
+.wtabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 auto 32px; }
+.wtabs a { font: 700 16px/1 var(--font-display); letter-spacing: .12em; text-transform: uppercase; text-decoration: none;
+           color: var(--muted); border: 1px solid var(--line); padding: 10px 16px; }
+.wtabs a:hover { color: var(--text); }
+.wtabs a[aria-current="page"] { color: var(--sky); background: var(--leaf); border-color: var(--leaf); }
+</style>
+<nav class="wtabs" aria-label="Rivals and allies">
+  <a href="/most-wanted"{% if tab == "wanted" %} aria-current="page"{% endif %}>Most Wanted</a>
+  <a href="/blacklist"{% if tab == "blacklist" %} aria-current="page"{% endif %}>Black List</a>
+  <a href="/wingmen"{% if tab == "wingmen" %} aria-current="page"{% endif %}>Wingmen</a>
+</nav>
