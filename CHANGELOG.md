@@ -68,6 +68,13 @@
 - **Tabs** Most Wanted · Black List · Wingmen on the three pages. No new link in the top bar.
 - `python wingmen.py --preview` and the **wingmen-preview** task in the Database workflow.
 
+### Full match history (1 Dec 2026)
+- **`history.py`** + workflow **Full history**: the members' whole Halo Infinite history (back to Nov 2021) in short scheduled blocks (10:23 and 15:23 Mexico City, 25 minutes each). Pilot first (PR #15): one member's history reached Nov 2021 and 24 sampled matches from 2021 to 2026 read fine.
+- **Two steps that resume:** `scan` pages each member's history once and remembers where it stopped (`history_scan`); matches that still miss a member row go to `history_queue`. `fill` fetches them newest first, saves them like `ingest.py` and marks them done. Matches the nightly ingestion already stored are marked without asking Halo. `auto` (the scheduled block) splits the time between both until every member is scanned. New members get their full history the same way.
+- **Kept small:** rivals only for matches newer than `HISTORY_RIVALS_DAYS` (default 365, the Most Wanted window). Game nights are recomputed for the dates each block touched, so the calendar fills back to 2021.
+- **Safe to leave on:** the repository variable `HISTORY_BACKFILL` = `1` turns the schedule on; `--quiet-hours` skips game time (18:00–04:00 Mexico City) even if GitHub's cron is late; a match that fails `HISTORY_MAX_TRIES` (3) times is left as failed; the run that empties the queue posts one note to #bot-alerts. Each run writes its progress to the job summary (`python history.py status` too).
+- **Data:** migration `008_history_queue` (`history_scan`, `history_queue`).
+
 ### Small fixes
 - **One Flag records show the score too:** `3-0 / 11:48` (still ranked by time; old `11:48` rows compare fine).
 - **snakemagic!** links to `https://snakemagic.com` now that HTTPS is enforced.
