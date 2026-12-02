@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>Halo 5 Archive · Trees in Space</title>
+<meta name="description" content="Where Trees in Space began: Halo 5: Guardians, 2015–2022. Every Tree's Spartan, the hall of fame and our favorite maps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Halo 5 archive: its own look (deep UNSC navy, cyan, Guardian amber, HUD type), unlike the
+     Infinite pages. The sitebar reads --sky/--line/--leaf/--muted/--font-display from here. */
+  --sky: #060b16;
+  --panel: #0b1630;
+  --line: #1d3156;
+  --text: #dbe6f5;
+  --bright: #f4f7fb;
+  --muted: #8fa2c2;
+  --cyan: #5fd8ff;
+  --amber: #f2b33d;
+  --leaf: var(--amber);
+  --font-display: "Oxanium", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Barlow", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 15px/1.5 var(--font-body); }
+a { color: var(--cyan); }
+a:hover { color: var(--amber); }
+a:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 36px 20px 64px; display: grid; gap: 44px; }
+h2 { margin: 0 0 14px; font: 700 14px var(--font-display); letter-spacing: .24em; text-transform: uppercase; color: var(--amber); }
+.hero { display: grid; gap: 16px; padding: 32px; border: 1px solid var(--line); border-radius: 4px;
+  background: linear-gradient(180deg, #0c1a33 0%, #081226 100%); }
+.kicker { margin: 0; font: 500 12px var(--font-display); letter-spacing: .32em; text-transform: uppercase; color: var(--cyan); }
+h1 { margin: 0; font: 700 clamp(36px, 6vw, 64px)/1 var(--font-display); color: var(--bright); text-wrap: balance; }
+.lead { margin: 0; max-width: 680px; color: #9fb0cc; font-size: 17px; text-wrap: pretty; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 6px; }
+.stat { border-left: 2px solid var(--cyan); padding: 6px 14px; }
+.stat.first { border-color: var(--amber); }
+.stat b { display: block; font: 700 30px/1.2 var(--font-display); color: var(--bright); font-variant-numeric: tabular-nums; }
+.stat.first b { color: var(--amber); }
+.stat small { color: var(--muted); }
+.note { margin: 0; color: var(--muted); font-size: 13px; }
+.fame { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.fame div { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 16px 18px; display: grid; gap: 4px; }
+.fame small { font: 500 11px var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); }
+.fame b { font: 700 20px var(--font-display); color: var(--bright); }
+.fame span { color: var(--amber); font-weight: 600; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 14px; }
+.head h2 { margin: 0; }
+.trees { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.card { display: flex; gap: 14px; text-decoration: none; color: var(--text); padding: 14px; border-radius: 4px;
+  background: linear-gradient(160deg, #0d1b38, #091327); border: 1px solid var(--line); transition: border-color .15s; }
+.card:hover { border-color: var(--cyan); color: var(--text); }
+.sp { flex: none; width: 84px; height: 126px; border-radius: 3px; position: relative; overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #1b3a66, #0a1428); display: grid; place-items: end center; }
+.sp img.spartan { width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+.sp svg { width: 56px; height: 100px; }
+.sp .emb { position: absolute; top: 5px; left: 5px; width: 28px; height: 28px; border-radius: 3px; background: #0a1222; border: 1px solid var(--line); }
+.info { flex: 1; min-width: 0; display: grid; gap: 4px; align-content: start; }
+.info .gt { font: 700 17px var(--font-display); color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info .sr { color: var(--cyan); font: 500 12px var(--font-display); letter-spacing: .08em; }
+.nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.nums b { color: var(--bright); }
+.nums span span, .info .fav, .info .since { color: #9fb0cc; font-size: 12px; }
+.info .fav b, .info .since b { color: var(--amber); }
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 18px; }
+.rows div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #16274a; }
+.rows div:last-child { border-bottom: 0; }
+.rows b { color: var(--cyan); font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 24px; }
+footer { color: #6f82a3; font-size: 13px; border-top: 1px solid #16274a; padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+{% set active = "halo5" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <header class="hero">
+    <p class="kicker">UNSC archive · record <span id="span">2015 — 2022</span> · sealed</p>
+    <h1>Where it all began</h1>
+    <p class="lead">Before Infinite there was Halo 5: Guardians. Years of Arena and Warzone, from the first match on record to the last one.</p>
+    <div class="stats" id="stats"></div>
+    <p class="note" id="hist-note" hidden></p>
+  </header>
+
+  <section aria-labelledby="hof">
+    <h2 id="hof">Hall of fame</h2>
+    <div class="fame" id="fame"></div>
+  </section>
+
+  <section aria-labelledby="trees-title">
+    <div class="head"><h2 id="trees-title">The Spartans</h2><small class="note">Arena + Warzone · sorted by hours played</small></div>
+    <div class="trees" id="trees"></div>
+  </section>
+
+  <section class="duo" id="favs" hidden>
+    <div class="panel"><h2>Favorite maps</h2><div class="rows" id="maps"></div></div>
+    <div class="panel"><h2>Favorite modes</h2><div class="rows" id="modes"></div></div>
+  </section>
+
+  <footer id="foot">Halo 5 is frozen: this archive is a one-time snapshot from the official Halo API. Group games, maps and modes count only games with 2 or more current Trees.</footer>
+  {% endif %}
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => Number(n || 0).toLocaleString("en-US");
+const day = iso => iso ? new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "—";
+const month = iso => iso ? new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", year: "numeric", timeZone: "UTC"}) : null;
+const silhouette = `<svg viewBox="0 0 56 100" aria-hidden="true"><path d="M28 6c8 0 13 6 13 14s-5 13-13 13-13-5-13-13S20 6 28 6Zm-17 32h34l6 30-8 2-3 30H16l-3-30-8-2 6-30Z" fill="#2a4c7d" stroke="#5fd8ff" stroke-opacity=".35"/></svg>`;
+
+if (DATA) {
+  const D = DATA, T = D.totals || {};
+  if (D.first_day && D.last_day) $("span").textContent = `${D.first_day.slice(0, 4)} — ${D.last_day.slice(0, 4)}`;
+  const stat = (b, s, cls = "") => `<div class="stat ${cls}"><b>${b}</b><small>${s}</small></div>`;
+  $("stats").innerHTML =
+    ((D.first_group_day || D.first_day) ? stat(esc(day(D.first_group_day || D.first_day)), D.first_group_day ? "first Trees game on record" : "first match on record", "first") : "") +
+    stat(num(T.games), "games played by the Trees") +
+    stat(num(T.hours) + " h", "in Arena and Warzone") +
+    (T.group_games ? stat(num(T.group_games), "games with 2+ Trees") : "");
+  const H = D.history || {};
+  if (H.trees && H.done < H.trees) {
+    $("hist-note").hidden = false;
+    $("hist-note").textContent = `Match histories read for ${H.done} of ${H.trees} Trees so far: group games, dates and maps fill in as the rest arrive.`;
+  }
+
+  $("fame").innerHTML = (D.fame || []).map(f =>
+    `<div><small>${esc(f.title)}</small><b>${esc(f.who)}</b><span>${esc(f.stat)}</span></div>`).join("");
+
+  $("trees-title").textContent = `The Spartans · ${num((D.trees || []).length)} Trees`;
+  $("trees").innerHTML = (D.trees || []).map(t => {
+    const art = t.spartan ? `<img class="spartan" src="${esc(t.spartan)}" alt="" loading="lazy">` : silhouette;
+    const emb = t.emblem ? `<img class="emb" src="${esc(t.emblem)}" alt="" loading="lazy">` : "";
+    const since = t.since ? `<span class="since">Tree since <b>${esc(month(t.since))}</b> · ${num(t.games_together)} together</span>` : "";
+    return `<a class="card" href="${esc(t.player_url)}" aria-label="${esc(t.gamertag)}: Halo 5 Spartan, see their Infinite page">
+      <div class="sp">${art}${emb}</div>
+      <div class="info">
+        <span class="gt">${esc(t.h5_gamertag || t.gamertag)}</span>
+        <span class="sr">SR ${esc(t.spartan_rank ?? "—")}</span>
+        <div class="nums">
+          <span><b>${num(t.games)}</b> <span>games</span></span>
+          <span><b>${esc(t.win_pct)}%</b> <span>wins</span></span>
+          <span><b>${Number(t.kd || 0).toFixed(2)}</b> <span>K/D</span></span>
+          <span><b>${num(t.hours)} h</b></span>
+        </div>
+        <span class="fav">Weapon <b>${esc(t.weapon)}</b> · Medal <b>${esc(t.medal)}</b></span>
+        ${since}
+      </div></a>`;
+  }).join("");
+
+  const rows = list => list.map(r => `<div><span>${esc(r.name)}</span><b>${num(r.games)}</b></div>`).join("");
+  if ((D.maps || []).length || (D.modes || []).length) {
+    $("favs").hidden = false;
+    $("maps").innerHTML = rows(D.maps || []) || `<p class="note">Coming with the match histories.</p>`;
+    $("modes").innerHTML = rows(D.modes || []) || `<p class="note">Coming with the match histories.</p>`;
+  }
+}
+</script>
+</body>
+</html>
