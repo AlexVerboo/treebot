@@ -28,6 +28,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body {
   background: var(--sky);
@@ -163,8 +164,14 @@ function render() {
   $("blurb").textContent = T.blurb;
   $("tiles").innerHTML = T.tiles(D, tab.records).map(([b, v, s]) => `<div class="tile"><b>${b}</b><span>${v}</span><small>${s}</small></div>`).join("");
   $("modes").hidden = !T.modes; $("sort").hidden = !T.sortable;
-  if (T.modes) $("modes").innerHTML = [["", "All"], ["One Flag", "One Flag"], ["Stockpile", "Stockpile"]].map(([v, l]) =>
-    `<button type="button" class="pill" aria-pressed="${state.mode === v}" data-mode="${v}">${l}</button>`).join("");
+  if (T.modes) {
+    const n = v => tab.games.filter(g => !v || (v === "One Flag" ? g.mode !== "Stockpile" : g.mode === v)).length;
+    const chips = [["", "All"], ["One Flag", "One Flag"], ["Stockpile", "Stockpile"]].filter(([v]) => !v || n(v) > 0);
+    if (!chips.some(([v]) => v === state.mode)) state.mode = "";
+    $("modes").hidden = chips.length < 3;
+    $("modes").innerHTML = chips.map(([v, l]) =>
+      `<button type="button" class="pill" aria-pressed="${state.mode === v}" data-mode="${v}">${l} <small>${n(v)}</small></button>`).join("");
+  }
   $("sort").textContent = "Sort: " + (state.byLength ? "longest first" : "newest first");
   let rows = tab.games.filter(g =>
     (!state.year || String(g.year) === state.year) &&
