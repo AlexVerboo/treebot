@@ -42,6 +42,16 @@ a:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
 .hero { display: grid; gap: 6px; }
 h1 { font: 700 clamp(32px, 6vw, 48px)/1.05 var(--font-display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
 h1 span { color: var(--leaf); }
+.title-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hello { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font: 600 13px var(--font-display);
+  letter-spacing: .06em; text-transform: uppercase; color: var(--leaf); background: transparent;
+  border: 1px solid var(--leaf); border-radius: 99px; padding: 6px 14px; transition: background .15s, color .15s; }
+.hello:hover, .hello.playing { background: var(--leaf); color: var(--sky); }
+.hello:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.hello svg { width: 16px; height: 16px; flex: none; }
+.hello.playing .wave { animation: pulse .6s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: .3; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hello, .hello.playing .wave { transition: none; animation: none; } }
 .sub { color: var(--muted); margin: 0; text-wrap: pretty; }
 h2 { font: 700 13px var(--font-display); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 10px; }
 h2 a { color: inherit; text-decoration: none; }
@@ -124,7 +134,14 @@ footer { color: var(--muted); font-size: 13px; }
 {% set active = "home" %}{% include "_sitebar.html" %}
 <main class="wrap">
   <header class="hero">
-    <h1>Trees in <span>Space</span></h1>
+    <div class="title-row">
+      <h1>Trees in <span>Space</span></h1>
+      <button type="button" class="hello" id="hello" aria-label="Play: Welcome to Trees in Space">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+        </svg>Welcome
+      </button>
+    </div>
     <p class="sub"><a href="/roots" id="tagline" style="color:inherit;text-decoration:none">Halo Infinite game nights since 2021 🌴🚀</a></p>
     <div class="tiles" id="tiles" hidden></div>
   </header>
@@ -159,6 +176,22 @@ footer { color: var(--muted); font-size: 13px; }
 
   <footer id="foot"></footer>
 </main>
+<script>
+(() => {
+  const btn = document.getElementById("hello");
+  const audio = new Audio("{{ url_for('static', filename='sounds/welcome-to-trees-in-space.mp3') }}");
+  audio.preload = "none";
+  const stop = () => btn.classList.remove("playing");
+  audio.addEventListener("ended", stop);
+  audio.addEventListener("pause", stop);
+  audio.addEventListener("error", () => { stop(); btn.hidden = true; });
+  btn.addEventListener("click", () => {
+    audio.currentTime = 0;
+    btn.classList.add("playing");
+    audio.play().catch(stop);
+  });
+})();
+</script>
 <script>
 const DATA = {{ data_json | safe }};
 const $ = id => document.getElementById(id);

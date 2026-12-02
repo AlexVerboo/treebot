@@ -44,6 +44,16 @@ def test_records_moved_to_their_own_page(web, monkeypatch):
     assert b"<title>Trees in Space</title>" in web.get("/").data
 
 
+def test_home_has_welcome_sound_button(web, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    html = web.get("/").get_data(as_text=True)
+    assert 'id="hello"' in html
+    assert "/static/sounds/welcome-to-trees-in-space.mp3" in html
+    r = web.get("/static/sounds/welcome-to-trees-in-space.mp3")
+    assert r.status_code == 200 and len(r.data) > 1000
+    r.close()
+
+
 # ---------- with the database ----------
 def test_home_data(database, web):
     seed(database)
