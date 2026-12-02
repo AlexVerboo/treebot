@@ -23,8 +23,9 @@ def core(kills=10, deaths=5, assists=3, damage=3000, score=1000):
 
 
 def match(n, start=T0, players=(), teams=((0, "win", 50), (1, "loss", 43)),
-          category=GameVariantCategory.SLAYER, minutes=10):
-    """players: [(xuid, team_id, outcome, kills)]"""
+          category=GameVariantCategory.SLAYER, minutes=10, left=(), mode_stats=None):
+    """players: [(xuid, team_id, outcome, kills)]. left: xuids that left before the end.
+    mode_stats: {xuid: {"capture_the_flag_stats": NS(...)}} per-mode stats."""
     asset = NS(asset_id=uuid.UUID(int=900 + n), version_id=uuid.UUID(int=901))
     info = NS(start_time=start, end_time=start + dt.timedelta(minutes=minutes),
               duration=dt.timedelta(minutes=minutes), lifecycle_mode=LifecycleMode.MATCHMADE,
@@ -37,12 +38,15 @@ def match(n, start=T0, players=(), teams=((0, "win", 50), (1, "loss", 43)),
                        stats=NS(core_stats=NS(score=s))) for t, o, s in teams),
         players=tuple(NS(
             player_id=f"xuid({x})", last_team_id=team, outcome=OUTCOMES[o], rank=1,
-            participation_info=NS(time_played=dt.timedelta(minutes=minutes),
-                                  joined_in_progress=False, present_at_completion=True),
+            participation_info=NS(time_played=dt.timedelta(minutes=minutes / 2 if x in left
+                                                           else minutes),
+                                  joined_in_progress=False, present_at_completion=x not in left,
+                                  left_in_progress=x in left),
             player_team_stats=(NS(team_id=team, stats=NS(
-                core_stats=core(kills=k), capture_the_flag_stats=None, oddball_stats=None,
-                zones_stats=None, stockpile_stats=None, elimination_stats=None,
-                extraction_stats=None, infection_stats=None, bomb_stats=None)),))
+                core_stats=core(kills=k), oddball_stats=None, zones_stats=None,
+                elimination_stats=None, extraction_stats=None, infection_stats=None,
+                bomb_stats=None, **{"capture_the_flag_stats": None, "stockpile_stats": None,
+                                    **(mode_stats or {}).get(x, {})})),))
             for x, team, o, k in players),
     )
 
@@ -67,7 +71,8 @@ class FakeHalo:
         self.profile = NS(get_users_by_id=self._users, get_user_by_gamertag=self._by_gamertag)
         self.stats = NS(get_match_history=self._history, get_match_stats=self._stats)
         self.discovery_ugc = NS(get_map=self._name("Live Fire"),
-                                get_playlist=self._name("Quick Play"))
+                                get_playlist=self._name("Quick Play"),
+                                get_ugc_game_variant=self._name("Team Slayer"))
 
     async def _history(self, xuid, start=0, count=25, match_type="all"):
         self.history_calls += 1

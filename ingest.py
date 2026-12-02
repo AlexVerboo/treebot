@@ -109,7 +109,7 @@ MODE_STAT_FIELDS = ("capture_the_flag_stats", "oddball_stats", "zones_stats", "s
                     "elimination_stats", "extraction_stats", "infection_stats", "bomb_stats")
 
 
-def match_row(stats, map_raw="", playlist_raw=""):
+def match_row(stats, map_raw="", playlist_raw="", variant_raw=""):
     info = stats.match_info
     ranked = "ranked" in (map_raw or "").lower()   # same rule as the v1 GGs recap
     return {
@@ -127,6 +127,7 @@ def match_row(stats, map_raw="", playlist_raw=""):
         "lifecycle": _name(info.lifecycle_mode),
         "is_ranked": ranked,
         "season_id": getattr(info, "season_id", None),
+        "variant_name": (variant_raw or "").strip() or None,
     }
 
 
@@ -184,7 +185,9 @@ def rival_rows(stats, members):
         row = {"match_id": str(stats.match_id), "xuid": x,
                "start_time": stats.match_info.start_time,
                "team_id": p.last_team_id, "outcome": _name(p.outcome), "rank": p.rank,
-               "time_played_s": _secs(part.time_played) if part else None}
+               "time_played_s": _secs(part.time_played) if part else None,
+               "present_at_completion": part.present_at_completion if part else None,
+               "left_in_progress": getattr(part, "left_in_progress", None) if part else None}
         if c:
             for k in ("kills", "deaths", "assists", "damage_dealt", "damage_taken", "score",
                       "personal_score"):
@@ -232,7 +235,7 @@ async def member_history(client, xuid, since, max_pages=None):
 
 
 class _Names:
-    """Map / playlist names, cached for the run (few distinct maps)."""
+    """Map / playlist / game variant names, cached for the run (few distinct ones)."""
 
     def __init__(self, client):
         self.client = client
@@ -244,7 +247,8 @@ class _Names:
         key = (kind, asset.asset_id, asset.version_id)
         if key not in self.cache:
             svc = self.client.discovery_ugc
-            fn = svc.get_map if kind == "map" else svc.get_playlist
+            fn = {"map": svc.get_map, "playlist": svc.get_playlist,
+                  "variant": svc.get_ugc_game_variant}[kind]
             try:
                 self.cache[key] = (await api(fn, asset.asset_id, asset.version_id)).public_name
             except Exception as e:
@@ -343,7 +347,8 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
             result["fetched"] += 1
             info = stats.match_info
             match = match_row(stats, await names.get("map", info.map_variant),
-                              await names.get("playlist", info.playlist))
+                              await names.get("playlist", info.playlist),
+                              await names.get("variant", info.ugc_game_variant))
             new, added = db.save_match(match, team_rows(stats), player_rows(stats, members),
                                        rival_rows(stats, members))
             result["new_matches"] += new

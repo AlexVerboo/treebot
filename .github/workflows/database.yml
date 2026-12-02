@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
+        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
         default: status
       target:
         description: "Rama de Neon"
@@ -16,7 +16,7 @@ on:
         options: [dev, production]
         default: dev
       days:
-        description: "backfill / rivals-backfill / nights-backfill: días de historial (rivals-backfill: 365)"
+        description: "backfill / rivals-backfill / nights-backfill: días de historial (rivals-backfill: 365); shenanigans-backfill: máximo de partidas (vacío o 30 = 1500)"
         default: "30"
         type: string
       gamertag:
@@ -98,6 +98,14 @@ jobs:
           name: shenanigans-probe
           path: shenanigans_probe.json
           if-no-files-found: ignore
+      - name: Shenanigans backfill - rivals' participation and variant names of the group wins (safe to run again)
+        if: inputs.task == 'shenanigans-backfill'
+        run: |
+          LIMIT=1500
+          if [ -n "$DAYS" ] && [ "$DAYS" != "30" ]; then LIMIT="$DAYS"; fi
+          python shenanigans.py backfill --limit "$LIMIT"
+        env:
+          DAYS: ${{ inputs.days }}
       - name: Halo 5 archive - service records and Spartan images (/halo5)
         if: inputs.task == 'halo5-sync'
         run: python halo5.py sync

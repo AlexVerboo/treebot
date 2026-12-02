@@ -2,6 +2,15 @@
 
 ## 2.0.0 (in development)
 
+### Shenanigans (2 Dec 2026)
+- **`/shenanigans`** (and `/api/shenanigans`): one page, three tabs (`#perfect`, `#holdtheflag`, `#69`), each with its records, year / Tree filters (`?player=<gamertag>` preselects a Tree) and the games (night, map, mode, score, Trees). A card on the home page with the three counts.
+  - **Perfect Games:** matchmade group wins where every human of the other team left before the end (bots are never stored, so they never count). Shows when the last one left.
+  - **Hold the Flag:** matchmade CTF (One Flag included) and Stockpile games longer than `HTF_MIN_MINUTES_CTF` / `HTF_MIN_MINUTES_STOCKPILE` (default 25 minutes; the probe showed the group's normal CTF games end before ~22). Shows who held the flag or the seeds longest.
+  - **69 Club:** Slayer, Fiesta and SWAT games (Team Snipers and other Slayer variants are Slayer) where the other team finished on exactly 69, **win or lose**. It moves here from `/records`, which now links to the tab.
+- The ggs and 6 am recaps add one line per kind when the night had any, with the link.
+- Migration `011_shenanigans`: `matches.variant_name` (so One Flag is told apart from CTF; the ingestion and the full history now read the variant name) and `match_rivals.present_at_completion` / `left_in_progress`.
+- Database workflow: **`shenanigans-backfill`** reads the stored group wins (and the Hold the Flag games without a variant name) again from Halo to fill those columns, 1,500 per run (the `days` input sets another limit); run it again until it says there is nothing left. **`shenanigans-probe`**: read-only report (game lengths, perfect-game candidates, 69s).
+
 ### Faster full history (2 Dec 2026)
 - **Batched fill:** `history.py fill` fetches `HISTORY_FILL_BATCH` matches (default 25) at a time, up to 4 in flight behind one gate of 4 Halo requests/s (SPNKr's own limiter waits after each request, so it does not cap concurrent calls), then saves the whole batch (matches, teams, member rows and, inside `HISTORY_RIVALS_DAYS`, rivals) and marks it done in `history_queue` in **one transaction** (`db.save_matches`, `executemany`, rows in key order). If the batch cannot be saved it is retried match by match, so only the bad match counts a try (`HISTORY_MAX_TRIES` still leaves it as failed). Matches the normal ingestion already stored are still marked done without calling Halo.
 - **Parallel scan:** `scan` pages `HISTORY_SCAN_WORKERS` members at a time (default 3) through the same 4 requests/s gate. A member is only paged by one worker and each page is saved with its cursor in one transaction, so a block can stop anywhere.

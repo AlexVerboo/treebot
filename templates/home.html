@@ -172,6 +172,7 @@ footer { color: var(--muted); font-size: 13px; }
     <a href="/calendar"><b>📅 Calendar</b><small>Every game night, who came and the recap</small></a>
     <a href="/most-wanted"><b>🤠 Most Wanted</b><small>Bounties on the rivals we keep meeting</small></a>
     <a href="/wingmen"><b>🤝 Wingmen</b><small>Randoms on our side and the Honorary Trees</small></a>
+    <a href="/shenanigans"><b>😏 Shenanigans</b><small id="shen-counts">Perfect games, Hold the Flag and the 69 Club</small></a>
     <a href="/records"><b>🏆 Records</b><small>Best results per map and mode</small></a>
     <a href="/roots"><b>🌱 Trees Roots</b><small>Our story since 2021, year by year</small></a>
     <a href="/roles"><b>🎯 Roles</b><small>Roamers, anchors, objective and drivers</small></a>
@@ -198,6 +199,11 @@ footer { color: var(--muted); font-size: 13px; }
 </script>
 <script>
 const DATA = {{ data_json | safe }};
+(() => {
+  const c = DATA && DATA.shenanigans;
+  if (c) document.getElementById("shen-counts").textContent =
+    `${c.perfect} perfect games · ${c.hold} Hold the Flag · ${c.sixty_nine} in the 69 Club`;
+})();
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = n => Number(n || 0).toLocaleString("en-US");

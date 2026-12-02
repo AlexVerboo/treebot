@@ -202,7 +202,7 @@ def existing_rows(match_ids):
 
 MATCH_COLS = ("match_id", "start_time", "end_time", "duration_s", "map_asset_id",
               "map_version_id", "map_name", "mode", "mode_category", "playlist_id",
-              "playlist_name", "lifecycle", "is_ranked", "season_id")
+              "playlist_name", "lifecycle", "is_ranked", "season_id", "variant_name")
 TEAM_COLS = ("match_id", "team_id", "outcome", "rank", "score")
 PLAYER_COLS = ("match_id", "xuid", "start_time", "team_id", "outcome", "rank", "kills",
                "deaths", "assists", "damage_dealt", "damage_taken", "shots_fired", "shots_hit",
@@ -235,7 +235,7 @@ def _insert_sql(table, cols):
 
 RIVAL_COLS = ("match_id", "xuid", "start_time", "team_id", "outcome", "rank", "kills", "deaths",
               "assists", "damage_dealt", "damage_taken", "accuracy", "score", "personal_score",
-              "time_played_s")
+              "time_played_s", "present_at_completion", "left_in_progress")
 
 
 def save_match(match, teams, players, rivals=None):
@@ -1415,3 +1415,132 @@ def h5_image(xuid, kind):
         row = conn.execute(f"SELECT {col} FROM h5_players WHERE xuid = %s",
                            (int(xuid),)).fetchone()
     return bytes(row[0]) if row and row[0] is not None else None
+
+
+# ==============================
+# Shenanigans (/shenanigans; migration 011; shenanigans.py)
+# ==============================
+SLAYER_FAMILY = ("SLAYER", "FIESTA", "SWAT")
+
+_SHENANIGANS_SQL = """
+WITH squads AS (
+    SELECT match_id, team_id, count(*) AS n FROM match_players
+    GROUP BY match_id, team_id HAVING count(*) >= %(min)s
+), grp AS (
+    SELECT DISTINCT ON (match_id) match_id, team_id, n FROM squads
+    ORDER BY match_id, n DESC, team_id
+), games AS (
+    SELECT m.match_id, m.start_time, m.duration_s, m.map_name, m.mode, m.mode_category,
+           m.variant_name, m.lifecycle, g.team_id, t.outcome, t.score AS our_score,
+           (SELECT max(o.score) FROM match_teams o
+             WHERE o.match_id = m.match_id AND o.team_id <> g.team_id) AS their_score
+    FROM matches m
+    JOIN grp g ON g.match_id = m.match_id
+    LEFT JOIN match_teams t ON t.match_id = m.match_id AND t.team_id = g.team_id
+    WHERE m.start_time >= %(since)s AND m.start_time < %(until)s
+), opp AS (
+    SELECT g.match_id, count(r.xuid) AS rivals,
+           count(r.xuid) FILTER (WHERE r.present_at_completion IS DISTINCT FROM false) AS stayed,
+           max(r.time_played_s) AS last_left_s
+    FROM games g JOIN match_rivals r ON r.match_id = g.match_id AND r.team_id <> g.team_id
+    WHERE g.outcome = 'win' AND g.lifecycle = 'matchmade'
+    GROUP BY g.match_id
+)
+SELECT g.match_id, g.start_time, g.duration_s, g.map_name, g.mode, g.mode_category,
+       g.variant_name, g.team_id, g.outcome, g.our_score, g.their_score, o.last_left_s,
+       (o.rivals > 0 AND o.stayed = 0) AS perfect,
+       (g.lifecycle = 'matchmade' AND (
+           (g.mode_category = 'CTF' AND g.duration_s >= %(ctf)s) OR
+           (g.mode_category = 'STOCKPILE' AND g.duration_s >= %(stockpile)s))) AS hold,
+       (g.their_score = 69 AND g.mode_category = ANY(%(slayer)s)) AS sixty_nine
+FROM games g LEFT JOIN opp o ON o.match_id = g.match_id
+WHERE (o.rivals > 0 AND o.stayed = 0)
+   OR (g.lifecycle = 'matchmade' AND (
+           (g.mode_category = 'CTF' AND g.duration_s >= %(ctf)s) OR
+           (g.mode_category = 'STOCKPILE' AND g.duration_s >= %(stockpile)s)))
+   OR (g.their_score = 69 AND g.mode_category = ANY(%(slayer)s))
+ORDER BY g.start_time DESC
+"""
+
+
+def shenanigan_games(min_players, ctf_s, stockpile_s, since=None, until=None):
+    """Group games that are a perfect game, a Hold the Flag or a 69 (see shenanigans.py), newest
+    first. Each: {match_id, start_time, duration_s, map, mode, mode_category, variant_name,
+    outcome, our_score, their_score, last_left_s, perfect, hold, sixty_nine,
+    squad: [{xuid, gamertag, gamerpic, hold_s}]} (hold_s: seconds carrying the flag / seeds)."""
+    params = {"min": min_players, "ctf": ctf_s, "stockpile": stockpile_s,
+              "slayer": list(SLAYER_FAMILY),
+              "since": since or dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc),
+              "until": until or dt.datetime(2100, 1, 1, tzinfo=dt.timezone.utc)}
+    keys = ("match_id", "start_time", "duration_s", "map", "mode", "mode_category",
+            "variant_name", "team_id", "outcome", "our_score", "their_score", "last_left_s",
+            "perfect", "hold", "sixty_nine")
+    with connection() as conn:
+        games = [dict(zip(keys, r)) for r in conn.execute(_SHENANIGANS_SQL, params).fetchall()]
+        ids = [g["match_id"] for g in games]
+        squads = {}
+        if ids:
+            for mid, team, xuid, gt, pic, stats in conn.execute(
+                    "SELECT mp.match_id, mp.team_id, mp.xuid, p.gamertag, p.gamerpic, "
+                    "mp.mode_stats FROM match_players mp JOIN players p ON p.xuid = mp.xuid "
+                    "WHERE mp.match_id = ANY(%s) ORDER BY lower(p.gamertag)", (ids,)).fetchall():
+                stats = stats or {}
+                held = (stats.get("capture_the_flag") or {}).get("time_as_flag_carrier") \
+                    or (stats.get("stockpile") or {}).get("time_as_power_seed_carrier")
+                squads.setdefault((mid, team), []).append(
+                    {"xuid": str(xuid), "gamertag": gt, "gamerpic": pic,
+                     "hold_s": float(held) if held is not None else None})
+    for g in games:
+        g["squad"] = squads.get((g["match_id"], g.pop("team_id")), [])
+        g["match_id"] = str(g["match_id"])
+    return games
+
+
+def shenanigans_backfill_targets(min_players, ctf_s, stockpile_s, limit):
+    """Match ids (str) to fetch again from Halo for /shenanigans, newest first:
+    matchmade group wins whose other team has no rival stored with present_at_completion yet
+    (or no rivals stored at all), and Hold the Flag games without variant_name."""
+    sql = """
+    WITH squads AS (
+        SELECT match_id, team_id, count(*) AS n FROM match_players
+        GROUP BY match_id, team_id HAVING count(*) >= %(min)s
+    ), grp AS (
+        SELECT DISTINCT ON (match_id) match_id, team_id FROM squads
+        ORDER BY match_id, n DESC, team_id
+    )
+    SELECT m.match_id FROM matches m JOIN grp g ON g.match_id = m.match_id
+    JOIN match_teams t ON t.match_id = m.match_id AND t.team_id = g.team_id
+    WHERE m.lifecycle = 'matchmade' AND (
+        (t.outcome = 'win' AND (NOT m.rivals_saved OR EXISTS (
+            SELECT 1 FROM match_rivals r WHERE r.match_id = m.match_id
+               AND r.team_id <> g.team_id AND r.present_at_completion IS NULL)))
+        OR (m.variant_name IS NULL AND (
+            (m.mode_category = 'CTF' AND m.duration_s >= %(ctf)s) OR
+            (m.mode_category = 'STOCKPILE' AND m.duration_s >= %(stockpile)s))))
+    ORDER BY m.start_time DESC LIMIT %(limit)s
+    """
+    with connection() as conn:
+        rows = conn.execute(sql, {"min": min_players, "ctf": ctf_s, "stockpile": stockpile_s,
+                                  "limit": limit}).fetchall()
+    return [str(r[0]) for r in rows]
+
+
+def update_shenanigans_fields(match, rivals):
+    """Fills what migration 011 added on an already stored match: variant_name (if missing) and
+    present_at_completion / left_in_progress of its stored rivals (missing rival rows are
+    inserted, as save_match does)."""
+    mid = _uuid(match["match_id"])
+    with connection() as conn, conn.transaction(), conn.cursor() as cur:
+        if match.get("variant_name"):
+            cur.execute("UPDATE matches SET variant_name = %s WHERE match_id = %s "
+                        "AND variant_name IS NULL", (match["variant_name"], mid))
+        if rivals:
+            cur.executemany("INSERT INTO rivals (xuid) VALUES (%s) ON CONFLICT DO NOTHING",
+                            [(int(r["xuid"]),) for r in rivals])
+            cur.executemany(_insert_sql("match_rivals", RIVAL_COLS),
+                            [_values(RIVAL_COLS, r) for r in rivals])
+            cur.executemany("UPDATE match_rivals SET present_at_completion = %s, "
+                            "left_in_progress = %s WHERE match_id = %s AND xuid = %s",
+                            [(r.get("present_at_completion"), r.get("left_in_progress"), mid,
+                              int(r["xuid"])) for r in rivals])
+        cur.execute("UPDATE matches SET rivals_saved = true WHERE match_id = %s", (mid,))
