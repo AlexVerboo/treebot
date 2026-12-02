@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Name callouts (2 Dec 2026)
+- The Halo medal announcer says each Tree's name: a small 🔊 on every card in `/members`, next to the name on `/player/<gamertag>` and next to the MVP on `/night/<date>`. Trees without a clip show no button.
+- 24 clips in `static/sounds/names/` (mono 64 kbps, ~20 KB each, ~450 KB total); a clip downloads only when clicked, so pages weigh the same. Mapping in `callouts.py`; `laying-pipe.mp3` is waiting for its Tree's gamertag.
+- Fix: Add member's backfill now matches the gamertag without spaces, like the sheet (it failed for "cam 608" → Xbox "cam608").
+
 ### Trees Roots (2 Dec 2026)
 - **`/roots`** (and `/api/roots`): the story of the group in Halo Infinite. All-time nights, group games and win %; every year with its record and a 12-month strip (each month opens in the calendar); **when each Tree joined** (first group night; those there in the launch week, 15–22 Nov 2021, show as "since launch"); milestones (first night stored, biggest night, longest run of nights in a row, nights #100 / #250 / #500 / #1000…); and nights per Tree per year.
 - Grows on its own as the full-history backfill fills older nights; while it runs, the page says how far back the history goes and how many games are left. Only current Trees count. Web only: nothing is posted to GroupMe.

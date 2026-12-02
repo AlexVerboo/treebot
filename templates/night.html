@@ -117,6 +117,7 @@ footer { color: var(--muted); font-size: 13px; }
   <footer>Group games: 2+ Trees on the same team. A night runs from 4 pm to 10 am Mexico City.</footer>
 </div>
 
+{% include "_callouts.html" %}
 <script>
 const DATA = {{ data_json | safe }};
 const $ = id => document.getElementById(id);
@@ -161,7 +162,7 @@ function render() {
   const a = DATA.awards;
   if (a && (a.mvp || a.improved || a.duo)) {
     const rows = [];
-    if (a.mvp) rows.push(`<li><span>👑 MVP: <a href="${player(a.mvp.gamertag)}">${esc(a.mvp.gamertag)}</a></span><span>${a.mvp.score_pg.toLocaleString("en-US")} score/game · ${a.mvp.kd.toFixed(2)} K/D</span></li>`);
+    if (a.mvp) rows.push(`<li><span>👑 MVP: <a href="${player(a.mvp.gamertag)}">${esc(a.mvp.gamertag)}</a> ${calloutBtn(a.mvp.gamertag)}</span><span>${a.mvp.score_pg.toLocaleString("en-US")} score/game · ${a.mvp.kd.toFixed(2)} K/D</span></li>`);
     if (a.improved) rows.push(`<li><span>📈 Most improved: <a href="${player(a.improved.gamertag)}">${esc(a.improved.gamertag)}</a></span><span>KDA ${a.improved.kda_pg > 0 ? "+" : ""}${a.improved.kda_pg}/game vs ${a.improved.baseline_kda_pg > 0 ? "+" : ""}${a.improved.baseline_kda_pg}</span></li>`);
     if (a.duo) rows.push(`<li><span>🤝 Best duo: ${a.duo.gamertags.map(g => `<a href="${player(g)}">${esc(g)}</a>`).join(" + ")}</span><span>${a.duo.wins}-${a.duo.losses} together</span></li>`);
     cards += `<div class="panel"><h3>🏆 Night awards</h3><ul>${rows.join("")}</ul></div>`;

@@ -1,0 +1,47 @@
+{#- Name callouts (callouts.py): a small 🔊 button that plays the announcer saying a Tree's name.
+    Include once per page: {% include "_callouts.html" %}
+    In page scripts: calloutBtn(gamertag) → button HTML, or "" if that Tree has no clip.
+    Clips load only on click; one clip plays at a time. -#}
+<style>
+.callout {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; flex: none;
+  border-radius: 50%; border: 1px solid var(--line); background: var(--panel, #131e33);
+  color: var(--leaf); cursor: pointer; vertical-align: middle; transition: background .15s, color .15s;
+}
+.callout:hover, .callout.playing { background: var(--leaf); color: var(--sky); }
+.callout:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.callout svg { width: 14px; height: 14px; }
+.callout.playing .wave { animation: callout-pulse .6s ease-in-out infinite alternate; }
+@keyframes callout-pulse { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .callout, .callout.playing .wave { transition: none; animation: none; } }
+</style>
+<script>
+const CALLOUTS = {{ callouts_json | safe }};
+const calloutKey = (gt) => String(gt || "").replace(/\s+/g, "").toLowerCase();
+function calloutBtn(gt) {
+  const src = CALLOUTS[calloutKey(gt)];
+  if (!src) return "";
+  const name = String(gt).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+  return `<button type="button" class="callout" data-src="${src}" aria-label="Play: ${name}" title="Play">` +
+    `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+    `<path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor"/><path class="wave" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9"/></svg></button>`;
+}
+(() => {
+  let audio = null, current = null;
+  const stop = () => { if (current) current.classList.remove("playing"); current = null; };
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".callout");
+    if (!btn) return;
+    e.preventDefault(); e.stopPropagation();   // buttons may sit on top of a card link
+    if (audio) { audio.pause(); }
+    stop();
+    audio = new Audio(btn.dataset.src);
+    audio.preload = "none";
+    current = btn;
+    btn.classList.add("playing");
+    audio.addEventListener("ended", stop);
+    audio.addEventListener("error", stop);
+    audio.play().catch(stop);
+  }, true);
+})();
+</script>
