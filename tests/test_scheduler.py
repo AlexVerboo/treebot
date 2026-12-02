@@ -118,19 +118,20 @@ def test_night_job_dispatches_ingest_with_source_night():
 
 def test_jobs_are_independent():
     gh = FakeGitHub()
+    later = {"history-a": "not-due", "history-b": "not-due"}
     res = scheduler.maybe_run_all(now=at(8, 50), token="t", http=gh, clock=lambda: 1000)
-    assert res == {"daily": "dispatched", "night": "dispatched", "morning": "not-due"}
+    assert res == {"daily": "dispatched", "night": "dispatched", "morning": "not-due", **later}
     res = scheduler.maybe_run_all(now=at(9, 0), token="t", http=gh, clock=lambda: 2000)
-    assert res == {"daily": "done", "night": "done", "morning": "not-due"}
+    assert res == {"daily": "done", "night": "done", "morning": "not-due", **later}
     res = scheduler.maybe_run_all(now=at(12, 1), token="t", http=gh, clock=lambda: 3000)
-    assert res == {"daily": "done", "night": "done", "morning": "dispatched"}
+    assert res == {"daily": "done", "night": "done", "morning": "dispatched", **later}
     assert gh.dispatched == 3
 
 
 def test_night_job_can_be_turned_off(monkeypatch):
     monkeypatch.setenv("NIGHT_RUN_UTC", "off")
     scheduler.reset()
-    assert list(scheduler.JOBS) == ["daily", "morning"]
+    assert list(scheduler.JOBS) == ["daily", "morning", "history-a", "history-b"]
     assert scheduler.maybe_run(at(8, 0), token="t", http=FakeGitHub(), job="night") == "no-job"
 
 
@@ -167,3 +168,34 @@ def test_morning_job_can_be_turned_off(monkeypatch):
     monkeypatch.setenv("MORNING_RUN_UTC", "off")
     scheduler.reset()
     assert "morning" not in scheduler.JOBS
+
+
+# ---------- full history blocks ----------
+def test_history_blocks_dispatch_with_their_letter():
+    gh = RecordingGitHub()
+    assert scheduler.JOBS["history-a"].at_utc == "16:23"     # 10:23 Mexico City
+    assert scheduler.JOBS["history-b"].at_utc == "21:23"     # 15:23 Mexico City
+    assert scheduler.maybe_run(at(16, 30), token="t", http=gh, job="history-a",
+                               clock=lambda: 1000) == "dispatched"
+    assert gh.urls[-1].endswith("/workflows/history.yml/dispatches")
+    assert gh.bodies[-1] == {"ref": "master",
+                             "inputs": {"block": "a", "source": "scheduler"}}
+
+
+def test_history_blocks_count_only_their_own_runs():
+    gh = FakeGitHub(runs=[{"display_title": "Full history (a)", "conclusion": "success"}])
+    assert scheduler.maybe_run(at(21, 30), token="t", http=gh, job="history-b",
+                               clock=lambda: 1000) == "dispatched"
+    scheduler.reset()
+    gh = FakeGitHub(runs=[{"display_title": "Full history (b)", "conclusion": "skipped"}])
+    assert scheduler.maybe_run(at(21, 40), token="t", http=gh, job="history-b",
+                               clock=lambda: 9000) == "already-ran"
+
+
+def test_history_blocks_can_be_changed_or_turned_off(monkeypatch):
+    monkeypatch.setenv("HISTORY_RUN_UTC", "15:00")
+    scheduler.reset()
+    assert [j for j in scheduler.JOBS if j.startswith("history")] == ["history-a"]
+    monkeypatch.setenv("HISTORY_RUN_UTC", "off")
+    scheduler.reset()
+    assert not [j for j in scheduler.JOBS if j.startswith("history")]

@@ -1,7 +1,10 @@
 name: Full history
+run-name: Full history (${{ github.event_name == 'schedule' && (github.event.schedule == '23 16 * * *' && 'a' || 'b') || inputs.block || 'manual' }})
 
 # Fills the members' full Halo Infinite match history (back to Nov 2021) in short blocks.
 # history.py remembers where it stopped, so every block carries on from the last one.
+# The bot starts the two daily blocks itself (scheduler.py, HISTORY_RUN_UTC) because GitHub's
+# cron arrives hours late; the cron entries stay as a backup.
 # Scheduled blocks only run when the repository variable HISTORY_BACKFILL is 1; turn it off
 # (or delete it) when the queue is empty: the run that finishes it sends a note to #bot-alerts.
 # Blocks never run during game time (history.py --quiet-hours, 18:00-04:00 Mexico City), even
@@ -21,6 +24,14 @@ on:
         description: "Minutos de trabajo en este bloque"
         default: "25"
         type: string
+      block:
+        description: "Lo llena el bot (a/b); déjalo vacío al correrlo a mano"
+        default: ""
+        type: string
+      source:
+        description: "Lo llena el bot (scheduler); déjalo vacío al correrlo a mano"
+        default: ""
+        type: string
 
 concurrency:
   group: history
@@ -28,7 +39,8 @@ concurrency:
 
 jobs:
   block:
-    if: github.event_name == 'workflow_dispatch' || vars.HISTORY_BACKFILL == '1'
+    # by hand: always; from the cron or the bot: only while HISTORY_BACKFILL is 1
+    if: vars.HISTORY_BACKFILL == '1' || (github.event_name == 'workflow_dispatch' && inputs.source != 'scheduler')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -55,7 +67,7 @@ jobs:
         env:
           COMMAND: ${{ inputs.command || 'auto' }}
           MINUTES: ${{ inputs.minutes || vars.HISTORY_BLOCK_MINUTES || '25' }}
-          QUIET: ${{ github.event_name == 'schedule' && '--quiet-hours' || '' }}
+          QUIET: ${{ (github.event_name == 'schedule' || inputs.source == 'scheduler') && '--quiet-hours' || '' }}
       - name: Alert on failure
         if: failure()
         env:

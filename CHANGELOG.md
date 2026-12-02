@@ -74,6 +74,7 @@
 - **Kept small:** rivals only for matches newer than `HISTORY_RIVALS_DAYS` (default 365, the Most Wanted window). Game nights are recomputed for the dates each block touched, so the calendar fills back to 2021.
 - **Safe to leave on:** the repository variable `HISTORY_BACKFILL` = `1` turns the schedule on; `--quiet-hours` skips game time (18:00–04:00 Mexico City) even if GitHub's cron is late; a match that fails `HISTORY_MAX_TRIES` (3) times is left as failed; the run that empties the queue posts one note to #bot-alerts. Each run writes its progress to the job summary (`python history.py status` too).
 - **Data:** migration `008_history_queue` (`history_scan`, `history_queue`).
+- **The bot starts the blocks** (`scheduler.py`, jobs `history-a` / `history-b`, `HISTORY_RUN_UTC`, default `16:23,21:23`; `off` turns them off): on the first day GitHub's cron never arrived. Runs are named "Full history (a|b|manual)" so each block only counts its own; bot runs only work while `HISTORY_BACKFILL` is 1 and respect game time.
 
 ### Small fixes
 - **One Flag records show the score too:** `3-0 / 11:48` (still ranked by time; old `11:48` rows compare fine).

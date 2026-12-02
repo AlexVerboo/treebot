@@ -20,6 +20,11 @@ Jobs:
          MORNING_RUN_UTC (default 12:00 UTC = 06:00 Mexico City). "off" turns it off.
          morning_ggs.py never posts the same night twice.
 
+  history-a / history-b  "Full history" blocks (history.py), HISTORY_RUN_UTC
+         (default "16:23,21:23" = 10:23 and 15:23 Mexico City; "off" turns them off).
+         The workflow itself only works while the repository variable HISTORY_BACKFILL is 1;
+         otherwise the run is skipped in seconds.
+
 night and morning start the same workflow, so each one only counts its own runs: the workflow's
 run name says which ("Ingest matches (morning)"; run-name in ingest.yml).
 """
@@ -70,7 +75,19 @@ def _jobs():
     if not _off(morning):
         jobs.append(Job("morning", ingest, morning, inputs={"source": "morning"},
                         label="Ingest matches (morning)", counts=is_morning_run))
+    history = (os.getenv("HISTORY_RUN_UTC") or "16:23,21:23").strip()
+    if not _off(history):
+        workflow = os.getenv("HISTORY_WORKFLOW", "history.yml")
+        for letter, at in zip("abcd", [t.strip() for t in history.split(",") if t.strip()]):
+            jobs.append(Job(f"history-{letter}", workflow, at,
+                            inputs={"block": letter, "source": "scheduler"},
+                            label=f"Full history ({letter})",
+                            counts=lambda run, tag=f"({letter})": tag in _title(run)))
     return {j.name: j for j in jobs}
+
+
+def _title(run):
+    return run.get("display_title") or run.get("name") or ""
 
 
 def is_morning_run(run):
