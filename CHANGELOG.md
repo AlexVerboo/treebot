@@ -2,6 +2,9 @@
 
 ## 2.0.0 (in development)
 
+### Get the app opens the guide first (2 Dec 2026)
+- The **Get the app** tile always opens the install guide (it used to jump straight to the browser's install prompt on Chrome / Android). Where the browser can install the site, the guide shows a green **Add to home screen** button at the top that opens that prompt; the illustrated steps stay below as the fallback.
+
 ### Lighter top bar and a phone-first members page (2 Dec 2026)
 - **Top bar:** only Members, Calendar and Roles. Most Wanted, Wingmen, Records and Trees Roots are on the home page cards.
 - **`/members` redesigned for phones:** a short title with the count, a sticky toolbar (search, role chips with counts that scroll sideways, A–Z / Active sort), and one compact row per Tree (gamerpic, gamertag, roles, nights in the last 30 days or the last night played, name clip). About twice as many Trees per screen. Two columns on tablets, three on computers.

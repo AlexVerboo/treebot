@@ -56,3 +56,11 @@ def test_random_logo(monkeypatch):
     html = bot.app.test_client().get("/").get_data(as_text=True)
     assert html.count('src="/static/logos/oak.svg"') == 2      # top bar + hero, same tree
     assert '<link rel="icon" href="/static/logos/oak.svg" type="image/svg+xml">' in html   # tab icon too
+
+
+def test_app_tile_opens_the_guide_and_the_guide_has_the_install_button():
+    from flask import render_template
+    with bot.app.test_request_context("/"):
+        foot = render_template("_sitefoot.html")
+    assert 'tile.addEventListener("click", open)' in foot
+    assert 'id="sf-quick" hidden' in foot and 'id="sf-install"' in foot
