@@ -1,5 +1,7 @@
 """
 Read-only probe of the official Halo 5: Guardians API (Phase A of the Halo 5 portal).
+Host: s3publicapis.azure-api.net (the old www.haloapi.com still answers Stats/Profile but
+returns 401 for Metadata).
 
     python halo5_probe.py                              # members from the players table
     python halo5_probe.py --gamertags "Hidan MX,Verlock"   # without a database
@@ -35,7 +37,7 @@ from urllib.parse import quote
 
 import requests
 
-BASE = "https://www.haloapi.com"
+BASE = os.environ.get("HALO5_API_BASE") or "https://s3publicapis.azure-api.net"  # portal host since the Feb 2024 migration
 PAGE = 25
 BATCH = 32                 # gamertags per service-record call (documented maximum)
 ALWAYS = "Hidan MX"        # always probed, even without a database
