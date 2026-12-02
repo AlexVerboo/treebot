@@ -141,6 +141,19 @@ def history_summary(dates, maps, modes, map_names=None, mode_names=None, top=5):
     }
 
 
+def api_message(resp, limit=200):
+    """The API's own error text (e.g. why a 401), trimmed; never echoes headers."""
+    try:
+        body = resp.json()
+        msg = body.get("message") or body.get("Message") if isinstance(body, dict) else None
+    except Exception:
+        msg = None
+    if not msg:
+        msg = getattr(resp, "text", "") or ""
+    msg = " ".join(str(msg).split())[:limit]
+    return f" ({msg})" if msg else ""
+
+
 # ==============================
 # API client: rate limit + backoff, key only in the header
 # ==============================
@@ -151,6 +164,7 @@ class Halo5:
             raise SystemExit("No Halo 5 key: set HALO5_API_KEY (or HALO5_API_KEY_primary).")
         self.s = session or requests.Session()
         self.s.headers["Ocp-Apim-Subscription-Key"] = key
+        self.s.headers["Accept-Language"] = "en"
         self.per_window, self.window, self.max_tries = per_window, window, max_tries
         self.sleep, self.clock = sleep, clock
         self.sent = deque()
@@ -199,7 +213,11 @@ class Halo5:
     def json(self, path, params=None):
         r = self.get(path, params)
         if r.status_code != 200:
-            raise RuntimeError(f"{path}: HTTP {r.status_code}")
+            msg = api_message(r)
+            key = self.s.headers.get("Ocp-Apim-Subscription-Key")
+            if key:
+                msg = msg.replace(key, "***")
+            raise RuntimeError(f"{path}: HTTP {r.status_code}{msg}")
         return r.json()
 
 
