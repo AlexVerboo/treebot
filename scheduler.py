@@ -20,10 +20,15 @@ Jobs:
          MORNING_RUN_UTC (default 12:00 UTC = 06:00 Mexico City). "off" turns it off.
          morning_ggs.py never posts the same night twice.
 
-  history-a / history-b  "Full history" blocks (history.py), HISTORY_RUN_UTC
-         (default "16:23,21:23" = 10:23 and 15:23 Mexico City; "off" turns them off).
-         The workflow itself only works while the repository variable HISTORY_BACKFILL is 1;
-         otherwise the run is skipped in seconds.
+  history-HHMM  "Full history" blocks (history.py), one job per time in HISTORY_RUN_UTC
+         (any number of comma-separated HH:MM; default HISTORY_DEFAULT_UTC below = 04:23,
+         07:23, 10:23, 13:23 and 15:23 Mexico City; "off" turns them off). Each block is
+         dispatched with block=HH:MM, so its run is "Full history (HH:MM)" and only counts
+         its own runs. The workflow itself only works while the repository variable
+         HISTORY_BACKFILL is 1; otherwise the run is skipped in seconds.
+         Times are chosen so a 45-minute block (+15 min margin) never meets daily (06:17),
+         night (08:47) or morning (12:00) and stays out of quiet hours (00:00-10:00 UTC);
+         tests/test_scheduler.py checks it.
 
 night and morning start the same workflow, so each one only counts its own runs: the workflow's
 run name says which ("Ingest matches (morning)"; run-name in ingest.yml).
@@ -62,6 +67,31 @@ class Job:
         return now.replace(hour=hh, minute=mm, second=0, microsecond=0)
 
 
+HISTORY_DEFAULT_UTC = "10:23,13:23,16:23,19:23,21:23"
+
+
+def parse_times(value):
+    """'10:23, 13:23,9:05' -> ['09:05', '10:23', '13:23'] (sorted, no repeats). Entries that are
+    not a valid HH:MM are skipped with a log line; 'off' (or empty) -> []."""
+    value = (value or "").strip()
+    if not value or _off(value):
+        return []
+    out = set()
+    for raw in value.split(","):
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            hh, mm = (int(x) for x in raw.split(":"))
+            if not (0 <= hh < 24 and 0 <= mm < 60):
+                raise ValueError
+        except ValueError:
+            print(f"scheduler: ignoring '{raw}' in HISTORY_RUN_UTC (expected HH:MM)", flush=True)
+            continue
+        out.add(f"{hh:02d}:{mm:02d}")
+    return sorted(out)
+
+
 def _jobs():
     jobs = [Job("daily", os.getenv("DAILY_WORKFLOW", "update-records.yml"),
                 os.getenv("DAILY_RUN_UTC", "06:17"), label="Update Halo records")]
@@ -75,14 +105,12 @@ def _jobs():
     if not _off(morning):
         jobs.append(Job("morning", ingest, morning, inputs={"source": "morning"},
                         label="Ingest matches (morning)", counts=is_morning_run))
-    history = (os.getenv("HISTORY_RUN_UTC") or "16:23,21:23").strip()
-    if not _off(history):
-        workflow = os.getenv("HISTORY_WORKFLOW", "history.yml")
-        for letter, at in zip("abcd", [t.strip() for t in history.split(",") if t.strip()]):
-            jobs.append(Job(f"history-{letter}", workflow, at,
-                            inputs={"block": letter, "source": "scheduler"},
-                            label=f"Full history ({letter})",
-                            counts=lambda run, tag=f"({letter})": tag in _title(run)))
+    workflow = os.getenv("HISTORY_WORKFLOW", "history.yml")
+    for at in parse_times(os.getenv("HISTORY_RUN_UTC") or HISTORY_DEFAULT_UTC):
+        jobs.append(Job(f"history-{at.replace(':', '')}", workflow, at,
+                        inputs={"block": at, "source": "scheduler"},
+                        label=f"Full history ({at})",
+                        counts=lambda run, tag=f"({at})": tag in _title(run)))
     return {j.name: j for j in jobs}
 
 

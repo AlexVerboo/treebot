@@ -145,9 +145,9 @@ Version 2.0 is in progress; see [CHANGELOG.md](CHANGELOG.md). What keeps the sys
 ### Full match history (v2.0)
 
 - **What:** every Halo Infinite match the members played, back to the game's launch (Nov 2021), so the calendar and search reach the group's whole Infinite history. [`history.py`](history.py), workflow **Full history**.
-- **How:** `scan` pages each member's history once and queues the matches that still miss a member row; `fill` fetches the queue newest first. Both resume where the previous block stopped. Scheduled blocks of 25 minutes at 10:23 and 15:23 Mexico City (the bot starts them, `HISTORY_RUN_UTC` on Render; GitHub's cron is the backup), only when the repository variable `HISTORY_BACKFILL` is `1`, and never during game time (18:00–04:00). The run that finishes posts a note to #bot-alerts; then the variable can be turned off.
+- **How:** `scan` pages each member's history once and queues the matches that still miss a member row; `fill` fetches the queue newest first. Both resume where the previous block stopped. Scheduled blocks of 45 minutes at 04:23, 07:23, 10:23, 13:23 and 15:23 Mexico City (the bot starts them, `HISTORY_RUN_UTC` on Render; GitHub's cron is the backup), only when the repository variable `HISTORY_BACKFILL` is `1`, and never during game time (18:00–04:00; a late block is cut short before 18:00). `fill` fetches 25 matches at a time (4 requests/s at most) and saves each batch in one transaction; `scan` pages 3 members at a time. The run that finishes posts a note to #bot-alerts; then the variable can be turned off.
 - **Progress:** each run's job summary, or Actions → **Full history** → `status`.
-- **Rivals** are stored only for matches newer than `HISTORY_RIVALS_DAYS` (default 365). **Variables (GitHub):** `HISTORY_BACKFILL`, `HISTORY_BLOCK_MINUTES` (25), `HISTORY_RIVALS_DAYS` (365).
+- **Rivals** are stored only for matches newer than `HISTORY_RIVALS_DAYS` (default 365). **Variables (GitHub):** `HISTORY_BACKFILL`, `HISTORY_BLOCK_MINUTES` (45), `HISTORY_RIVALS_DAYS` (365), `HISTORY_FILL_BATCH` (25), `HISTORY_SCAN_WORKERS` (3), `HISTORY_BLOCKS_PER_DAY` (5, only for the ETA).
 
 ## Challenges and technical decisions
 
@@ -280,9 +280,9 @@ La versión 2.0 está en desarrollo; ver [CHANGELOG.md](CHANGELOG.md). Lo que ma
 #### Historial completo de partidas (v2.0)
 
 - **Qué:** todas las partidas de Halo Infinite de los miembros, desde el lanzamiento del juego (nov 2021), para que el calendario y la búsqueda lleguen a toda la historia del grupo en Infinite. [`history.py`](history.py), workflow **Full history**.
-- **Cómo:** `scan` recorre una sola vez el historial de cada miembro y pone en cola las partidas a las que les falta la fila de un miembro; `fill` baja la cola de la más nueva a la más vieja. Los dos siguen donde se quedó el bloque anterior. Bloques programados de 25 minutos a las 10:23 y 15:23 (hora de CDMX; los arranca el bot, `HISTORY_RUN_UTC` en Render; el cron de GitHub queda de respaldo), solo si la variable de repo `HISTORY_BACKFILL` vale `1`, y nunca en horario de juego (18:00–04:00). La corrida que termina avisa en #bot-alerts; después se puede apagar la variable.
+- **Cómo:** `scan` recorre una sola vez el historial de cada miembro y pone en cola las partidas a las que les falta la fila de un miembro; `fill` baja la cola de la más nueva a la más vieja. Los dos siguen donde se quedó el bloque anterior. Bloques programados de 45 minutos a las 04:23, 07:23, 10:23, 13:23 y 15:23 (hora de CDMX; los arranca el bot, `HISTORY_RUN_UTC` en Render; el cron de GitHub queda de respaldo), solo si la variable de repo `HISTORY_BACKFILL` vale `1`, y nunca en horario de juego (18:00–04:00; un bloque que llega tarde se recorta para acabar antes de las 18:00). `fill` baja 25 partidas a la vez (máximo 4 peticiones/s) y guarda cada lote en una sola transacción; `scan` recorre 3 miembros a la vez. La corrida que termina avisa en #bot-alerts; después se puede apagar la variable.
 - **Avance:** el resumen de cada corrida, o Actions → **Full history** → `status`.
-- **Rivales:** solo se guardan para partidas de menos de `HISTORY_RIVALS_DAYS` días (default 365). **Variables (GitHub):** `HISTORY_BACKFILL`, `HISTORY_BLOCK_MINUTES` (25), `HISTORY_RIVALS_DAYS` (365).
+- **Rivales:** solo se guardan para partidas de menos de `HISTORY_RIVALS_DAYS` días (default 365). **Variables (GitHub):** `HISTORY_BACKFILL`, `HISTORY_BLOCK_MINUTES` (45), `HISTORY_RIVALS_DAYS` (365), `HISTORY_FILL_BATCH` (25), `HISTORY_SCAN_WORKERS` (3), `HISTORY_BLOCKS_PER_DAY` (5, only for the ETA).
 
 ### Retos y decisiones técnicas
 
