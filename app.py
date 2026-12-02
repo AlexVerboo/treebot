@@ -317,6 +317,27 @@ def home():
     return render_template("home.html", data_json=_json_for_page(home_page.home_data()))
 
 
+@app.route("/manifest.webmanifest", methods=['GET'])
+def manifest():
+    """Makes the site installable (Add to Home Screen / Install app)."""
+    icon = lambda name, size, purpose="any": {
+        "src": f"/static/{name}", "sizes": size, "type": "image/png", "purpose": purpose}
+    body = {
+        "id": "/", "name": "Trees in Space", "short_name": "Trees",
+        "description": "Trees in Space: our Halo Infinite game nights, awards, rivals and records.",
+        "start_url": "/?source=app", "scope": "/", "display": "standalone",
+        "background_color": "#0c1424", "theme_color": "#0c1424", "orientation": "any",
+        "icons": [icon("icon-192.png", "192x192"), icon("icon-512.png", "512x512"),
+                  icon("icon-maskable-512.png", "512x512", "maskable")],
+        "shortcuts": [
+            {"name": "Calendar", "url": "/calendar", "icons": [icon("icon-192.png", "192x192")]},
+            {"name": "Most Wanted", "url": "/most-wanted", "icons": [icon("icon-192.png", "192x192")]},
+            {"name": "Records", "url": "/records", "icons": [icon("icon-192.png", "192x192")]},
+        ],
+    }
+    return app.response_class(json.dumps(body), mimetype="application/manifest+json")
+
+
 @app.route("/api/home", methods=['GET'])
 def api_home():
     return jsonify(json.loads(json.dumps(home_page.home_data(), default=str)))

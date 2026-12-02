@@ -15,6 +15,8 @@
 }
 .sitebar .brand { font: 700 18px/1.2 var(--font-display); letter-spacing: .02em; color: var(--text, #e6ecf5); text-decoration: none; }
 .sitebar .brand span { color: var(--leaf); }
+.sitebar .brand { display: inline-flex; align-items: center; gap: 8px; }
+.sitebar .brand img { width: 28px; height: 28px; border-radius: 7px; flex: none; }
 .sitebar .links { display: flex; flex-wrap: wrap; gap: 6px 16px; font: 600 14px var(--font-display); }
 .sitebar .links a { text-decoration: none; color: var(--muted); }
 .sitebar .links a:hover { color: var(--text, #e6ecf5); }
@@ -52,7 +54,7 @@
 </style>
 <div class="sitebar" role="navigation" aria-label="Site">
   <div class="sitebar-in">
-    <a class="brand" href="/">Trees in <span>Space</span></a>
+    <a class="brand" href="/"><img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="28" height="28">Trees in <span>Space</span></a>
     <div class="ss" role="search">
       <label class="ss-sr" for="site-search">Search members, rivals, maps, modes and dates</label>
       <input id="site-search" type="search" role="combobox" aria-expanded="false"

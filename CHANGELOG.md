@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Logo, installable site and the bottom banner (2 Dec 2026)
+- **Logo:** a palm tree on a little green world with a ringed planet (`static/logo.svg`), in the top bar, on the home page and as the favicon / app icon (`favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`).
+- **The site installs like an app:** `/manifest.webmanifest` (standalone, night-sky theme, shortcuts to Calendar / Most Wanted / Records) and the Apple tags on every page (`_head.html`).
+- **Bottom banner on every page** (`_sitefoot.html`): **Get the app** (the browser's own "Install app" prompt where it offers one; a "How to install" guide with illustrated steps for iPhone / iPad, Android and computers, opening on the visitor's device; "You're using the app" inside the installed app), the **Suggestion Box**, and a **Snake Magic** button. The Snake Magic promo and the Suggestion Box left the top of the records page.
+
 ### Trees Roots (2 Dec 2026)
 - **`/roots`** (and `/api/roots`): the story of the group in Halo Infinite. All-time nights, group games and win %; every year with its record and a 12-month strip (each month opens in the calendar); **when each Tree joined** (first group night; those there in the launch week, 15–22 Nov 2021, show as "since launch"); milestones (first night stored, biggest night, longest run of nights in a row, nights #100 / #250 / #500 / #1000…); and nights per Tree per year.
 - Grows on its own as the full-history backfill fills older nights; while it runs, the page says how far back the history goes and how many games are left. Only current Trees count. Web only: nothing is posted to GroupMe.
