@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trees in Space</title>
+<meta name="description" content="Trees in Space: our Halo Infinite game nights, awards, rivals and records.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: hero with all-time numbers, last night (or tonight, live), this month + Most Wanted
+     side by side, the Trees, then a card per section of the site. Same night-sky theme. */
+  --sky: #0c1424;
+  --panel: #131e33;
+  --line: #24324f;
+  --text: #e6ecf5;
+  --muted: #8d9bb5;
+  --leaf: #5fd08a;
+  --gold: #f0b94a;
+  --red: #e86a5f;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent 51%),
+                    radial-gradient(1px 1px at 70% 10%, #ffffff44 50%, transparent 51%),
+                    radial-gradient(1px 1px at 85% 60%, #ffffff33 50%, transparent 51%),
+                    radial-gradient(1px 1px at 40% 80%, #ffffff33 50%, transparent 51%);
+  background-size: 260px 260px;
+  color: var(--text);
+  font: 15px/1.5 var(--font-body);
+}
+a { color: var(--leaf); }
+a:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 24px; }
+.hero { display: grid; gap: 6px; }
+h1 { font: 700 clamp(32px, 6vw, 48px)/1.05 var(--font-display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h1 span { color: var(--leaf); }
+.sub { color: var(--muted); margin: 0; text-wrap: pretty; }
+h2 { font: 700 13px var(--font-display); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 10px; }
+h2 a { color: inherit; text-decoration: none; }
+h2 a:hover { color: var(--leaf); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.tile b { display: block; font: 700 26px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.tile small { color: var(--muted); }
+a.tile { color: var(--text); text-decoration: none; transition: border-color .15s; }
+a.tile:hover { border-color: var(--leaf); }
+a.tile:hover small { color: var(--leaf); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+
+/* Last night */
+.night { display: grid; gap: 14px; text-decoration: none; color: var(--text);
+  background: linear-gradient(110deg, #1a2a1f, var(--panel) 55%); border-color: var(--leaf); }
+.night-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.night-title { font: 700 clamp(22px, 4vw, 30px)/1.1 var(--font-display); margin: 0; }
+.live { display: inline-block; font: 700 11px var(--font-display); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--sky); background: var(--gold); border-radius: 99px; padding: 2px 9px; vertical-align: middle; margin-left: 8px; }
+.rec { font: 700 22px var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec .w { color: var(--leaf); } .rec .l { color: var(--red); } .rec .t { color: var(--muted); }
+.awards { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; }
+.awards li { font-weight: 500; }
+.awards small { color: var(--muted); font-weight: 400; }
+.faces { display: flex; flex-wrap: wrap; gap: 6px; }
+.pic { width: 38px; height: 38px; border-radius: 8px; object-fit: cover; background: var(--line);
+  border: 1px solid var(--line); flex: none; }
+.initials { display: inline-grid; place-items: center; font: 700 13px var(--font-display); color: var(--muted); }
+.more { color: var(--leaf); font: 600 14px var(--font-display); }
+
+/* Month + Most Wanted */
+.duo { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 760px) { .duo { grid-template-columns: 1fr; } }
+.mgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.dow { font: 600 11px var(--font-display); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); text-align: center; }
+.d { height: 34px; border-radius: 6px; border: 1px solid var(--line); display: grid; place-items: center;
+  font: 600 13px var(--font-display); color: var(--muted); text-decoration: none; font-variant-numeric: tabular-nums; }
+.d.blank { border-color: transparent; }
+.d.today { outline: 2px solid var(--gold); outline-offset: -2px; }
+.d.future { opacity: .4; }
+a.d { color: var(--text); }
+a.d:hover { border-color: var(--text); }
+.l1 { background: color-mix(in srgb, var(--leaf) 18%, var(--panel)); border-color: color-mix(in srgb, var(--leaf) 30%, var(--line)); }
+.l2 { background: color-mix(in srgb, var(--leaf) 36%, var(--panel)); border-color: color-mix(in srgb, var(--leaf) 50%, var(--line)); }
+.l3 { background: color-mix(in srgb, var(--leaf) 58%, var(--panel)); border-color: var(--leaf); color: #07110c !important; }
+.l4 { background: var(--leaf); border-color: var(--leaf); color: #07110c !important; }
+.mtot { color: var(--muted); font-size: 13px; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
+.wanted { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wanted li a { display: grid; grid-template-columns: auto 38px 1fr auto; align-items: center; gap: 10px;
+  text-decoration: none; color: var(--text); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); }
+.wanted li a:hover { border-color: var(--gold); }
+.wanted .rank { font: 700 18px var(--font-display); color: var(--gold); width: 1.2em; text-align: center; }
+.wanted .who b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wanted .who small { color: var(--muted); }
+.wanted .bounty { font: 700 16px var(--font-display); color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Trees */
+.trees { display: flex; flex-wrap: wrap; gap: 8px; }
+.trees a { display: block; border-radius: 9px; }
+.trees a:hover .pic { border-color: var(--leaf); }
+.trees .pic { width: 44px; height: 44px; }
+
+/* Sections */
+.sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .sections { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .sections { grid-template-columns: 1fr; } }
+.sections a { display: grid; gap: 2px; text-decoration: none; color: var(--text); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; transition: border-color .15s, transform .15s; }
+.sections a:hover { border-color: var(--leaf); transform: translateY(-1px); }
+.sections b { font: 700 17px var(--font-display); }
+.sections small { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .sections a { transition: none; } .sections a:hover { transform: none; } }
+.empty { color: var(--muted); margin: 0; }
+footer { color: var(--muted); font-size: 13px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+{% set active = "home" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <header class="hero">
+    <h1>Trees in <span>Space</span></h1>
+    <p class="sub" id="tagline">Halo Infinite game nights since 2021 🌴🚀</p>
+    <div class="tiles" id="tiles" hidden></div>
+  </header>
+
+  <section id="night-box" hidden></section>
+
+  <div class="duo">
+    <section class="panel" id="month-box">
+      <h2><a href="/calendar" id="month-title">This month</a></h2>
+      <div class="mgrid" id="mgrid"></div>
+      <p class="mtot" id="mtot"></p>
+    </section>
+    <section class="panel">
+      <h2><a href="/most-wanted">🤠 Most Wanted</a></h2>
+      <ol class="wanted" id="wanted"></ol>
+    </section>
+  </div>
+
+  <section class="panel" id="trees-box">
+    <h2><a href="/members" id="trees-title">The Trees</a></h2>
+    <div class="trees" id="trees"></div>
+  </section>
+
+  <nav class="sections" aria-label="Sections">
+    <a href="/calendar"><b>📅 Calendar</b><small>Every game night, who came and the recap</small></a>
+    <a href="/most-wanted"><b>🤠 Most Wanted</b><small>Bounties on the rivals we keep meeting</small></a>
+    <a href="/wingmen"><b>🤝 Wingmen</b><small>Randoms on our side and the Honorary Trees</small></a>
+    <a href="/records"><b>🏆 Records</b><small>Best results per map and mode</small></a>
+    <a href="/members"><b>🌴 Members</b><small>Every Tree and their page</small></a>
+    <a href="/roles"><b>🎯 Roles</b><small>Roamers, anchors, objective and drivers</small></a>
+  </nav>
+
+  <footer id="foot"></footer>
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => Number(n || 0).toLocaleString("en-US");
+const player = gt => "/player/" + encodeURIComponent(gt);
+const initials = gt => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
+function pic(gt, url) {
+  const ini = esc(initials(gt));
+  if (!url) return `<span class="pic initials" aria-hidden="true">${ini}</span>`;
+  return `<img class="pic" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${ini}"
+    onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'pic initials', textContent: this.dataset.i}))">`;
+}
+const rec = r => `<span class="w">${r.wins}W</span> - <span class="l">${r.losses}L</span>` + (r.ties ? ` - <span class="t">${r.ties}T</span>` : "");
+const pct = r => { const g = r.wins + r.losses + r.ties; return g ? Math.round(100 * r.wins / g) + "%" : "—"; };
+
+// ---- hero: all-time numbers ----
+const T = DATA.trees;
+if (T && T.nights) {
+  const since = T.first_night ? new Date(T.first_night + "T12:00:00").getFullYear() : null;
+  if (since) $("tagline").textContent = `Halo Infinite game nights since ${since} 🌴🚀`;
+  $("tiles").innerHTML = [
+    [num(T.members.length), "Trees", "/members"],
+    [num(T.nights), "game nights", "/calendar"],
+    [num(T.games), "group games", "/calendar"],
+    [pct(T), "games won", "/calendar"],
+  ].map(([b, s, h]) => `<a class="tile" href="${h}"><b>${b}</b><small>${s}</small></a>`).join("");
+  $("tiles").hidden = false;
+}
+
+// ---- last night (or tonight, live) ----
+const N = DATA.last_night;
+if (N) {
+  const a = N.awards || {};
+  const aw = [];
+  if (a.mvp) aw.push(`<li>👑 MVP <a href="${player(a.mvp.gamertag)}">${esc(a.mvp.gamertag)}</a> <small>${num(a.mvp.score_pg)} score/game</small></li>`);
+  if (a.improved) aw.push(`<li>📈 Most improved <a href="${player(a.improved.gamertag)}">${esc(a.improved.gamertag)}</a></li>`);
+  if (a.duo) aw.push(`<li>🤝 Best duo ${a.duo.gamertags.map(g => `<a href="${player(g)}">${esc(g)}</a>`).join(" + ")}</li>`);
+  const faces = N.attendance.map(p => `<a href="${player(p.gamertag)}" title="${esc(p.gamertag)} · ${p.games} game${p.games === 1 ? "" : "s"}">${pic(p.gamertag, p.gamerpic)}</a>`).join("");
+  $("night-box").className = "panel night";
+  $("night-box").innerHTML = `
+    <div class="night-top">
+      <div>
+        <h2>${N.live ? "Tonight" : "Last night played"}</h2>
+        <p class="night-title">${esc(N.title)}${N.live ? '<span class="live">Live</span>' : ""}</p>
+      </div>
+      <div class="rec" aria-label="${N.wins} wins, ${N.losses} losses, ${N.ties} ties">${rec(N)}</div>
+    </div>
+    ${aw.length ? `<ul class="awards">${aw.join("")}</ul>` : ""}
+    <div class="faces">${faces}</div>
+    <a class="more" href="/night/${esc(N.date)}">${N.games} group game${N.games === 1 ? "" : "s"} · see the night →</a>`;
+  $("night-box").hidden = false;
+}
+
+// ---- this month ----
+const M = DATA.month;
+if (M) {
+  $("month-title").textContent = "📅 " + M.title;
+  const dows = ["S", "M", "T", "W", "T", "F", "S"];
+  let html = dows.map(d => `<div class="dow" aria-hidden="true">${d}</div>`).join("");
+  html += `<div class="d blank"></div>`.repeat((M.first_weekday + 1) % 7);   // weeks start on Sunday
+  for (const d of M.days) {
+    const cls = ["d", d.level ? "l" + d.level : "", d.today ? "today" : "", d.future ? "future" : ""].join(" ");
+    html += d.games
+      ? `<a class="${cls}" href="/night/${d.date}" title="${d.date}: ${d.games} group game${d.games === 1 ? "" : "s"}">${d.day}</a>`
+      : `<div class="${cls}">${d.day}</div>`;
+  }
+  $("mgrid").innerHTML = html;
+  const t = M.totals;
+  $("mtot").innerHTML = t.nights
+    ? `${t.nights} night${t.nights === 1 ? "" : "s"} · ${t.games} games · ${rec(t)}`
+    : "No game nights yet this month.";
+} else {
+  $("mgrid").outerHTML = `<p class="empty">The calendar is unavailable right now.</p>`;
+}
+
+// ---- Most Wanted top 3 ----
+const W = DATA.wanted || [];
+$("wanted").innerHTML = W.length
+  ? W.map((c, i) => `<li><a href="/most-wanted" title="${esc(c.label_text || "")}">
+      <span class="rank">${i + 1}</span>${pic(c.gamertag, c.gamerpic)}
+      <span class="who"><b>${esc(c.gamertag)}${c.declared ? " ⭐" : ""}</b><small>${esc(c.record)}${c.label_text ? " · " + esc(c.label_text) : ""}</small></span>
+      <span class="bounty">${num(c.bounty)} cR</span></a></li>`).join("")
+  : `<li class="empty">No outlaws on the board yet.</li>`;
+
+// ---- the Trees ----
+if (T && T.members.length) {
+  $("trees-title").textContent = `🌴 The Trees (${T.members.length})`;
+  $("trees").innerHTML = T.members.map(m => `<a href="${player(m.gamertag)}" title="${esc(m.gamertag)}${m.recent_nights ? ` · ${m.recent_nights} night${m.recent_nights === 1 ? "" : "s"} in the last 30 days` : ""}">${pic(m.gamertag, m.gamerpic)}</a>`).join("");
+} else {
+  $("trees-box").hidden = true;
+}
+
+$("foot").textContent = DATA.database
+  ? `Updated ${DATA.updated}` + (DATA.errors.length ? ` · some parts are unavailable right now (${DATA.errors.join(", ")})` : "")
+  : "Live stats are unavailable right now 🌴🔥 the sections above still work.";
+</script>
+</body>
+</html>

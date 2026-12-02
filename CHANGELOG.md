@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### New home page (2 Dec 2026)
+- **`/` is now a home page** instead of the records: the last night played (or tonight, live) with its record, awards and who came; this month's calendar; the top 3 Most Wanted bounties; the Trees with their gamerpics (most nights in the last 30 days first); all-time nights, group games and win %; and a card for every section. JSON at `/api/home`.
+- **Records moved to `/records`** (same page; "Records" in the top bar points there). `/api/records` does not change.
+- Reads only the database and the stored Most Wanted snapshot (no Google Sheets, no Halo), cached 2 minutes. Each part loads on its own: if one fails the rest still shows, and without a database the page still renders its links (it used to answer 503 when the sheet failed).
+
 ### Faster Most Wanted page (1 Dec 2026)
 - **/most-wanted, /blacklist and `wanted!` read a stored snapshot** (new table `site_snapshots`, migration 009) instead of rebuilding a year of encounters on every visit. The snapshot is written by the Most Wanted refresh after the night ingestion and the backfills, so the data changes exactly when it did before. Without a snapshot (first deploy) the board is built live, as before.
 ### iam!: new people become Trees (1 Dec 2026)

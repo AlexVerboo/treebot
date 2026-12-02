@@ -797,6 +797,26 @@ def night_range():
                                   "WHERE games > 0").fetchone())
 
 
+def home_overview(recent_since):
+    """For the home page: {"members": [{gamertag, gamerpic, recent_nights}], "nights", "games",
+    "wins", "losses", "ties", "first_night"}. Active members, most nights since `recent_since`
+    first."""
+    with connection() as conn:
+        members = conn.execute(
+            "SELECT p.gamertag, p.gamerpic, count(a.night_date) FILTER (WHERE a.night_date >= %s) "
+            "FROM players p LEFT JOIN night_attendance a ON a.xuid = p.xuid WHERE p.active "
+            "GROUP BY p.xuid, p.gamertag, p.gamerpic ORDER BY 3 DESC, lower(p.gamertag)",
+            (recent_since,)).fetchall()
+        n, games, wins, losses, ties, first = conn.execute(
+            "SELECT count(*), coalesce(sum(games), 0), coalesce(sum(wins), 0), "
+            "coalesce(sum(losses), 0), coalesce(sum(ties), 0), min(night_date) "
+            "FROM game_nights WHERE games > 0").fetchone()
+    return {"members": [{"gamertag": gt, "gamerpic": pic or "", "recent_nights": r}
+                        for gt, pic, r in members],
+            "nights": n, "games": int(games), "wins": int(wins), "losses": int(losses),
+            "ties": int(ties), "first_night": first}
+
+
 def nights_played(xuid, since_date):
     with connection() as conn:
         return conn.execute("SELECT count(*) FROM night_attendance WHERE xuid = %s "
