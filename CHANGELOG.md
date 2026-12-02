@@ -3,7 +3,7 @@
 ## 2.0.0 (in development)
 
 ### Logo, installable site and the bottom banner (2 Dec 2026)
-- **Logo:** a tree on a little green world with a ringed planet. Six trees (palm, pine, oak, cherry, baobab, maple; `static/logos/`, built by `make_logos.py`), one at random on every page load in the top bar and on the home page (same tree on both). The favicon and app icon stay the palm (`static/logo.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`): phones keep one fixed icon.
+- **Logo:** a tree on a little green world with a ringed planet. Six trees (palm, pine, oak, cherry, baobab, maple; `static/logos/`, built by `make_logos.py`), one at random on every page load in the browser tab (favicon), the top bar and the home page (the same tree in all three). `favicon.ico` (fallback for browsers without SVG favicons) and the app icon stay the palm (`static/logo.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`): phones keep one fixed icon.
 - **The site installs like an app:** `/manifest.webmanifest` (standalone, night-sky theme, shortcuts to Calendar / Most Wanted / Records) and the Apple tags on every page (`_head.html`).
 - **Bottom banner on every page** (`_sitefoot.html`): three compact tiles on one row, also on phones. **Get the app** (one tap opens the browser's own install prompt where it offers one; elsewhere a guide with illustrated steps for iPhone / iPad, Android and computers, opening on the visitor's device; inside the installed app it becomes "Share the app"), **Suggestions** and **Snake Magic**. The Snake Magic promo and the Suggestion Box left the top of the records page.
 

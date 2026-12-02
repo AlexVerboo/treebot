@@ -55,3 +55,4 @@ def test_random_logo(monkeypatch):
     monkeypatch.setattr(random, "choice", lambda seq: "oak")
     html = bot.app.test_client().get("/").get_data(as_text=True)
     assert html.count('src="/static/logos/oak.svg"') == 2      # top bar + hero, same tree
+    assert '<link rel="icon" href="/static/logos/oak.svg" type="image/svg+xml">' in html   # tab icon too
