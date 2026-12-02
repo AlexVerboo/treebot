@@ -1,6 +1,6 @@
 {#- Site-wide top bar: the site title (always links home), the search box and the main pages.
     Include with: {% set active = "members" %}{% include "_sitebar.html" %}
-    Links: only Members, Calendar, Roles and Halo 5 (the rest are on the home page cards).
+    Links: only Members, Calendar and Roles (the rest are on the home page cards).
     Uses the page's own CSS variables (--sky, --line, --leaf, --muted, --font-display).
     Search: /api/search (search.py) while typing; arrows + Enter, Esc closes, "/" focuses. -#}
 <style>
@@ -69,7 +69,6 @@
       <a href="/members"{% if active == "members" %} aria-current="page"{% endif %}>Members</a>
       <a href="/calendar"{% if active == "calendar" %} aria-current="page"{% endif %}>Calendar</a>
       <a href="/roles"{% if active == "roles" %} aria-current="page"{% endif %}>Roles</a>
-      <a href="/halo5"{% if active == "halo5" %} aria-current="page"{% endif %}>Halo 5</a>
     </div>
   </div>
 </div>
