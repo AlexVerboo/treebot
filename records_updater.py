@@ -365,9 +365,7 @@ def _save_xuid_cache(found):
 
 
 async def resolve_members(client):
-    rows = sheets._values(sheets.MEMBERS_SHEET, use_cache=False)
-    gamertags = [r[sheets.COL_GAMERTAG].strip() for r in rows
-                 if len(r) > sheets.COL_GAMERTAG and r[sheets.COL_GAMERTAG].strip()]
+    gamertags = sheets.member_gamertags(use_cache=False)
     cache = _xuid_cache()
     members = {cache[gt.lower()]: gt for gt in gamertags if gt.lower() in cache}
     pending = [gt for gt in gamertags if gt.lower() not in cache]

@@ -29,15 +29,19 @@ RECORD_SHEETS = {
 
 MEMBERS_SHEET = "Trees in Space Members"
 IMAGES_SHEET = "Images"
-DAYS_OFF_SHEET = "Unofficial Medals"
 ROLES_SHEET = "Roles"
 PLAYER_STATS_SHEET = "Player Stats"
 
-# Columnas (base 0) en la hoja de miembros
-COL_PROFILE_URL = 9    # J
-COL_GAMERTAG = 27      # AB
-COL_GROUPME_NAME = 28  # AC
-COL_GROUPME_ID = 29    # AD
+# Hoja de miembros. Formato nuevo: una fila de encabezados con estos nombres (en cualquier
+# columna y orden). Formato viejo (sin encabezados): gamertag en AB, nombre de GroupMe en AC,
+# ID de GroupMe en AD y perfil de Halo Tracker en J. members_layout() detecta cuál es.
+MEMBER_HEADERS = {
+    "gamertag": ("gamertag",),
+    "groupme_name": ("groupme name", "groupme", "nombre en groupme"),
+    "groupme_id": ("groupme id", "id de groupme"),
+    "profile": ("halo tracker", "profile", "profile url", "perfil"),
+}
+LEGACY_MEMBER_COLS = {"gamertag": 27, "groupme_name": 28, "groupme_id": 29, "profile": 9}
 
 _client = None
 _book = None
@@ -142,24 +146,60 @@ def _parse_records(rows):
     return out
 
 
+def members_layout(rows):
+    """(columnas, índice de la primera fila de datos). Con una fila de encabezados que tenga
+    "Gamertag" y "GroupMe ID" en las primeras 5 filas usa esos nombres; si no, el formato
+    viejo (AB/AC/AD/J, datos desde la fila 1)."""
+    for i, row in enumerate(rows[:5]):
+        header = [_clean(h).lower() for h in row]
+        cols = {}
+        for key, names in MEMBER_HEADERS.items():
+            for j, h in enumerate(header):
+                if h in names:
+                    cols[key] = j
+                    break
+        if "gamertag" in cols and "groupme_id" in cols:
+            return cols, i + 1
+    return dict(LEGACY_MEMBER_COLS), 0
+
+
+def member_rows(rows):
+    """Filas de la hoja de miembros -> [{gamertag, groupme_name, groupme_id, profile, row}]
+    (row = número de fila en la hoja, base 1). Se saltan las filas sin gamertag."""
+    cols, start = members_layout(rows)
+
+    def cell(r, key):
+        j = cols.get(key)
+        return _clean(r[j]) if j is not None and j < len(r) else ""
+    out = []
+    for i, r in enumerate(rows[start:], start=start + 1):
+        gt = cell(r, "gamertag")
+        if gt:
+            out.append({"gamertag": gt, "groupme_name": cell(r, "groupme_name"),
+                        "groupme_id": cell(r, "groupme_id"), "profile": cell(r, "profile"),
+                        "row": i})
+    return out
+
+
+def member_gamertags(use_cache=True):
+    """Gamertags de la hoja de miembros, en orden."""
+    return [m["gamertag"] for m in member_rows(_values(MEMBERS_SHEET, use_cache=use_cache))]
+
+
+def _profiles(members):
+    return [m["profile"] for m in members if m["profile"].startswith("http")]
+
+
 def get_records(kind="btb"):
     return _parse_records(_values(RECORD_SHEETS[kind]))
 
 
 def get_members():
     """Lista pública de miembros: solo gamertag y perfil (sin IDs de GroupMe)."""
-    rows = _values(MEMBERS_SHEET)
-    profiles = [_clean(r[COL_PROFILE_URL]) for r in rows[2:]
-                if len(r) > COL_PROFILE_URL and _clean(r[COL_PROFILE_URL]).startswith("http")]
-    members = []
-    for r in rows:
-        if len(r) > COL_GAMERTAG and _clean(r[COL_GAMERTAG]):
-            gt = _clean(r[COL_GAMERTAG])
-            members.append({
-                "gamertag": gt,
-                "profile": _profile_for(gt, profiles),
-            })
-    return members
+    rows = member_rows(_values(MEMBERS_SHEET))
+    profiles = _profiles(rows)
+    return [{"gamertag": m["gamertag"], "profile": _profile_for(m["gamertag"], profiles)}
+            for m in rows]
 
 
 def _optional_values(sheet_name, raw=False):
@@ -351,14 +391,11 @@ def random_image():
 
 
 def personal_stats(sender_id):
-    rows = _values(MEMBERS_SHEET)
-    gamertag = None
-    for r in rows:
-        if len(r) > COL_GROUPME_ID and _clean(r[COL_GROUPME_ID]) == str(sender_id):
-            gamertag = _clean(r[COL_GAMERTAG])
-            break
+    rows = member_rows(_values(MEMBERS_SHEET))
+    gamertag = next((m["gamertag"] for m in rows if m["groupme_id"] == str(sender_id)), None)
     if not gamertag:
-        return "I dont see your name on the Stats list. Tell my boss to update his shit.... NEXT!!!"
+        return ("I don't know who you are yet 🌲 Reply iam! <your Xbox gamertag> "
+                "and I'll link your stats.")
 
     # Stats de por vida de matchmaking (hoja "Player Stats", la llena el workflow diario)
     stats, updated = get_player_stats()
@@ -367,8 +404,7 @@ def personal_stats(sender_id):
     if row:
         return _format_personal_stats(gamertag, row, updated)
 
-    profile = _profile_for(gamertag, [_clean(r[COL_PROFILE_URL]) for r in rows[2:]
-                                      if len(r) > COL_PROFILE_URL])
+    profile = _profile_for(gamertag, _profiles(rows))
     return (f"I don't have stats for {gamertag} yet (they update once a day). "
             f"Check your profile here: {profile}")
 
@@ -404,18 +440,67 @@ def _format_personal_stats(gamertag, row, updated):
     return out
 
 
-def days_off():
-    lines = [_clean(r[0]) for r in _values(DAYS_OFF_SHEET) if r and _clean(r[0])]
-    return "\n".join(lines) if lines else "No days off registered."
+# ------------------------------
+# iam!: ligar a alguien de GroupMe con su gamertag
+# ------------------------------
+GAMERTAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 #]{0,19}$")
+
+
+def _gt_key(gt):
+    return (gt or "").lower().replace(" ", "")
+
+
+def plan_identity(members, sender_id, gamertag):
+    """Qué hacer con "iam! <gamertag>" (sin tocar la hoja). members: member_rows().
+    Devuelve (acción, miembro o gamertag):
+      "already"      ya estaba ligado a ese gamertag
+      "linked_other" su ID ya está ligado a OTRO gamertag (no se cambia solo)
+      "taken"        ese gamertag ya tiene OTRO ID de GroupMe (no se cambia solo)
+      "link"         es miembro sin ID: hay que escribir su ID
+      "did_you_mean" no es miembro pero se parece mucho a uno sin ID
+      "new"          no es miembro: se agrega (Add member)"""
+    sid = str(sender_id)
+    mine = next((m for m in members if m["groupme_id"] == sid), None)
+    if mine:
+        same = _gt_key(mine["gamertag"]) == _gt_key(gamertag)
+        return ("already" if same else "linked_other"), mine
+    match = next((m for m in members if _gt_key(m["gamertag"]) == _gt_key(gamertag)), None)
+    if match:
+        return ("taken" if match["groupme_id"] else "link"), match
+    free = {_gt_key(m["gamertag"]): m for m in members if not m["groupme_id"]}
+    close = difflib.get_close_matches(_gt_key(gamertag), list(free), n=1, cutoff=0.85)
+    if close:
+        return "did_you_mean", free[close[0]]
+    return "new", gamertag
+
+
+def link_groupme(member_row, sender_id, groupme_name):
+    """Escribe el ID y el nombre de GroupMe en la fila del miembro."""
+    ws = _get_book().worksheet(MEMBERS_SHEET)
+    cols, _start = members_layout(ws.get_all_values())
+    ws.update_cell(member_row, cols["groupme_id"] + 1, str(sender_id))
+    if groupme_name:
+        ws.update_cell(member_row, cols["groupme_name"] + 1, groupme_name.strip())
+    _cache.pop((MEMBERS_SHEET, False), None)
+
+
+def identify(sender_id, groupme_name, gamertag):
+    """iam!: decide y, si toca, liga en la hoja. Devuelve (acción, gamertag del miembro)."""
+    members = member_rows(_values(MEMBERS_SHEET, use_cache=False))
+    action, who = plan_identity(members, sender_id, gamertag)
+    if action == "link":
+        link_groupme(who["row"], sender_id, groupme_name)
+    return action, (who["gamertag"] if isinstance(who, dict) else who)
 
 
 def update_name(old_name, new_name):
-    """Cuando GroupMe avisa 'X changed name to Y', actualiza la columna AC."""
+    """Cuando GroupMe avisa 'X changed name to Y', actualiza la columna del nombre de GroupMe."""
     ws = _get_book().worksheet(MEMBERS_SHEET)
-    col = ws.col_values(COL_GROUPME_NAME + 1)
-    for i, value in enumerate(col, start=1):
-        if _clean(value).lower() == old_name.strip().lower():
-            ws.update_cell(i, COL_GROUPME_NAME + 1, new_name.strip())
+    rows = ws.get_all_values()
+    cols, _start = members_layout(rows)
+    for m in member_rows(rows):
+        if m["groupme_name"].lower() == old_name.strip().lower():
+            ws.update_cell(m["row"], cols["groupme_name"] + 1, new_name.strip())
             _cache.pop((MEMBERS_SHEET, False), None)
             return f"I will update {old_name} to {new_name}"
     return "For starters, I dont know who you are, you may want to add your name to the list"
