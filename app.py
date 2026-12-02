@@ -17,6 +17,7 @@ from flask import Flask, request, jsonify, render_template
 
 import alerts
 import calendar_page
+import home as home_page
 import most_wanted
 import wingmen
 import db
@@ -311,6 +312,17 @@ def site_data():
 
 @app.route("/", methods=['GET'])
 def home():
+    """Home page: last night, this month, Most Wanted top 3 and the Trees (home.py)."""
+    return render_template("home.html", data_json=_json_for_page(home_page.home_data()))
+
+
+@app.route("/api/home", methods=['GET'])
+def api_home():
+    return jsonify(json.loads(json.dumps(home_page.home_data(), default=str)))
+
+
+@app.route("/records", methods=['GET'])
+def records_page():
     try:
         data = site_data()
     except Exception as e:
