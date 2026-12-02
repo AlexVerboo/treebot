@@ -7,6 +7,14 @@ on:
         description: "Gamertag de Xbox del miembro nuevo"
         required: true
         type: string
+      groupme_id:
+        description: "ID de GroupMe (lo llena el bot con iam!; opcional)"
+        default: ""
+        type: string
+      groupme_name:
+        description: "Nombre en GroupMe (lo llena el bot con iam!; opcional)"
+        default: ""
+        type: string
       backfill_days:
         description: "Días de historial a guardar en la base de datos"
         default: "90"
@@ -23,9 +31,12 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements-updater.txt
       - name: Agregar a la hoja
-        run: python add_member.py "$GAMERTAG"
+        run: python add_member.py "$GAMERTAG" --groupme-id "$GROUPME_ID" --groupme-name "$GROUPME_NAME"
         env:
           GAMERTAG: ${{ inputs.gamertag }}
+          GROUPME_ID: ${{ inputs.groupme_id }}
+          GROUPME_NAME: ${{ inputs.groupme_name }}
+          GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
           GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}

@@ -394,7 +394,8 @@ def personal_stats(sender_id):
     rows = member_rows(_values(MEMBERS_SHEET))
     gamertag = next((m["gamertag"] for m in rows if m["groupme_id"] == str(sender_id)), None)
     if not gamertag:
-        return "I dont see your name on the Stats list. Tell my boss to update his shit.... NEXT!!!"
+        return ("I don't know who you are yet 🌲 Reply iam! <your Xbox gamertag> "
+                "and I'll link your stats.")
 
     # Stats de por vida de matchmaking (hoja "Player Stats", la llena el workflow diario)
     stats, updated = get_player_stats()
@@ -437,6 +438,59 @@ def _format_personal_stats(gamertag, row, updated):
         out += (f"\nYour page (30-day trend, best duos, maps to work on): "
                 f"{base}/player/{quote(gamertag)}")
     return out
+
+
+# ------------------------------
+# iam!: ligar a alguien de GroupMe con su gamertag
+# ------------------------------
+GAMERTAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 #]{0,19}$")
+
+
+def _gt_key(gt):
+    return (gt or "").lower().replace(" ", "")
+
+
+def plan_identity(members, sender_id, gamertag):
+    """Qué hacer con "iam! <gamertag>" (sin tocar la hoja). members: member_rows().
+    Devuelve (acción, miembro o gamertag):
+      "already"      ya estaba ligado a ese gamertag
+      "linked_other" su ID ya está ligado a OTRO gamertag (no se cambia solo)
+      "taken"        ese gamertag ya tiene OTRO ID de GroupMe (no se cambia solo)
+      "link"         es miembro sin ID: hay que escribir su ID
+      "did_you_mean" no es miembro pero se parece mucho a uno sin ID
+      "new"          no es miembro: se agrega (Add member)"""
+    sid = str(sender_id)
+    mine = next((m for m in members if m["groupme_id"] == sid), None)
+    if mine:
+        same = _gt_key(mine["gamertag"]) == _gt_key(gamertag)
+        return ("already" if same else "linked_other"), mine
+    match = next((m for m in members if _gt_key(m["gamertag"]) == _gt_key(gamertag)), None)
+    if match:
+        return ("taken" if match["groupme_id"] else "link"), match
+    free = {_gt_key(m["gamertag"]): m for m in members if not m["groupme_id"]}
+    close = difflib.get_close_matches(_gt_key(gamertag), list(free), n=1, cutoff=0.85)
+    if close:
+        return "did_you_mean", free[close[0]]
+    return "new", gamertag
+
+
+def link_groupme(member_row, sender_id, groupme_name):
+    """Escribe el ID y el nombre de GroupMe en la fila del miembro."""
+    ws = _get_book().worksheet(MEMBERS_SHEET)
+    cols, _start = members_layout(ws.get_all_values())
+    ws.update_cell(member_row, cols["groupme_id"] + 1, str(sender_id))
+    if groupme_name:
+        ws.update_cell(member_row, cols["groupme_name"] + 1, groupme_name.strip())
+    _cache.pop((MEMBERS_SHEET, False), None)
+
+
+def identify(sender_id, groupme_name, gamertag):
+    """iam!: decide y, si toca, liga en la hoja. Devuelve (acción, gamertag del miembro)."""
+    members = member_rows(_values(MEMBERS_SHEET, use_cache=False))
+    action, who = plan_identity(members, sender_id, gamertag)
+    if action == "link":
+        link_groupme(who["row"], sender_id, groupme_name)
+    return action, (who["gamertag"] if isinstance(who, dict) else who)
 
 
 def update_name(old_name, new_name):

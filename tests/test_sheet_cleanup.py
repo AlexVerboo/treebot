@@ -50,7 +50,7 @@ def test_members_and_mystats_with_headers(monkeypatch):
     assert members[1]["profile"].endswith("/xbl/Verlock/overview")
     assert sheets.member_gamertags() == ["Hidan MX", "Verlock", "Twiz Halo"]
     assert "Hidan MX" in sheets.personal_stats("96917940")
-    assert "Stats list" in sheets.personal_stats("1")
+    assert "iam!" in sheets.personal_stats("1")
 
 
 def test_update_name_writes_the_groupme_column(monkeypatch):

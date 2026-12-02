@@ -2,6 +2,12 @@
 
 ## 2.0.0 (in development)
 
+### iam!: new people become Trees (1 Dec 2026)
+- **`iam! <gamertag>`** links whoever writes it in GroupMe to their gamertag in the Members sheet (GroupMe ID and name), so `mystats!` works for them. If the gamertag isn't a member yet, the bot starts **Add member** (Xbox check, Members + Roles, 90 days of games): being in the chat is what makes you a Tree. Add member then says in GroupMe how it went.
+- **Never overwrites:** a gamertag already linked to another GroupMe ID, or a GroupMe ID already linked to another gamertag, is left alone and reported in #bot-alerts. A typo close to an unlinked member gets "Did you mean ...?".
+- **Asks only when it makes sense:** a welcome when GroupMe says someone joined or was added, and `mystats!` from someone unknown answers with how to use `iam!`. No messages on normal chat.
+- Add member workflow: new optional inputs `groupme_id` and `groupme_name` (the bot fills them).
+
 ### Cleaner Google Sheet and the 69 Club (1 Dec 2026)
 - **Members sheet read by its headers.** "Trees in Space Members" can now be a plain table with `Gamertag`, `GroupMe name`, `GroupMe ID` and `Halo Tracker` columns (any order). Without that header row the old layout (AB/AC/AD, profile in J) still works, so the sheet can be switched after this deploy. Used by `mystats!`, name changes, Add member, the daily job, ingestion and the members list.
 - **`daysoff!` removed** (and the "Unofficial Medals" sheet is no longer read).
