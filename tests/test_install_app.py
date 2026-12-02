@@ -36,6 +36,7 @@ def test_every_page_has_icons_and_bottom_banner(monkeypatch):
         assert 'rel="apple-touch-icon"' in html, path
         assert 'id="sf-app"' in html and 'id="sf-dialog"' in html, path
         assert "https://snakemagic.com" in html and "suggestion-box.jpg" in html, path
+        assert 'id="sf-sugg-dlg"' in html, path                 # Suggestion Box opens in-page (app has no back)
         assert html.count("https://snakemagic.com") == 1, path      # only the banner button
 
 

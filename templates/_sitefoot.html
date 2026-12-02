@@ -62,6 +62,10 @@
 .sf-why { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0 18px 12px; list-style: none; color: var(--muted, #8d9bb5); font-size: 13px; }
 .sf-k { font: 600 12px var(--font-display, system-ui, sans-serif); color: var(--text, #e6ecf5); background: var(--panel, #131e33);
   border: 1px solid var(--line, #24324f); border-radius: 6px; padding: 0 6px; white-space: nowrap; }
+.sf-sugg-dlg { width: auto; max-width: calc(100vw - 24px); }
+.sf-sugg-dlg img { display: block; width: min(470px, calc(100vw - 24px)); height: auto; max-height: calc(100dvh - 120px); object-fit: contain; }
+.sf-sugg-dlg .sf-dh { padding: 12px 14px; }
+.sitefoot .sf-sugg-dlg .sf-dh h2 { font-size: 17px; }
 </style>
 <div class="sitefoot" role="contentinfo">
   <div class="sf-in">
@@ -69,7 +73,7 @@
       <img class="sf-ic" src="{{ url_for('static', filename='icon-192.png') }}" alt="" width="32" height="32">
       <span class="sf-tx"><b id="sf-app-title">Get the app</b><small id="sf-app-text">Add it to your home screen</small></span>
     </button>
-    <a class="sf-tile" href="{{ url_for('static', filename='suggestion-box.jpg') }}" target="_blank" rel="noopener">
+    <a class="sf-tile" id="sf-sugg" href="{{ url_for('static', filename='suggestion-box.jpg') }}" target="_blank" rel="noopener" aria-haspopup="dialog">
       <span class="sf-ic" aria-hidden="true">📬</span>
       <span class="sf-tx"><b>Suggestions</b><small>Every idea is carefully reviewed</small></span>
     </a>
@@ -82,6 +86,14 @@
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs><pattern id="sfLogoPat" patternContentUnits="objectBoundingBox" width="1" height="1"><image href="{{ url_for('static', filename='icon-192.png') }}" width="1" height="1" preserveAspectRatio="none"/></pattern></defs>
   </svg>
+  <!-- Suggestion Box: the joke opens here, on top of the page, so the installed app (no back button) can close it. -->
+  <dialog class="sf-dialog sf-sugg-dlg" id="sf-sugg-dlg" aria-labelledby="sf-sugg-title">
+    <div class="sf-dh">
+      <h2 id="sf-sugg-title">📬 Suggestion Box</h2>
+      <button class="sf-x" type="button" id="sf-sugg-close" aria-label="Close">✕</button>
+    </div>
+    <img id="sf-sugg-img" alt="Your suggestion has been carefully reviewed." width="470" height="608">
+  </dialog>
   <dialog class="sf-dialog" id="sf-dialog" aria-labelledby="sf-d-title">
     <div class="sf-dh">
       <img src="{{ url_for('static', filename='icon-192.png') }}" alt="">
@@ -248,6 +260,27 @@
     </div>
   </dialog>
 </div>
+<script>
+// Suggestion Box: show the image in a dialog instead of a new tab (in the installed app a new
+// "tab" replaces the site and there is no way back). Back button / gesture also closes it.
+(() => {
+  const link = document.getElementById("sf-sugg"), dlg = document.getElementById("sf-sugg-dlg");
+  const img = document.getElementById("sf-sugg-img");
+  if (!link || !dlg || typeof dlg.showModal !== "function") return;   // old browsers keep the plain link
+  let pushed = false;
+  link.addEventListener("click", e => {
+    e.preventDefault();
+    if (!img.src) img.src = link.href;
+    dlg.showModal();
+    history.pushState({sfSugg: true}, "");
+    pushed = true;
+  });
+  dlg.addEventListener("close", () => { if (pushed) { pushed = false; history.back(); } });
+  window.addEventListener("popstate", () => { if (dlg.open) { pushed = false; dlg.close(); } });
+  document.getElementById("sf-sugg-close").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });   // click outside
+})();
+</script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
