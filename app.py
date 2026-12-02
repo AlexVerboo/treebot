@@ -192,8 +192,6 @@ def cmd_mystats(sender_id):
     return send_message(sheets.personal_stats(sender_id))
 
 @safe
-
-@safe
 def cmd_changed_name(text):
     m = re.match(r"^(.*) changed name to (.*)$", text.strip())
     if m:
