@@ -165,7 +165,6 @@ def test_sync_history_and_page(database, png):
     web = bot.app.test_client()
     r = web.get("/halo5")
     assert r.status_code == 200 and b"Where it all began" in r.data
-    assert b'href="/halo5" aria-current="page"' in r.data
     api_json = web.get("/api/halo5").get_json()
     assert api_json["totals"]["group_games"] == 30
     img = web.get("/halo5/img/1/spartan.png")
@@ -204,7 +203,10 @@ def test_page_without_database(monkeypatch):
     assert web.get("/halo5/img/1/spartan.png").status_code == 404
 
 
-def test_sitebar_and_home_link_to_halo5(monkeypatch):
+def test_home_card_links_to_halo5_top_bar_does_not(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    import re
     html = bot.app.test_client().get("/").get_data(as_text=True)
-    assert html.count('href="/halo5"') >= 2           # top bar + home card
+    links = re.search(r'<div class="links">(.*?)</div>', html, re.S).group(1)
+    assert "/halo5" not in links                      # light top bar (PR #28)
+    assert html.count('href="/halo5"') == 1           # the home card
