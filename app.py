@@ -166,7 +166,7 @@ def cmd_wanted():
     if not db.enabled():
         return send_message("The bounty board is closed right now 🤠🌴")
     try:
-        board = most_wanted._cached("board", most_wanted.board)
+        board = most_wanted.wanted_board()
     except Exception as e:
         log(f"wanted!: {e!r}")
         alerts.send(f"`wanted!` failed: {type(e).__name__}: {str(e)[:200]}", key="wanted")

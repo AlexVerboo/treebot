@@ -2,6 +2,8 @@
 
 ## 2.0.0 (in development)
 
+### Faster Most Wanted page (1 Dec 2026)
+- **/most-wanted, /blacklist and `wanted!` read a stored snapshot** (new table `site_snapshots`, migration 009) instead of rebuilding a year of encounters on every visit. The snapshot is written by the Most Wanted refresh after the night ingestion and the backfills, so the data changes exactly when it did before. Without a snapshot (first deploy) the board is built live, as before.
 ### iam!: new people become Trees (1 Dec 2026)
 - **`iam! <gamertag>`** links whoever writes it in GroupMe to their gamertag in the Members sheet (GroupMe ID and name), so `mystats!` works for them. If the gamertag isn't a member yet, the bot starts **Add member** (Xbox check, Members + Roles, 90 days of games): being in the chat is what makes you a Tree. Add member then says in GroupMe how it went.
 - **Never overwrites:** a gamertag already linked to another GroupMe ID, or a GroupMe ID already linked to another gamertag, is left alone and reported in #bot-alerts. A typo close to an unlinked member gets "Did you mean ...?".

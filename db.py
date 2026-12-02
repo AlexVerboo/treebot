@@ -380,6 +380,22 @@ def honoraries():
     return out
 
 
+def save_snapshot(key, payload):
+    """Stores a precomputed page (site_snapshots, migration 009)."""
+    with connection() as conn, conn.transaction():
+        conn.execute("INSERT INTO site_snapshots (key, payload, built_at) VALUES (%s, %s, now()) "
+                     "ON CONFLICT (key) DO UPDATE SET payload = EXCLUDED.payload, "
+                     "built_at = now()", (key, _jsonb(payload)))
+
+
+def get_snapshot(key):
+    """The stored payload of that page, or None."""
+    with connection() as conn:
+        row = conn.execute("SELECT payload FROM site_snapshots WHERE key = %s",
+                           (key,)).fetchone()
+    return row[0] if row else None
+
+
 def nemeses():
     """Declared nemeses in sheet order: [{gamertag, xuid (str|None), alias, notes, declared_by,
     declared_on}]."""
