@@ -3,9 +3,9 @@
 ## 2.0.0 (in development)
 
 ### Logo, installable site and the bottom banner (2 Dec 2026)
-- **Logo:** a palm tree on a little green world with a ringed planet (`static/logo.svg`), in the top bar, on the home page and as the favicon / app icon (`favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`).
+- **Logo:** a tree on a little green world with a ringed planet. Six trees (palm, pine, oak, cherry, baobab, maple; `static/logos/`, built by `make_logos.py`), one at random on every page load in the top bar and on the home page (same tree on both). The favicon and app icon stay the palm (`static/logo.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`): phones keep one fixed icon.
 - **The site installs like an app:** `/manifest.webmanifest` (standalone, night-sky theme, shortcuts to Calendar / Most Wanted / Records) and the Apple tags on every page (`_head.html`).
-- **Bottom banner on every page** (`_sitefoot.html`): **Get the app** (the browser's own "Install app" prompt where it offers one; a "How to install" guide with illustrated steps for iPhone / iPad, Android and computers, opening on the visitor's device; "You're using the app" inside the installed app), the **Suggestion Box**, and a **Snake Magic** button. The Snake Magic promo and the Suggestion Box left the top of the records page.
+- **Bottom banner on every page** (`_sitefoot.html`): three compact tiles on one row, also on phones. **Get the app** (one tap opens the browser's own install prompt where it offers one; elsewhere a guide with illustrated steps for iPhone / iPad, Android and computers, opening on the visitor's device; inside the installed app it becomes "Share the app"), **Suggestions** and **Snake Magic**. The Snake Magic promo and the Suggestion Box left the top of the records page.
 
 ### Trees Roots (2 Dec 2026)
 - **`/roots`** (and `/api/roots`): the story of the group in Halo Infinite. All-time nights, group games and win %; every year with its record and a 12-month strip (each month opens in the calendar); **when each Tree joined** (first group night; those there in the launch week, 15–22 Nov 2021, show as "since launch"); milestones (first night stored, biggest night, longest run of nights in a row, nights #100 / #250 / #500 / #1000…); and nights per Tree per year.

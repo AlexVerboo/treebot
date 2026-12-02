@@ -34,7 +34,7 @@ def test_every_page_has_icons_and_bottom_banner(monkeypatch):
         html = web.get(path).get_data(as_text=True)
         assert '<link rel="manifest" href="/manifest.webmanifest">' in html, path
         assert 'rel="apple-touch-icon"' in html, path
-        assert 'id="sf-howto"' in html and 'id="sf-dialog"' in html, path
+        assert 'id="sf-app"' in html and 'id="sf-dialog"' in html, path
         assert "https://snakemagic.com" in html and "suggestion-box.jpg" in html, path
         assert html.count("https://snakemagic.com") == 1, path      # only the banner button
 
@@ -44,3 +44,14 @@ def test_records_page_lost_the_old_promo(monkeypatch):
                                                     "updated": "now"})
     html = bot.app.test_client().get("/records").get_data(as_text=True)
     assert 'class="promo"' not in html and 'class="suggest"' not in html
+
+
+def test_random_logo(monkeypatch):
+    import random
+    assert set(bot.LOGO_TREES) >= {"palm", "pine", "oak", "cherry", "baobab", "maple"}
+    for tree in bot.LOGO_TREES:
+        assert os.path.exists(os.path.join(STATIC, "logos", f"{tree}.svg"))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(random, "choice", lambda seq: "oak")
+    html = bot.app.test_client().get("/").get_data(as_text=True)
+    assert html.count('src="/static/logos/oak.svg"') == 2      # top bar + hero, same tree

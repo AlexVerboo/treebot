@@ -35,6 +35,20 @@ import snakemagic
 # ==============================
 app = Flask(__name__)
 
+# ===== Logo: a different tree on every page load (static/logos, built by make_logos.py) =====
+_LOGO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "logos")
+LOGO_TREES = sorted(f[:-4] for f in os.listdir(_LOGO_DIR) if f.endswith(".svg")) \
+    if os.path.isdir(_LOGO_DIR) else []
+
+
+@app.context_processor
+def _logo():
+    """logo_url: the same tree everywhere on one page, a random one on the next load."""
+    tree = random.choice(LOGO_TREES) if LOGO_TREES else None
+    return {"logo_url": f"/static/logos/{tree}.svg" if tree else "/static/logo.svg",
+            "logo_tree": tree or "palm"}
+
+
 GROUPME_API_URL = 'https://api.groupme.com/v3/bots/post'
 GROUPME_BOT_ID = os.getenv("GROUPME_BOT_ID")
 BOT_NAME = os.getenv("BOT_NAME", "Wild Palm Tree")
