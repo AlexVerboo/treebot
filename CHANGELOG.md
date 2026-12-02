@@ -2,6 +2,9 @@
 
 ## 2.0.0 (in development)
 
+### Get the app opens the guide first (2 Dec 2026)
+- The **Get the app** tile always opens the install guide (it used to jump straight to the browser's install prompt on Chrome / Android). Where the browser can install the site, the guide shows a green **Add to home screen** button at the top that opens that prompt; the illustrated steps stay below as the fallback.
+
 ### Logo, installable site and the bottom banner (2 Dec 2026)
 - **Logo:** a tree on a little green world with a ringed planet. Six trees (palm, pine, oak, cherry, baobab, maple; `static/logos/`, built by `make_logos.py`), one at random on every page load in the browser tab (favicon), the top bar and the home page (the same tree in all three). `favicon.ico` (fallback for browsers without SVG favicons) and the app icon stay the palm (`static/logo.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`): phones keep one fixed icon.
 - **The site installs like an app:** `/manifest.webmanifest` (standalone, night-sky theme, shortcuts to Calendar / Most Wanted / Records) and the Apple tags on every page (`_head.html`).

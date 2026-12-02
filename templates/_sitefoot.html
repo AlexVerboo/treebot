@@ -1,10 +1,9 @@
 {#- Site-wide bottom banner: three compact tiles on one row (get the app, Suggestion Box, Snake Magic).
     Include right before </body>: {% include "_sitefoot.html" %}
-    "Get the app": the site is installable (manifest.webmanifest + icons, see _head.html). Where the
-    browser offers it (Chrome / Edge / Android), "Install app" opens the browser's own prompt;
-    the "Get the app" tile opens it in one tap; everywhere else (iPhone, iPad, Firefox…) it opens the
-    manual steps per device, on the tab of the device in use. Inside the installed app it shares the
-    site instead.
+    "Get the app": the site is installable (manifest.webmanifest + icons, see _head.html). The tile
+    always opens the install guide first, on the tab of the device in use. Where the browser offers
+    its own install prompt (Chrome / Edge / Android), the guide also shows an "Add to home screen"
+    button that opens it. Inside the installed app the tile shares the site instead.
     Not a <footer>: several pages style `footer` themselves. -#}
 <style>
 .sitefoot { border-top: 1px solid var(--line, #24324f); background: color-mix(in srgb, var(--panel, #131e33) 55%, transparent); margin-top: 8px; }
@@ -31,7 +30,9 @@
   .sf-tile .sf-ic { width: 26px; height: 26px; font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .sf-tile { transition: none; } }
-.sf-install-now { margin: 0 18px 12px; }
+.sf-quick { margin: 0 18px 12px; padding: 10px 12px; border-radius: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  border: 1px solid var(--leaf, #5fd08a); background: color-mix(in srgb, var(--leaf, #5fd08a) 10%, var(--panel, #131e33)); }
+.sf-quick p { margin: 0; flex: 1 1 220px; font-size: 13.5px; }
 .sf-btn { font: 600 14px var(--font-display, system-ui, sans-serif); border-radius: 99px; padding: 8px 16px; cursor: pointer;
   border: 1px solid var(--leaf, #5fd08a); background: var(--leaf, #5fd08a); color: #07110c; }
 
@@ -89,7 +90,10 @@
       <button class="sf-x" type="button" id="sf-close" aria-label="Close">✕</button>
     </div>
     <p class="sf-intro">It's the same website, saved as an app: its own palm-tree icon on your home screen, full screen without the browser bars, always up to date. Pick your device. Icons and menu names can look a little different between browsers.</p>
-    <button class="sf-btn sf-install-now" id="sf-install" type="button" hidden>⬇ Install now (one tap)</button>
+    <div class="sf-quick" id="sf-quick" hidden>
+      <p><b>Good news:</b> this browser can add it for you in one tap. If it doesn't work, follow the steps below.</p>
+      <button class="sf-btn" id="sf-install" type="button">⬇ Add to home screen</button>
+    </div>
     <ul class="sf-why"><li>🌴 Own icon</li><li>📱 Full screen</li><li>🔄 Always up to date</li><li>🔒 No store, no account, nothing to update</li></ul>
     <div class="sf-tabs" role="tablist" aria-label="Device">
       <button role="tab" id="sf-t-ios" aria-controls="sf-p-ios" aria-selected="true">iPhone / iPad</button>
@@ -195,7 +199,7 @@
           <p>Tap <span class="sf-k">Install</span> (or <span class="sf-k">Add</span>). The app lands on your home screen and in your app drawer.</p>
         </li>
       </ol>
-      <p class="sf-note">On Android, the green <b>Install app</b> button in this banner does all of this in one tap when Chrome allows it. Samsung Internet: <span class="sf-k">☰</span> → <span class="sf-k">Add page to</span> → <span class="sf-k">Home screen</span>.</p>
+      <p class="sf-note">When Chrome allows it, the green <b>Add to home screen</b> button at the top of this guide does all of this in one tap. Samsung Internet: <span class="sf-k">☰</span> → <span class="sf-k">Add page to</span> → <span class="sf-k">Home screen</span>.</p>
     </div>
 
     <!-- Computer (Chrome / Edge) -->
@@ -276,7 +280,7 @@
   });
   function open() {
     show(device);
-    install.hidden = !deferred;
+    $("sf-quick").hidden = !deferred;
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
   }
   $("sf-close").addEventListener("click", () => dlg.close());
@@ -296,17 +300,22 @@
     });
     return;
   }
-  // Chrome / Edge / Android offer their own install prompt: one tap on the tile.
-  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; });
+  // Chrome / Edge / Android offer their own install prompt: a button at the top of the guide.
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    deferred = e;
+    $("sf-quick").hidden = false;               // shows up even if the guide is already open
+  });
   async function prompt() {
-    if (!deferred) return open();
+    if (!deferred) return;
     deferred.prompt();
     const choice = await deferred.userChoice.catch(() => null);
     deferred = null;
+    $("sf-quick").hidden = true;
     if (dlg.open) dlg.close();
     if (choice && choice.outcome === "accepted") done();
   }
-  tile.addEventListener("click", prompt);
+  tile.addEventListener("click", open);         // always the guide first; it has the one-tap button
   install.addEventListener("click", prompt);
   window.addEventListener("appinstalled", done);
 })();
