@@ -356,3 +356,46 @@ def test_player_page_counts_nights_played(database):
     data = player_page.load("Alpha", now=cdmx(2026, 11, 29, 12, 0))
     assert data["nights_played"] == 1
     player_page.clear_cache()
+
+
+def test_night_lock_serializes_recomputes_of_the_same_night(database):
+    """A history block and "Ingest matches" never rebuild the same night at the same time."""
+    import threading
+    import time
+    night = dt.date(2025, 5, 14)
+    entered = threading.Event()
+
+    def other():
+        with database.night_lock(night):
+            entered.set()
+    with database.night_lock(night):
+        t = threading.Thread(target=other)
+        t.start()
+        time.sleep(0.3)
+        assert not entered.is_set()                  # waits for the first one
+        with database.night_lock(night + dt.timedelta(days=1)):
+            pass                                     # another night is not blocked
+    t.join(5)
+    assert entered.is_set()
+
+
+def test_concurrent_recompute_of_one_night_does_not_fail(database):
+    """Smoke test: several writers on one night end with the right numbers."""
+    import threading
+    friday(database)
+    errors = []
+
+    def go():
+        try:
+            for _ in range(8):
+                nights.recompute(FRI)
+        except Exception as e:                       # pragma: no cover - the bug being guarded
+            errors.append(e)
+    threads = [threading.Thread(target=go) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert errors == []
+    assert db.get_night(FRI)["games"] == 3
+    assert len(db.night_attendance(FRI)) == 3

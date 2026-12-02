@@ -254,9 +254,10 @@ def recompute(night_date):
     """Rebuilds the game_nights row and the attendance of one night from the stored matches.
     Returns the summary (None without group games)."""
     start, end = window(night_date)
-    matches = db.matches_since(start, db.all_player_xuids(), until=end)
-    summary = summarize(matches)
-    db.save_night(night_date, summary, game_rows(matches) if summary else [])
+    with db.night_lock(night_date):            # one writer per night (history block vs ingest)
+        matches = db.matches_since(start, db.all_player_xuids(), until=end)
+        summary = summarize(matches)
+        db.save_night(night_date, summary, game_rows(matches) if summary else [])
     return summary
 
 

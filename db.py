@@ -264,6 +264,52 @@ def save_match(match, teams, players, rivals=None):
     return new, added
 
 
+def save_matches(items, done_ids=()):
+    """Stores several matches in ONE transaction (history.py fill): all or nothing.
+    items: [(match, teams, players, rivals)] as for save_match (rivals None = not kept).
+    Every item's match id, plus done_ids, is marked done in history_queue in the same
+    transaction, so a match is never marked done without its rows. Rows go in sorted by key so
+    two writers (a block and the nightly ingestion) always lock them in the same order.
+    Returns (new matches, member rows added)."""
+    items = sorted(items, key=lambda it: str(it[0]["match_id"]))
+    if not items and not done_ids:
+        return 0, 0
+    teams = sorted((t for it in items for t in it[1]),
+                   key=lambda t: (str(t["match_id"]), t["team_id"]))
+    players = sorted((p for it in items for p in it[2]),
+                     key=lambda p: (str(p["match_id"]), int(p["xuid"])))
+    with_rivals = [it for it in items if it[3] is not None]
+    rivals = sorted((r for it in with_rivals for r in it[3]),
+                    key=lambda r: (str(r["match_id"]), int(r["xuid"])))
+    done = sorted({_uuid(it[0]["match_id"]) for it in items} | {_uuid(m) for m in done_ids},
+                  key=str)
+    new = added = 0
+    with connection() as conn, conn.transaction(), conn.cursor() as cur:
+        if items:
+            cur.executemany(_insert_sql("matches", MATCH_COLS),
+                            [_values(MATCH_COLS, it[0]) for it in items])
+            new = max(cur.rowcount, 0)
+        if teams:
+            cur.executemany(_insert_sql("match_teams", TEAM_COLS),
+                            [_values(TEAM_COLS, t) for t in teams])
+        if players:
+            cur.executemany(_insert_sql("match_players", PLAYER_COLS),
+                            [_values(PLAYER_COLS, p) for p in players])
+            added = max(cur.rowcount, 0)
+        if rivals:
+            cur.executemany("INSERT INTO rivals (xuid) VALUES (%s) ON CONFLICT DO NOTHING",
+                            [(x,) for x in sorted({int(r["xuid"]) for r in rivals})])
+            cur.executemany(_insert_sql("match_rivals", RIVAL_COLS),
+                            [_values(RIVAL_COLS, r) for r in rivals])
+        if with_rivals:
+            cur.execute("UPDATE matches SET rivals_saved = true WHERE match_id = ANY(%s)",
+                        (sorted({_uuid(it[0]["match_id"]) for it in with_rivals}, key=str),))
+        if done:
+            cur.execute("UPDATE history_queue SET status = 'done', done_at = now(), "
+                        "last_error = NULL WHERE match_id = ANY(%s)", (done,))
+    return new, added
+
+
 def rivals_saved(match_ids):
     """The match ids (str), among the given ones, whose rivals are already stored."""
     ids = [_uuid(m) for m in match_ids]
@@ -472,7 +518,8 @@ def history_save_page(xuid, entries, next_start, done, oldest=None):
                     "VALUES (%s, %s, ARRAY[%s]::bigint[]) "
                     "ON CONFLICT (match_id) DO UPDATE SET xuids = "
                     "(SELECT array_agg(DISTINCT v) FROM unnest(history_queue.xuids || EXCLUDED.xuids) v)",
-                    [(_uuid(m), t, x) for m, t in entries])
+                    # sorted: two scan workers sharing a match lock its row in the same order
+                    sorted(((_uuid(m), t, x) for m, t in entries), key=lambda r: str(r[0])))
         conn.execute(
             "UPDATE history_scan SET next_start = %s, pages = pages + 1, queued = queued + %s, "
             "oldest = LEAST(COALESCE(oldest, %s), %s), "
@@ -670,6 +717,22 @@ def night_dates_saved(first, last):
         rows = conn.execute("SELECT night_date FROM game_nights WHERE night_date BETWEEN %s AND %s",
                             (first, last)).fetchall()
     return [r[0] for r in rows]
+
+
+NIGHT_LOCK = 7_302_021   # advisory-lock namespace for game_nights (second key: the date)
+
+
+@contextmanager
+def night_lock(night_date):
+    """Holds a Postgres advisory lock for one night while it is recomputed (read + write), so
+    a history block, "Ingest matches" and ggs never rebuild the same night at the same time.
+    Without it a slower writer could read the night before a new match was committed and
+    save its stale numbers after the other writer's correct ones.
+    Transaction-level lock on its own pooled connection: safe behind Neon's pooler."""
+    with connection() as conn, conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s, %s)",
+                     (NIGHT_LOCK, night_date.toordinal()))
+        yield
 
 
 def save_night(night_date, summary, games=None):

@@ -1,17 +1,27 @@
 name: Full history
-run-name: Full history (${{ github.event_name == 'schedule' && (github.event.schedule == '23 16 * * *' && 'a' || 'b') || inputs.block || 'manual' }})
+run-name: Full history (${{ github.event_name == 'schedule' && (github.event.schedule == '23 10 * * *' && '10:23' || github.event.schedule == '23 13 * * *' && '13:23' || github.event.schedule == '23 16 * * *' && '16:23' || github.event.schedule == '23 19 * * *' && '19:23' || github.event.schedule == '23 21 * * *' && '21:23' || 'cron') || inputs.block || 'manual' }})
 
 # Fills the members' full Halo Infinite match history (back to Nov 2021) in short blocks.
 # history.py remembers where it stopped, so every block carries on from the last one.
-# The bot starts the two daily blocks itself (scheduler.py, HISTORY_RUN_UTC) because GitHub's
-# cron arrives hours late; the cron entries stay as a backup.
+# The bot starts the daily blocks itself (scheduler.py, HISTORY_RUN_UTC, one job per time)
+# because GitHub's cron arrives hours late; the cron entries stay as a backup and must match
+# the default times (scheduler.HISTORY_DEFAULT_UTC; tests/test_scheduler.py checks it).
+# Every run is named after its block's UTC time, "Full history (16:23)", so the bot only
+# counts each block's own runs.
 # Scheduled blocks only run when the repository variable HISTORY_BACKFILL is 1; turn it off
 # (or delete it) when the queue is empty: the run that finishes it sends a note to #bot-alerts.
 # Blocks never run during game time (history.py --quiet-hours, 18:00-04:00 Mexico City), even
-# when GitHub's cron arrives late. Times stay away from the bot's 06:17, 08:47 and 12:00 UTC jobs.
+# when GitHub's cron arrives late; a block that starts near 18:00 is cut short to end before.
+# Times stay away from the bot's 06:17, 08:47 and 12:00 UTC jobs.
+# Only one block at a time (concurrency group). A block and "Ingest matches" may overlap: each
+# game night is recomputed under a Postgres advisory lock (db.night_lock), so they never
+# rebuild the same night at once.
 on:
   schedule:
+    - cron: "23 10 * * *"   # 04:23 Mexico City
+    - cron: "23 13 * * *"   # 07:23 Mexico City
     - cron: "23 16 * * *"   # 10:23 Mexico City
+    - cron: "23 19 * * *"   # 13:23 Mexico City
     - cron: "23 21 * * *"   # 15:23 Mexico City
   workflow_dispatch:
     inputs:
@@ -21,11 +31,11 @@ on:
         options: [auto, status, scan, fill]
         default: auto
       minutes:
-        description: "Minutos de trabajo en este bloque"
-        default: "25"
+        description: "Minutos de trabajo en este bloque (vacío = HISTORY_BLOCK_MINUTES, 45)"
+        default: ""
         type: string
       block:
-        description: "Lo llena el bot (a/b); déjalo vacío al correrlo a mano"
+        description: "Lo llena el bot (hora UTC del bloque, p. ej. 16:23); déjalo vacío al correrlo a mano"
         default: ""
         type: string
       source:
@@ -42,7 +52,9 @@ jobs:
     # by hand: always; from the cron or the bot: only while HISTORY_BACKFILL is 1
     if: vars.HISTORY_BACKFILL == '1' || (github.event_name == 'workflow_dispatch' && inputs.source != 'scheduler')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # block minutes (45 by default, the bot's blocks) + setup, nights recompute and margin;
+    # keep it >= HISTORY_BLOCK_MINUTES + 15 (manual runs longer than 75 min get cut here)
+    timeout-minutes: 90
     env:
       DATABASE_URL: ${{ secrets.NEON_PROD_POOLER }}
       GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
@@ -53,6 +65,9 @@ jobs:
       DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
       GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
       HISTORY_RIVALS_DAYS: ${{ vars.HISTORY_RIVALS_DAYS || '' }}
+      HISTORY_FILL_BATCH: ${{ vars.HISTORY_FILL_BATCH || '' }}
+      HISTORY_SCAN_WORKERS: ${{ vars.HISTORY_SCAN_WORKERS || '' }}
+      HISTORY_BLOCKS_PER_DAY: ${{ vars.HISTORY_BLOCKS_PER_DAY || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -66,7 +81,7 @@ jobs:
         run: python history.py "$COMMAND" --minutes "$MINUTES" $QUIET
         env:
           COMMAND: ${{ inputs.command || 'auto' }}
-          MINUTES: ${{ inputs.minutes || vars.HISTORY_BLOCK_MINUTES || '25' }}
+          MINUTES: ${{ inputs.minutes || vars.HISTORY_BLOCK_MINUTES || '45' }}
           QUIET: ${{ (github.event_name == 'schedule' || inputs.source == 'scheduler') && '--quiet-hours' || '' }}
       - name: Alert on failure
         if: failure()
