@@ -102,6 +102,7 @@ def show_help():
         "- random! → Random image from the archive\n"
         "- snakemagic! → Random video from snakemagic.com\n"
         "- mystats! → Your stats\n"
+        "- iam! <gamertag> → Tell me your Xbox gamertag (links your stats; new here? it makes you a Tree)\n"
         "- ggs → Tonight's recap (or the last night played), with a link to its page\n"
         "- wanted! → Top 5 Most Wanted rivals (by bounty)\n"
         "- menu! / help → This list"
@@ -190,6 +191,91 @@ def cmd_snakemagic():
 @safe
 def cmd_mystats(sender_id):
     return send_message(sheets.personal_stats(sender_id))
+
+IAM_COOLDOWN = 600  # segundos entre altas pedidas por la misma persona
+_iam_pending = {}
+
+
+def dispatch_add_member(gamertag, sender_id, groupme_name):
+    """Arranca el workflow "Add member" (valida en Xbox, agrega a la hoja y a la DB y avisa
+    en GroupMe cómo le fue). True si GitHub lo aceptó."""
+    if not GH_DISPATCH_TOKEN:
+        log("iam!: falta GH_DISPATCH_TOKEN en Render")
+        return False
+    try:
+        r = requests.post(
+            f"https://api.github.com/repos/{GH_REPO}/actions/workflows/add-member.yml/dispatches",
+            headers={"Authorization": f"Bearer {GH_DISPATCH_TOKEN}",
+                     "Accept": "application/vnd.github+json"},
+            json={"ref": "master", "inputs": {"gamertag": gamertag,
+                                              "groupme_id": str(sender_id),
+                                              "groupme_name": groupme_name or ""}},
+            timeout=10)
+        r.raise_for_status()
+        return True
+    except Exception as e:
+        log(f"iam!: no pude arrancar Add member: {e!r}")
+        alerts.send(f"`iam! {gamertag}` couldn't start Add member: {str(e)[:200]}", key="iam")
+        return False
+
+
+@safe
+def cmd_iam(sender_id, groupme_name, raw):
+    gamertag = " ".join((raw or "").split())
+    if not gamertag:
+        return send_message("Usage: iam! <your Xbox gamertag>")
+    if not sheets.GAMERTAG_RE.match(gamertag):
+        return send_message(f"Hmm, '{gamertag[:30]}' doesn't look like an Xbox gamertag 🤔")
+    action, gt = sheets.identify(sender_id, groupme_name, gamertag)
+    if action == "already":
+        return send_message(f"I already know you, {gt} 🌲")
+    if action == "link":
+        return send_message(f"Got it, you're {gt} 🌲 Try mystats!")
+    if action == "linked_other":
+        alerts.send(f"`iam! {gamertag}` from GroupMe {groupme_name} ({sender_id}), "
+                    f"who is already linked to **{gt}** in the Members sheet.", key="iam-conflict")
+        return send_message(f"You're already linked to {gt}. If that's wrong, my boss has to fix it.")
+    if action == "taken":
+        alerts.send(f"`iam! {gamertag}` from GroupMe {groupme_name} ({sender_id}), but **{gt}** "
+                    f"already has another GroupMe ID in the Members sheet.", key="iam-conflict")
+        return send_message(f"{gt} is already linked to someone else. I told my boss 👀")
+    if action == "did_you_mean":
+        return send_message(f"Did you mean {gt}? Send iam! {gt}")
+    # new: being in this chat is what makes you a Tree
+    last = _iam_pending.get(str(sender_id), 0)
+    if time.time() - last < IAM_COOLDOWN:
+        return send_message("I'm still adding you, give me a minute 🌲")
+    if not dispatch_add_member(gamertag, sender_id, groupme_name):
+        return send_message("I couldn't add you right now, try again later 🌲")
+    _iam_pending[str(sender_id)] = time.time()
+    return send_message(f"Welcome to Trees in Space! 🌲 Checking {gamertag} on Xbox, "
+                        "give me a minute...")
+
+
+JOIN_RE = re.compile(r"^(?:(?P<who>.+?) has (?:re)?joined the group|"
+                     r"(?P<who2>.+?) (?:re)?joined the group|"
+                     r".+? added (?P<added>.+?) to the group)\.?$")
+
+
+def joined_names(text):
+    """Nombres de quien entró, a partir del aviso del sistema de GroupMe."""
+    m = JOIN_RE.match((text or "").strip())
+    if not m:
+        return []
+    if m.group("added"):
+        return [n.strip() for n in re.split(r",\s*|\s+and\s+", m.group("added")) if n.strip()]
+    return [(m.group("who") or m.group("who2")).strip()]
+
+
+@safe
+def cmd_welcome(text):
+    names = joined_names(text)
+    if not names:
+        return None
+    who = ", ".join(names)
+    return send_message(f"Welcome {who} 🌲 Reply iam! <your Xbox gamertag> so I can link "
+                        "your stats.")
+
 
 @safe
 def cmd_changed_name(text):
@@ -644,6 +730,10 @@ def handle_message(data):
     # Mensaje del sistema de GroupMe cuando alguien cambia su nombre
     if name == "GroupMe" and "changed name to" in originaldata:
         cmd_changed_name(originaldata)
+    elif (name == "GroupMe" or data.get("system")) and joined_names(originaldata):
+        cmd_welcome(originaldata)
+    elif text.startswith("iam!"):
+        cmd_iam(sender_id, name, originaldata.strip()[4:])
     elif text in comandos:
         comandos[text]()
     else:
