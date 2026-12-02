@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trees Roots · Trees in Space</title>
+<meta name="description" content="The story of Trees in Space in Halo Infinite: every year, when each Tree joined and our milestones.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: hero + all-time tiles, the years (numbers + 12-month strip), when each Tree joined
+     (launch crew, then a timeline), milestones, nights per Tree per year. Night-sky theme. */
+  --sky: #0c1424;
+  --panel: #131e33;
+  --line: #24324f;
+  --text: #e6ecf5;
+  --muted: #8d9bb5;
+  --leaf: #5fd08a;
+  --gold: #f0b94a;
+  --red: #e86a5f;
+  --bark: #b5875a;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent 51%),
+                    radial-gradient(1px 1px at 70% 10%, #ffffff44 50%, transparent 51%),
+                    radial-gradient(1px 1px at 85% 60%, #ffffff33 50%, transparent 51%),
+                    radial-gradient(1px 1px at 40% 80%, #ffffff33 50%, transparent 51%);
+  background-size: 260px 260px;
+  color: var(--text);
+  font: 15px/1.5 var(--font-body);
+}
+a { color: var(--leaf); }
+a:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 28px; }
+.wrap > * { min-width: 0; }
+.hero { display: grid; gap: 6px; }
+h1 { font: 700 clamp(32px, 6vw, 48px)/1.05 var(--font-display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h1 span { color: var(--bark); }
+.sub { color: var(--muted); margin: 0; text-wrap: pretty; max-width: 70ch; }
+h2 { font: 700 22px/1.2 var(--font-display); margin: 0 0 4px; }
+h2 + .sub { margin-bottom: 14px; }
+.note { display: inline-flex; gap: 8px; align-items: center; color: var(--gold); font-size: 14px;
+  border: 1px dashed color-mix(in srgb, var(--gold) 50%, var(--line)); border-radius: 99px; padding: 4px 12px; width: fit-content; max-width: 100%; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.tile b { display: block; font: 700 26px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.tile small { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+
+/* Years */
+.years { display: grid; gap: 10px; }
+.yr { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(220px, 1.1fr); gap: 8px 18px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+@media (max-width: 720px) { .yr { grid-template-columns: 60px 1fr; } .strip { grid-column: 1 / -1; } }
+.yr .y { font: 700 24px var(--font-display); }
+.yr .nums { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+.yr .nums b { color: var(--text); font-weight: 600; }
+.w { color: var(--leaf); } .l { color: var(--red); } .t { color: var(--muted); }
+.strip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+.strip a, .strip span { height: 26px; border-radius: 5px; border: 1px solid var(--line); display: grid; place-items: center;
+  font: 600 10px var(--font-display); color: var(--muted); text-decoration: none; text-transform: uppercase; }
+.strip .future { opacity: .3; }
+.strip a:hover { border-color: var(--text); }
+.l1 { background: color-mix(in srgb, var(--leaf) 18%, var(--panel)); border-color: color-mix(in srgb, var(--leaf) 30%, var(--line)) !important; }
+.l2 { background: color-mix(in srgb, var(--leaf) 36%, var(--panel)); border-color: color-mix(in srgb, var(--leaf) 50%, var(--line)) !important; }
+.l3 { background: color-mix(in srgb, var(--leaf) 58%, var(--panel)); border-color: var(--leaf) !important; color: #07110c !important; }
+.l4 { background: var(--leaf); border-color: var(--leaf) !important; color: #07110c !important; }
+
+/* Joined */
+.pic { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: var(--line); border: 1px solid var(--line); flex: none; }
+.initials { display: inline-grid; place-items: center; font: 700 13px var(--font-display); color: var(--muted); }
+.crew { display: flex; flex-wrap: wrap; gap: 8px; }
+.crew a { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text);
+  border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px 4px 4px; }
+.crew a:hover { border-color: var(--leaf); }
+.crew small { color: var(--muted); }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--bark); display: grid; gap: 12px; }
+.timeline li { position: relative; display: flex; align-items: center; gap: 12px; }
+.timeline li::before { content: ""; position: absolute; left: -25px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--sky); border: 2px solid var(--leaf); }
+.timeline .when { font: 600 13px var(--font-display); color: var(--muted); min-width: 92px; font-variant-numeric: tabular-nums; }
+.timeline a { color: var(--text); font-weight: 600; text-decoration: none; }
+.timeline a:hover { color: var(--leaf); }
+.timeline small { color: var(--muted); display: block; font-weight: 400; }
+h3 { font: 700 13px var(--font-display); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 10px; }
+
+/* Milestones */
+.ms { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.ms a, .ms div { display: grid; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; text-decoration: none; color: var(--text); }
+.ms a:hover { border-color: var(--gold); }
+.ms .k { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: .1em; color: var(--gold); }
+.ms b { font: 700 20px/1.2 var(--font-display); }
+.ms small { color: var(--muted); }
+
+/* Nights per Tree per year */
+.table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: center; }
+th { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); }
+tr:last-child td { border-bottom: 0; }
+td.n { font-weight: 600; }
+td.n0 { color: var(--line); }
+td a { color: var(--text); text-decoration: none; }
+td a:hover { color: var(--leaf); }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+.empty { color: var(--muted); margin: 0; }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+{% set active = "roots" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <header class="hero">
+    <h1>Trees <span>Roots</span></h1>
+    <p class="sub" id="sub">The story of Trees in Space in Halo Infinite. We came from Halo 5; this is everything since.</p>
+    <p class="note" id="note" hidden></p>
+    <div class="tiles" id="tiles"></div>
+  </header>
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <section>
+    <h2>Year by year</h2>
+    <p class="sub">Nights with group games, the record and each month shaded by nights played. Click a month to open it in the calendar.</p>
+    <div class="years" id="years"></div>
+  </section>
+
+  <section>
+    <h2>When each Tree joined</h2>
+    <p class="sub">Their first group night in Halo Infinite. Only current Trees count.</p>
+    <div class="panel" id="crew-box">
+      <h3 id="crew-title">Since launch</h3>
+      <div class="crew" id="crew"></div>
+    </div>
+    <div class="panel" id="later-box" style="margin-top:12px">
+      <h3>Joined in Infinite</h3>
+      <ol class="timeline" id="timeline"></ol>
+    </div>
+  </section>
+
+  <section>
+    <h2>Milestones</h2>
+    <div class="ms" id="ms"></div>
+  </section>
+
+  <section>
+    <h2>Nights per Tree</h2>
+    <p class="sub">Group nights each Tree played, per year.</p>
+    <div class="table-box"><table id="per-year"></table></div>
+  </section>
+  {% endif %}
+  <footer id="foot"></footer>
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => Number(n || 0).toLocaleString("en-US");
+const player = gt => "/player/" + encodeURIComponent(gt);
+const day = iso => new Date(iso + "T12:00:00");
+const fmt = iso => day(iso).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"});
+const MON = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const initials = gt => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
+function pic(gt, url) {
+  const ini = esc(initials(gt));
+  if (!url) return `<span class="pic initials" aria-hidden="true">${ini}</span>`;
+  return `<img class="pic" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${ini}"
+    onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'pic initials', textContent: this.dataset.i}))">`;
+}
+const rec = r => `<span class="w">${r.wins}W</span>-<span class="l">${r.losses}L</span>` + (r.ties ? `-<span class="t">${r.ties}T</span>` : "");
+
+if (DATA) {
+  const D = DATA;
+  if (D.first_night) $("sub").textContent = `The story of Trees in Space in Halo Infinite, since ${fmt(D.first_night)}. We came from Halo 5; this is everything since.`;
+  const P = D.progress || {};
+  if (P.complete === false) {
+    $("note").textContent = `⏳ Still digging: history loaded back to ${P.loaded_from ? fmt(P.loaded_from) : "—"}` +
+      (P.pending ? ` · ${num(P.pending)} games to go` : "");
+    $("note").hidden = false;
+  }
+  $("tiles").innerHTML = [
+    [num(D.nights), "game nights"], [num(D.games), "group games"],
+    [D.win_pct == null ? "—" : D.win_pct + "%", "games won"],
+    [num(D.joined.length), "Trees"], [num(D.since_launch), "since launch"],
+  ].map(([b, s]) => `<div class="tile"><b>${b}</b><small>${s}</small></div>`).join("");
+
+  // Years (newest first)
+  $("years").innerHTML = D.years.length ? D.years.slice().reverse().map(y => `
+    <div class="yr">
+      <div class="y">${y.year}</div>
+      <div class="nums"><b>${num(y.nights)}</b> nights · <b>${num(y.games)}</b> games<br>${y.games ? rec(y) + ` · ${y.win_pct}% won` : "No group games stored yet"}</div>
+      <div class="strip">${y.months.map((m, i) => {
+        const cls = [m.level ? "l" + m.level : "", m.future ? "future" : ""].join(" ");
+        const label = `${m.month}: ${m.nights} night${m.nights === 1 ? "" : "s"}, ${m.games} games`;
+        return m.nights ? `<a class="${cls}" href="/calendar?month=${m.month}" title="${label}" aria-label="${label}">${MON[i]}</a>`
+                        : `<span class="${cls}" title="${label}">${MON[i]}</span>`;
+      }).join("")}</div>
+    </div>`).join("") : `<p class="empty">No game nights stored yet.</p>`;
+
+  // Joined
+  const launch = D.joined.filter(m => m.since_launch), later = D.joined.filter(m => !m.since_launch);
+  if (launch.length) {
+    $("crew-title").textContent = `Since launch · ${launch.length} Tree${launch.length === 1 ? "" : "s"} there in the first week (Nov 15–22, 2021)`;
+    $("crew").innerHTML = launch.map(m => `<a href="${player(m.gamertag)}">${pic(m.gamertag, m.gamerpic)}<span>${esc(m.gamertag)}<br><small>${num(m.nights)} nights</small></span></a>`).join("");
+  } else {
+    $("crew-box").hidden = true;
+  }
+  $("timeline").innerHTML = later.length ? later.map(m => `
+    <li><span class="when">${fmt(m.first_night)}</span>${pic(m.gamertag, m.gamerpic)}
+      <span><a href="${player(m.gamertag)}">${esc(m.gamertag)}</a><small>first night <a href="/night/${m.first_night}" style="color:var(--leaf);font-weight:400">→</a> · ${num(m.nights)} nights since</small></span></li>`).join("")
+    : `<li class="empty">Everyone has been here since launch.</li>`;
+  if (!later.length && !launch.length) $("later-box").hidden = true;
+
+  // Milestones
+  const M = D.milestones, ms = [];
+  if (M.biggest) ms.push(`<a href="/night/${M.biggest.date}"><span class="k">Biggest night</span><b>${num(M.biggest.games)} games</b><small>${fmt(M.biggest.date)} · ${M.biggest.wins}W-${M.biggest.losses}L${M.biggest.ties ? "-" + M.biggest.ties + "T" : ""}</small></a>`);
+  if (M.run && M.run.nights > 1) ms.push(`<a href="/calendar?month=${M.run.from.slice(0, 7)}"><span class="k">Longest run</span><b>${M.run.nights} nights in a row</b><small>${fmt(M.run.from)} → ${fmt(M.run.to)}</small></a>`);
+  for (const m of M.numbered) ms.push(`<a href="/night/${m.date}"><span class="k">Night #${num(m.n)}</span><b>${fmt(m.date)}</b><small>${day(m.date).toLocaleDateString("en-US", {weekday: "long"})}</small></a>`);
+  if (D.first_night) ms.unshift(`<a href="/night/${D.first_night}"><span class="k">First night stored</span><b>${fmt(D.first_night)}</b><small>${P.complete === false ? "goes further back as the history fills" : "where it all started in Infinite"}</small></a>`);
+  $("ms").innerHTML = ms.join("") || `<p class="empty">No milestones yet.</p>`;
+
+  // Nights per Tree per year (most nights first)
+  const ys = D.year_list.slice().reverse();
+  const rows = D.by_year.map(r => ({...r, total: Object.values(r.years).reduce((a, b) => a + b, 0)}))
+    .sort((a, b) => b.total - a.total || a.gamertag.localeCompare(b.gamertag));
+  $("per-year").innerHTML = rows.length
+    ? `<thead><tr><th scope="col">Tree</th>${ys.map(y => `<th scope="col">${y}</th>`).join("")}<th scope="col">Total</th></tr></thead><tbody>` +
+      rows.map(r => `<tr><td><a href="${player(r.gamertag)}">${esc(r.gamertag)}</a></td>${ys.map(y => { const n = r.years[y] || 0; return `<td class="n ${n ? "" : "n0"}">${n ? num(n) : "·"}</td>`; }).join("")}<td class="n">${num(r.total)}</td></tr>`).join("") + "</tbody>"
+    : `<tbody><tr><td class="empty">No nights stored yet.</td></tr></tbody>`;
+  $("foot").textContent = `Updated ${D.updated} · only current Trees count`;
+}
+</script>
+</body>
+</html>

@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Trees Roots (2 Dec 2026)
+- **`/roots`** (and `/api/roots`): the story of the group in Halo Infinite. All-time nights, group games and win %; every year with its record and a 12-month strip (each month opens in the calendar); **when each Tree joined** (first group night; those there in the launch week, 15–22 Nov 2021, show as "since launch"); milestones (first night stored, biggest night, longest run of nights in a row, nights #100 / #250 / #500 / #1000…); and nights per Tree per year.
+- Grows on its own as the full-history backfill fills older nights; while it runs, the page says how far back the history goes and how many games are left. Only current Trees count. Web only: nothing is posted to GroupMe.
+- From `game_nights` / `night_attendance` only (`roots.py`, new `db.roots_nights()`), cached 10 minutes. "Roots" in the top bar and a card on the home page.
+
 ### New home page (2 Dec 2026)
 - **`/` is now a home page** instead of the records: the last night played (or tonight, live) with its record, awards and who came; this month's calendar; the top 3 Most Wanted bounties; the Trees with their gamerpics (most nights in the last 30 days first); all-time nights, group games and win %; and a card for every section. JSON at `/api/home`.
 - **Records moved to `/records`** (same page; "Records" in the top bar points there). `/api/records` does not change.
