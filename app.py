@@ -25,6 +25,7 @@ import nights
 import player_page
 import sheets
 import roles
+import roots
 import scheduler
 import search
 import snakemagic
@@ -554,6 +555,25 @@ def api_wingmen():
     data, status = wingmen.page_data()
     if data is None:
         return jsonify({"error": _WANTED_ERRORS[status]}), status
+    return jsonify(data)
+
+
+# ===== Trees Roots: the group's story =====
+_ROOTS_ERRORS = {503: "Our roots are unavailable right now 🌴🔥 try later"}
+
+
+@app.route("/roots", methods=['GET'])
+def roots_view():
+    data, status = roots.page_data()
+    return render_template("roots.html", data_json=_json_for_page(data),
+                           error=_ROOTS_ERRORS.get(status, "")), status
+
+
+@app.route("/api/roots", methods=['GET'])
+def api_roots():
+    data, status = roots.page_data()
+    if data is None:
+        return jsonify({"error": _ROOTS_ERRORS[status]}), status
     return jsonify(data)
 
 

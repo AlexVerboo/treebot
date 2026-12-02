@@ -1121,6 +1121,14 @@ def group_night_dates(until=None):
     return [r[0] for r in rows]
 
 
+def roots_nights():
+    """Trees Roots: every night with group games, oldest first:
+    [(night_date, games, wins, losses, ties)]."""
+    with connection() as conn:
+        return conn.execute("SELECT night_date, games, wins, losses, ties FROM game_nights "
+                            "WHERE games > 0 ORDER BY night_date").fetchall()
+
+
 def attendance_history(until=None, xuid=None, since=None):
     """[{night_date, xuid, gamertag, active, games}] oldest first, nights in [since, until]
     (either can be None), one member with xuid."""
