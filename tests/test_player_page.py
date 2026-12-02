@@ -169,14 +169,14 @@ def test_members_link_is_in_the_top_bar(web, monkeypatch):
     assert r.status_code == 200 and b'<a href="/members">Members</a>' in r.data
 
 
-def test_top_bar_has_only_members_calendar_roles(web, monkeypatch):
+def test_top_bar_has_only_members_calendar_roles_halo5(web, monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr(bot, "site_data", lambda: {"records": {}, "members": [], "club69": [],
                                                     "updated": "now"})
     import re
     html = web.get("/records").get_data(as_text=True)
     links = re.search(r'<div class="links">(.*?)</div>', html, re.S).group(1)
-    assert re.findall(r'>([^<]+)</a>', links) == ["Members", "Calendar", "Roles"]
+    assert re.findall(r'>([^<]+)</a>', links) == ["Members", "Calendar", "Roles", "Halo 5"]
 
 
 def test_members_page_activity(web, database, monkeypatch):

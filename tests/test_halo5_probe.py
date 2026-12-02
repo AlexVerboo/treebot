@@ -105,6 +105,16 @@ def test_gives_up_after_max_tries():
         api.json("/x")
 
 
+def test_error_shows_api_message_without_the_key():
+    clock = Clock()
+    bad = Resp(401, body={"statusCode": 401, "message": "Access denied: key secret-key is not valid for this API"})
+    api = h5.Halo5("secret-key", session=FakeSession([bad]), sleep=clock.sleep, clock=clock)
+    with pytest.raises(RuntimeError) as e:
+        api.json("/metadata/h5/metadata/maps")
+    assert "HTTP 401" in str(e.value) and "not valid for this API" in str(e.value)
+    assert "secret-key" not in str(e.value)
+
+
 def test_missing_key_stops():
     with pytest.raises(SystemExit):
         h5.Halo5("")

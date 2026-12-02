@@ -1236,3 +1236,99 @@ def sixty_nine_wins():
         out.append({"night_date": night.isoformat(), "match_id": mid, "start_time": start,
                     "map": mapa, "mode": mode, "score": score, "squad": squad})
     return out
+
+
+# ==============================
+# Halo 5 archive (migration 010; halo5.py). Filled once by hand, read through a snapshot.
+# ==============================
+def h5_members():
+    """Current Trees: [(xuid, gamertag)]."""
+    with connection() as conn:
+        return [(int(x), g) for x, g in conn.execute(
+            "SELECT xuid, gamertag FROM players WHERE active ORDER BY lower(gamertag)").fetchall()]
+
+
+def h5_save_player(xuid, gamertag, spartan_rank, arena, warzone, spartan_png=None, emblem_png=None):
+    """Upserts one Tree's Halo 5 record. An image left as None keeps the stored one."""
+    with connection() as conn, conn.transaction():
+        conn.execute(
+            "INSERT INTO h5_players (xuid, gamertag, spartan_rank, arena, warzone, spartan_png, "
+            "emblem_png, synced_at) VALUES (%s, %s, %s, %s, %s, %s, %s, now()) "
+            "ON CONFLICT (xuid) DO UPDATE SET gamertag = EXCLUDED.gamertag, "
+            "spartan_rank = EXCLUDED.spartan_rank, arena = EXCLUDED.arena, "
+            "warzone = EXCLUDED.warzone, "
+            "spartan_png = COALESCE(EXCLUDED.spartan_png, h5_players.spartan_png), "
+            "emblem_png = COALESCE(EXCLUDED.emblem_png, h5_players.emblem_png), synced_at = now()",
+            (int(xuid), gamertag, spartan_rank, _jsonb(arena), _jsonb(warzone), spartan_png,
+             emblem_png))
+
+
+def h5_scan_state(xuids):
+    """{xuid: (next_start, done)} for these Trees (missing rows start at 0)."""
+    with connection() as conn, conn.transaction():
+        with conn.cursor() as cur:
+            cur.executemany("INSERT INTO h5_scan (xuid) VALUES (%s) ON CONFLICT DO NOTHING",
+                            [(int(x),) for x in xuids])
+        rows = conn.execute("SELECT xuid, next_start, done_at IS NOT NULL FROM h5_scan "
+                            "WHERE xuid = ANY(%s)", ([int(x) for x in xuids],)).fetchall()
+    return {int(x): (n, d) for x, n, d in rows}
+
+
+def h5_save_page(xuid, rows, next_start, done):
+    """One history page, atomically. rows: [(match_id, day, map_id, map_variant_id, mode_id,
+    result)]. A match another Tree already stored just gains this Tree."""
+    x = int(xuid)
+    with connection() as conn, conn.transaction():
+        if rows:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO h5_matches (match_id, day, map_id, map_variant_id, mode_id) "
+                    "VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                    [(_uuid(m), d, mp, mv, mo) for m, d, mp, mv, mo, _ in rows])
+                cur.executemany(
+                    "INSERT INTO h5_match_players (match_id, xuid, result) VALUES (%s, %s, %s) "
+                    "ON CONFLICT DO NOTHING", [(_uuid(r[0]), x, r[5]) for r in rows])
+        conn.execute(
+            "UPDATE h5_scan SET next_start = %s, pages = pages + 1, matches = matches + %s, "
+            "done_at = CASE WHEN %s THEN now() ELSE NULL END, updated_at = now() WHERE xuid = %s",
+            (next_start, len(rows), done, x))
+
+
+def h5_archive():
+    """Everything the /halo5 snapshot needs, from the active Trees only."""
+    group = ("SELECT mp.match_id FROM h5_match_players mp JOIN players p ON p.xuid = mp.xuid "
+             "WHERE p.active GROUP BY mp.match_id HAVING count(*) >= 2")
+    with connection() as conn:
+        trees = conn.execute(
+            "SELECT p.xuid, p.gamertag, h.gamertag, h.spartan_rank, h.arena, h.warzone, "
+            "h.spartan_png IS NOT NULL, h.emblem_png IS NOT NULL FROM h5_players h "
+            "JOIN players p ON p.xuid = h.xuid WHERE p.active").fetchall()
+        span = conn.execute("SELECT min(day), max(day), count(*) FROM h5_matches").fetchone()
+        gspan = conn.execute(f"SELECT min(m.day), max(m.day), count(*) FROM ({group}) g "
+                             "JOIN h5_matches m USING (match_id)").fetchone()
+        years = conn.execute(f"SELECT extract(year FROM m.day)::int, count(*) FROM ({group}) g "
+                             "JOIN h5_matches m USING (match_id) GROUP BY 1 ORDER BY 1").fetchall()
+        since = conn.execute(
+            f"SELECT mp.xuid, min(m.day), count(*) FROM ({group}) g "
+            "JOIN h5_match_players mp USING (match_id) JOIN h5_matches m USING (match_id) "
+            "GROUP BY mp.xuid").fetchall()
+        maps = conn.execute(
+            f"SELECT m.map_variant_id, m.map_id, count(*) FROM ({group}) g "
+            "JOIN h5_matches m USING (match_id) GROUP BY 1, 2").fetchall()
+        modes = conn.execute(
+            f"SELECT m.mode_id, count(*) FROM ({group}) g JOIN h5_matches m USING (match_id) "
+            "GROUP BY 1").fetchall()
+        scan = conn.execute(
+            "SELECT count(*), count(s.done_at) FROM players p LEFT JOIN h5_scan s "
+            "ON s.xuid = p.xuid WHERE p.active").fetchone()
+    return {"trees": trees, "span": span, "group_span": gspan, "years": years, "since": since,
+            "maps": maps, "modes": modes, "scan": scan}
+
+
+def h5_image(xuid, kind):
+    """The stored PNG bytes ('spartan' or 'emblem') or None."""
+    col = {"spartan": "spartan_png", "emblem": "emblem_png"}[kind]
+    with connection() as conn:
+        row = conn.execute(f"SELECT {col} FROM h5_players WHERE xuid = %s",
+                           (int(xuid),)).fetchone()
+    return bytes(row[0]) if row and row[0] is not None else None

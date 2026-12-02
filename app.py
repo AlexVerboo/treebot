@@ -13,7 +13,7 @@ import platform
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import requests
-from flask import Flask, request, jsonify, render_template, url_for
+from flask import Flask, Response, request, jsonify, render_template, url_for
 
 import alerts
 import callouts
@@ -22,6 +22,7 @@ import home as home_page
 import most_wanted
 import wingmen
 import db
+import halo5
 import nights
 import player_page
 import sheets
@@ -633,6 +634,41 @@ def api_roots():
     if data is None:
         return jsonify({"error": _ROOTS_ERRORS[status]}), status
     return jsonify(data)
+
+
+# ===== Halo 5 archive: where it all began (snapshot only; never calls the Halo 5 API) =====
+_HALO5_ERRORS = {404: "The Halo 5 archive has not been built yet 🛰️",
+                 503: "The Halo 5 archive is unavailable right now 🛰️ try later"}
+
+
+@app.route("/halo5", methods=['GET'])
+def halo5_view():
+    data, status = halo5.page_data()
+    return render_template("halo5.html", data_json=_json_for_page(data),
+                           error=_HALO5_ERRORS.get(status, "")), status
+
+
+@app.route("/api/halo5", methods=['GET'])
+def api_halo5():
+    data, status = halo5.page_data()
+    if data is None:
+        return jsonify({"error": _HALO5_ERRORS[status]}), status
+    return jsonify(data)
+
+
+@app.route("/halo5/img/<int:xuid>/<kind>.png", methods=['GET'])
+def halo5_image(xuid, kind):
+    if kind not in ("spartan", "emblem") or not db.enabled():
+        return "", 404
+    try:
+        png = db.h5_image(xuid, kind)
+    except Exception as e:
+        log(f"Halo 5 image failed: {e!r}")
+        return "", 503
+    if png is None:
+        return "", 404
+    return Response(png, mimetype="image/png",
+                    headers={"Cache-Control": "public, max-age=604800, immutable"})
 
 
 def _check_sheets():

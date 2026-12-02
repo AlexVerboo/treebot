@@ -2,6 +2,12 @@
 
 ## 2.0.0 (in development)
 
+### Halo 5 archive (2 Dec 2026)
+- **`/halo5`** (and `/api/halo5`): where Trees in Space began. "Where it all began" (first Trees game on record, years, games and hours of the Trees, games with 2+ Trees), a hall of fame (most hours, best K/D and win rate with 100+ Arena games, king of Warzone, highest Spartan Rank, the most common top weapon), a card per Tree (Spartan render and emblem, SR, games, win %, K/D, hours, favorite weapon and medal, **"Tree since"** = first game with another Tree, games together) and the group's favorite maps and modes. Its own look (UNSC navy, cyan, Guardian amber, Oxanium). "Halo 5" in the top bar and a card on the home page.
+- Halo 5 is frozen: filled once by hand and read from `site_snapshots['halo5']`; **the site never calls the Halo 5 API**. Database workflow: **`halo5-sync`** (service records + images, ~3 min) and **`halo5-history`** (every Tree's match history, resumable in 100-minute runs; only match id, day, map, mode and result are kept). Migration `010_halo5` (`h5_players` with the PNGs, `h5_matches`, `h5_match_players`, `h5_scan`). Images served from `/halo5/img/<xuid>/spartan.png|emblem.png` with a week of cache.
+- Names come from `halo5_names.json` (58 weapons, 184 medals, 47 maps, 18 map variants, 13 modes): the official Metadata API answers 401 on Halo's side, even from the developer portal. Maps use the played map variant (Truth, Fathom…) and fall back to the base map; unnamed Forge maps are left out.
+- The probe now uses the portal host `s3publicapis.azure-api.net` (`HALO5_API_BASE` overrides it) and shows the API's own error text with the key redacted.
+
 ### Get the app opens the guide first (2 Dec 2026)
 - The **Get the app** tile always opens the install guide (it used to jump straight to the browser's install prompt on Chrome / Android). Where the browser can install the site, the guide shows a green **Add to home screen** button at the top that opens that prompt; the illustrated steps stay below as the fallback.
 
