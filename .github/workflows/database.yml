@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, history-probe, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
+        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
         default: status
       target:
         description: "Rama de Neon"
@@ -20,7 +20,7 @@ on:
         default: "30"
         type: string
       gamertag:
-        description: "backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear"
+        description: "backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear; halo5-probe: gamertags separados por coma (vacío = tabla players)"
         default: ""
         type: string
       night:
@@ -66,7 +66,7 @@ jobs:
         if: inputs.task == 'status'
         run: python migrate.py --status
       - name: Migrate
-        if: inputs.task != 'status' && inputs.task != 'history-probe'
+        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe'
         run: python migrate.py
       - name: Import from Google Sheets
         if: inputs.task == 'import-sheets'
@@ -82,6 +82,19 @@ jobs:
         run: python history_probe.py --gamertag "$GAMERTAG"
         env:
           GAMERTAG: ${{ inputs.gamertag }}
+      - name: Halo 5 API probe (read only; members from the players table, never writes)
+        if: inputs.task == 'halo5-probe'
+        run: python halo5_probe.py ${GAMERTAG:+--gamertags "$GAMERTAG"}
+        env:
+          HALO5_API_KEY: ${{ secrets.HALO5_API_KEY }}
+          GAMERTAG: ${{ inputs.gamertag }}
+      - name: Keep the Halo 5 probe report (JSON, no key in it)
+        if: always() && inputs.task == 'halo5-probe'
+        uses: actions/upload-artifact@v4
+        with:
+          name: halo5-probe
+          path: halo5_probe.json
+          if-no-files-found: ignore
       - name: Rivals of the group games (Most Wanted; safe to run again, it carries on)
         if: inputs.task == 'rivals-backfill'
         run: python ingest.py --source backfill --rivals --days "$DAYS" --max-pages "$PAGES"
