@@ -59,6 +59,9 @@ select, input {
   padding: 8px 10px; font: inherit; min-width: 170px;
 }
 .count { color: var(--muted); font-size: 13px; margin-left: auto; }
+.club69 { margin-top: 28px; }
+.club69 h2 { font: 700 20px/1.2 var(--font-display); margin: 0 0 4px; }
+.club69 .sub { margin: 0 0 12px; }
 .table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -143,6 +146,17 @@ footer { color: var(--muted); font-size: 13px; }
     </div>
   </section>
 
+  <section class="club69" id="club69" aria-labelledby="club69-title" hidden>
+    <h2 id="club69-title">😏 The 69 Club</h2>
+    <p class="sub">Wins where the other team finished on exactly 69.</p>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>Night</th><th>Map</th><th>Game mode</th><th>Score</th><th>Squad</th><th>Match</th></tr></thead>
+        <tbody id="club69-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="suggest" aria-labelledby="suggest-title">
     <div>
       <h2 id="suggest-title">📬 Suggestion Box</h2>
@@ -210,6 +224,21 @@ function renderRecords() {
     </tr>`).join("") : `<tr><td colspan="6" class="empty">No records match these filters.</td></tr>`;
 }
 
+function renderClub69() {
+  const rows = DATA.club69 || [];
+  if (!rows.length) return;
+  $("club69").hidden = false;
+  $("club69-rows").innerHTML = rows.map(r => `
+    <tr>
+      <td><a href="/night/${esc(r.night_date)}">${esc(r.night_date)}</a></td>
+      <td class="map">${esc(r.map)}</td>
+      <td>${esc(r.mode)}</td>
+      <td class="result">${esc(r.score)}</td>
+      <td>${r.squad.map(esc).join(", ")}</td>
+      <td><a href="https://halotracker.com/halo-infinite/match/${esc(r.match_id)}" target="_blank" rel="noopener">Stats ↗</a></td>
+    </tr>`).join("");
+}
+
 function show(next) {
   tab = next;
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
@@ -219,7 +248,7 @@ function show(next) {
 document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => show(b.dataset.tab)));
 ["f-map", "f-mode", "f-tier"].forEach(id => $(id).addEventListener("change", renderRecords));
 $("footer").textContent = `Data from the Trees in Space game records sheet. Updated ${DATA.updated}.`;
-renderTiles(); renderRecords();
+renderTiles(); renderRecords(); renderClub69();
 </script>
 </body>
 </html>

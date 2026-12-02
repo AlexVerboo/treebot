@@ -91,9 +91,7 @@ def main():
     if not db.enabled():
         sys.exit("DATABASE_URL is not set.")
     book = sheets._get_book()
-    member_gts = [r[sheets.COL_GAMERTAG].strip()
-                  for r in sheets._values(sheets.MEMBERS_SHEET, use_cache=False)
-                  if len(r) > sheets.COL_GAMERTAG and r[sheets.COL_GAMERTAG].strip()]
+    member_gts = sheets.member_gamertags(use_cache=False)
     players = parse_players(book.worksheet(XUID_SHEET).get_all_values(), member_gts)
     log(f"{XUID_SHEET}: {len(players)} players ({sum(p[2] for p in players)} active)")
 

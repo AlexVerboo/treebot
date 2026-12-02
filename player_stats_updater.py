@@ -378,9 +378,7 @@ async def main():
                 log(f"- {gt}: sin stats ({short_err(e)}: {e}). ¿Perfil privado?")
 
     book = sheets._get_book()
-    gamertags = [r[sheets.COL_GAMERTAG].strip()
-                 for r in sheets._values(sheets.MEMBERS_SHEET, use_cache=False)
-                 if len(r) > sheets.COL_GAMERTAG and r[sheets.COL_GAMERTAG].strip()]
+    gamertags = sheets.member_gamertags(use_cache=False)
     ensure_roles_sheet(book, gamertags, last_played)
     write_stats(book, rows_by_gt, gamertags)
     save_snapshots(members, rows_by_gt, records_by_gt)

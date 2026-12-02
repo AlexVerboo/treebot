@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Cleaner Google Sheet and the 69 Club (1 Dec 2026)
+- **Members sheet read by its headers.** "Trees in Space Members" can now be a plain table with `Gamertag`, `GroupMe name`, `GroupMe ID` and `Halo Tracker` columns (any order). Without that header row the old layout (AB/AC/AD, profile in J) still works, so the sheet can be switched after this deploy. Used by `mystats!`, name changes, Add member, the daily job, ingestion and the members list.
+- **`daysoff!` removed** (and the "Unofficial Medals" sheet is no longer read).
+- **The 69 Club** on the records page: group wins where the other team finished on exactly 69, from the saved night recaps, with the squad and links to the night page and the match. Hidden when there are none or the database is off.
+
 ### Phase 0 — Assessment (26 Nov 2026)
 - Data-flow map, weak points ranked by risk and dependency review. No code changes.
 

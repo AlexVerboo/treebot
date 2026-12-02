@@ -102,7 +102,6 @@ def show_help():
         "- random! → Random image from the archive\n"
         "- snakemagic! → Random video from snakemagic.com\n"
         "- mystats! → Your stats\n"
-        "- daysoff! → Days off\n"
         "- ggs → Tonight's recap (or the last night played), with a link to its page\n"
         "- wanted! → Top 5 Most Wanted rivals (by bounty)\n"
         "- menu! / help → This list"
@@ -193,8 +192,6 @@ def cmd_mystats(sender_id):
     return send_message(sheets.personal_stats(sender_id))
 
 @safe
-def cmd_daysoff():
-    return send_message(sheets.days_off())
 
 @safe
 def cmd_changed_name(text):
@@ -209,10 +206,22 @@ def normalize(text):
 # ==============================
 # PÁGINA WEB PÚBLICA
 # ==============================
+def club_69():
+    """The 69 Club for the records page: [] if the database is off or fails."""
+    if not db.enabled():
+        return []
+    try:
+        return db.sixty_nine_wins()
+    except Exception as e:
+        log(f"69 Club unavailable: {e!r}")
+        return []
+
+
 def site_data():
     return {
         "records": {kind: sheets.get_records(kind) for kind in sheets.RECORD_SHEETS},
         "members": sheets.get_members(),
+        "club69": club_69(),
         "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
     }
 
@@ -617,7 +626,6 @@ def handle_message(data):
         "snakemagic!": lambda: cmd_snakemagic(),
         "snake!": lambda: cmd_snakemagic(),
         "mystats!": lambda: cmd_mystats(sender_id),
-        "daysoff!": lambda: cmd_daysoff(),
         "ggs": lambda: cmd_ggs(),
         "ggs!": lambda: cmd_ggs(),
         "wanted!": lambda: cmd_wanted(),

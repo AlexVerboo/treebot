@@ -1,6 +1,6 @@
 """
 Agrega un miembro nuevo: lo busca en Xbox (para usar el gamertag exacto) y lo escribe
-en la columna AB de "Trees in Space Members" y en la hoja "Roles".
+en la columna Gamertag de "Trees in Space Members" y en la hoja "Roles".
 
 Se corre desde GitHub Actions: workflow "Add member" (pide el gamertag).
 Mismas variables de entorno que records_updater.py. Requiere Python 3.11+.
@@ -40,14 +40,16 @@ def main(gamertag):
 
     book = sheets._get_book()
     ws = book.worksheet(sheets.MEMBERS_SHEET)
-    col = ws.col_values(sheets.COL_GAMERTAG + 1)
-    current = [c.strip() for c in col if c.strip()]
+    rows = ws.get_all_values()
+    cols, start = sheets.members_layout(rows)
+    members = sheets.member_rows(rows)
+    current = [m["gamertag"] for m in members]
     if gamertag.lower() in (c.lower() for c in current):
         log(f"'{gamertag}' ya estaba en {sheets.MEMBERS_SHEET}")
     else:
-        last = max(i for i, c in enumerate(col, start=1) if c.strip())
-        ws.update_cell(last + 1, sheets.COL_GAMERTAG + 1, gamertag)
-        log(f"Agregado a {sheets.MEMBERS_SHEET}, fila {last + 1} (columna AB)")
+        row = max([m["row"] for m in members] + [start]) + 1
+        ws.update_cell(row, cols["gamertag"] + 1, gamertag)
+        log(f"Agregado a {sheets.MEMBERS_SHEET}, fila {row}")
         current.append(gamertag)
     ensure_roles_sheet(book, current)
 

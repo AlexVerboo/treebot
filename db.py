@@ -1154,3 +1154,30 @@ def monthly_recap_for(month):
         row = conn.execute("SELECT payload, message, posted_at FROM monthly_recaps "
                            "WHERE month = %s", (month,)).fetchone()
     return None if row is None else {"payload": row[0], "message": row[1], "posted_at": row[2]}
+
+
+def sixty_nine_wins():
+    """Group wins where the other team finished on exactly 69, newest first, from the saved
+    night recaps (game_nights.summary, so the "group game" rule is the same as ggs):
+    [{night_date, match_id, start_time, map, mode, score, squad: [gamertags]}]."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT g.night_date, m->>'match_id', m->>'start_time', m->>'map', m->>'mode', "
+            "m->>'score' FROM game_nights g, jsonb_array_elements(g.summary->'matches') m "
+            "WHERE m->>'outcome' = 'win' AND split_part(m->>'score', '-', 2) = '69' "
+            "ORDER BY m->>'start_time' DESC").fetchall()
+        ids = [r[1] for r in rows]
+        squads = {}
+        if ids:
+            for mid, team, gt in conn.execute(
+                    "SELECT mp.match_id::text, mp.team_id, p.gamertag FROM match_players mp "
+                    "JOIN players p ON p.xuid = mp.xuid WHERE mp.match_id::text = ANY(%s) "
+                    "ORDER BY lower(p.gamertag)", (ids,)).fetchall():
+                squads.setdefault(mid, {}).setdefault(team, []).append(gt)
+    out = []
+    for night, mid, start, mapa, mode, score in rows:
+        teams = squads.get(mid, {})
+        squad = max(teams.values(), key=len) if teams else []
+        out.append({"night_date": night.isoformat(), "match_id": mid, "start_time": start,
+                    "map": mapa, "mode": mode, "score": score, "squad": squad})
+    return out
