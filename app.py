@@ -437,12 +437,28 @@ def members_data():
         tags = {}
     tags = {_gt_key(gt): t for gt, t in tags.items()}
     pics = _gamerpics()
-    return {
-        "members": [{"gamertag": m["gamertag"], "profile": m["profile"],
-                     "roles": tags.get(_gt_key(m["gamertag"]), []),
-                     "gamerpic": pics.get(_gt_key(m["gamertag"]), "")} for m in members],
-        "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
-    }
+    activity = _members_activity()
+    out = []
+    for m in members:
+        k = _gt_key(m["gamertag"])
+        recent, last = activity.get(k, (None, None))
+        out.append({"gamertag": m["gamertag"], "profile": m["profile"],
+                    "roles": tags.get(k, []), "gamerpic": pics.get(k, ""),
+                    "recent_nights": recent,
+                    "last_night": last.isoformat() if last else None})
+    return {"members": out, "activity": bool(activity),
+            "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+
+
+def _members_activity():
+    """{gamertag key: (nights in the last 30 days, last night)} from the DB; {} without it."""
+    if not db.enabled():
+        return {}
+    try:
+        return db.members_activity(db.today_cdmx() - datetime.timedelta(days=30))
+    except Exception as e:
+        log(f"Could not read members activity: {e!r}")
+        return {}
 
 
 @app.route("/members", methods=['GET'])

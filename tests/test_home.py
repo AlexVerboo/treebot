@@ -40,7 +40,7 @@ def test_records_moved_to_their_own_page(web, monkeypatch):
                                                     "updated": "now"})
     r = web.get("/records")
     assert r.status_code == 200 and b"<title>Trees in Space Records</title>" in r.data
-    assert b'<a href="/records" aria-current="page">Records</a>' in r.data
+    assert b'<a href="/records"><b>' in web.get("/").data            # reached from the home page cards
     assert b"<title>Trees in Space</title>" in web.get("/").data
 
 

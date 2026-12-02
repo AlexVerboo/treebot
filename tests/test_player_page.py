@@ -167,3 +167,38 @@ def test_members_link_is_in_the_top_bar(web, monkeypatch):
     monkeypatch.setattr(bot, "site_data", lambda: {"records": {}, "members": [], "updated": "now"})
     r = web.get("/")
     assert r.status_code == 200 and b'<a href="/members">Members</a>' in r.data
+
+
+def test_top_bar_has_only_members_calendar_roles(web, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(bot, "site_data", lambda: {"records": {}, "members": [], "club69": [],
+                                                    "updated": "now"})
+    import re
+    html = web.get("/records").get_data(as_text=True)
+    links = re.search(r'<div class="links">(.*?)</div>', html, re.S).group(1)
+    assert re.findall(r'>([^<]+)</a>', links) == ["Members", "Calendar", "Roles"]
+
+
+def test_members_page_activity(web, database, monkeypatch):
+    import datetime as dt
+    _seed(database, dt.datetime.now(UTC))
+    import nights
+    nights.recompute_range(dt.datetime.now(UTC) - dt.timedelta(days=3), dt.datetime.now(UTC))
+    monkeypatch.setattr(bot.sheets, "get_members", lambda: [
+        {"gamertag": "Alpha One", "profile": ""}, {"gamertag": "Bravo", "profile": ""}])
+    monkeypatch.setattr(bot.sheets, "get_roles", lambda: (["Roamer"], {"Bravo": ["Roamer"]}))
+    data = web.get("/api/members").get_json()
+    assert data["activity"] is True
+    by = {m["gamertag"]: m for m in data["members"]}
+    assert by["Bravo"]["roles"] == ["Roamer"]
+    assert set(by["Alpha One"]) >= {"recent_nights", "last_night"}
+    html = web.get("/members").get_data(as_text=True)
+    assert 'id="chips"' in html and 'data-sort="active"' in html
+
+
+def test_members_page_without_database(web, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(bot.sheets, "get_members", lambda: [{"gamertag": "Alpha One", "profile": ""}])
+    monkeypatch.setattr(bot.sheets, "get_roles", lambda: ([], {}))
+    data = web.get("/api/members").get_json()
+    assert data["activity"] is False and data["members"][0]["recent_nights"] is None

@@ -797,6 +797,17 @@ def night_range():
                                   "WHERE games > 0").fetchone())
 
 
+def members_activity(recent_since):
+    """{gamertag key (lowercase, no spaces): (nights since recent_since, last night date or None)}
+    of the active members, for the members page."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT p.gamertag, count(a.night_date) FILTER (WHERE a.night_date >= %s), "
+            "max(a.night_date) FROM players p LEFT JOIN night_attendance a ON a.xuid = p.xuid "
+            "WHERE p.active GROUP BY p.xuid, p.gamertag", (recent_since,)).fetchall()
+    return {"".join(gt.lower().split()): (n, last) for gt, n, last in rows}
+
+
 def home_overview(recent_since):
     """For the home page: {"members": [{gamertag, gamerpic, recent_nights}], "nights", "games",
     "wins", "losses", "ties", "first_night"}. Active members, most nights since `recent_since`
