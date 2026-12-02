@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Name callouts (2 Dec 2026)
+- The Halo medal announcer says each Tree's name: a small 🔊 on every card in `/members`, next to the name on `/player/<gamertag>` and next to the MVP on `/night/<date>`. Trees without a clip show no button.
+- 24 clips in `static/sounds/names/` (mono 64 kbps, ~20 KB each, ~450 KB total); a clip downloads only when clicked, so pages weigh the same. Mapping in `callouts.py`; `laying-pipe.mp3` is waiting for its Tree's gamertag.
+- Fix: Add member's backfill now matches the gamertag without spaces, like the sheet (it failed for "cam 608" → Xbox "cam608").
+
 ### Halo 5 API probe (2 Dec 2026)
 - **`halo5_probe.py`** (Database workflow → task `halo5-probe`): read-only look at the official Halo 5 API before building a Halo 5 portal. Arena and Warzone service records for every active member (batches of 32), how far back Hidan MX's match history goes (counted in memory, never stored; favourite maps and modes from the same pages), and whether the Spartan render and emblem endpoints answer. Reports the API calls it cost.
 - Client keeps under 10 requests / 10 s and retries 429 and 5xx with backoff (`Retry-After` when sent). The key (`HALO5_API_KEY` secret; `HALO5_API_KEY_primary` / `_secondary` also accepted) only goes in the header: never logged or written to the report. Never touches the database beyond reading `players`; migrations do not run for this task.

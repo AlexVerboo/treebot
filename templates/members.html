@@ -64,6 +64,9 @@ h1 span { color: var(--leaf); }
 .gt { font: 700 16px/1.2 var(--font-display); overflow-wrap: anywhere; align-self: end; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; align-self: start; min-height: 18px; }
 .tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.card { position: relative; }
+.card .callout { position: absolute; top: 10px; right: 10px; }
+.card:has(.callout) .gt { padding-right: 30px; }
 .empty { color: var(--muted); }
 footer { color: var(--muted); font-size: 13px; }
 </style>
@@ -86,6 +89,7 @@ footer { color: var(--muted); font-size: 13px; }
   <footer id="footer"></footer>
 </div>
 
+{% include "_callouts.html" %}
 <script>
 const DATA = {{ data_json|safe }};
 
@@ -108,11 +112,14 @@ function render() {
   const list = members.filter(m => !q || key(m.gamertag).includes(q));
   $("count").textContent = `${list.length} of ${members.length} Trees`;
   $("members").innerHTML = list.length ? list.map(m => `
-    <a class="member" href="/player/${encodeURIComponent(m.gamertag)}">
-      ${avatar(m)}
-      <span class="gt">${esc(m.gamertag)}</span>
-      <span class="tags">${(m.roles || []).map(r => `<span class="tag">${esc(r)}</span>`).join("")}</span>
-    </a>`).join("") : `<p class="empty">No Tree matches “${esc($("q").value)}”.</p>`;
+    <div class="card">
+      <a class="member" href="/player/${encodeURIComponent(m.gamertag)}">
+        ${avatar(m)}
+        <span class="gt">${esc(m.gamertag)}</span>
+        <span class="tags">${(m.roles || []).map(r => `<span class="tag">${esc(r)}</span>`).join("")}</span>
+      </a>
+      ${calloutBtn(m.gamertag)}
+    </div>`).join("") : `<p class="empty">No Tree matches “${esc($("q").value)}”.</p>`;
 }
 
 $("q").addEventListener("input", render);

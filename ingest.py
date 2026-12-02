@@ -62,6 +62,11 @@ RANKED = re.compile(r"\s*-\s*ranked\b.*$", re.I)
 # ==============================
 # Pure helpers (tested without Halo or a database)
 # ==============================
+
+def _key(gt):
+    """Gamertag match like the sheet: no spaces, any case ("cam 608" == "cam608")."""
+    return (gt or "").lower().replace(" ", "")
+
 def xuid_of(player_id):
     return str(player_id).strip("xuid()")
 
@@ -283,7 +288,7 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
     Returns {"new_matches", "new_rows", "fetched", "errors", "pending"}."""
     now = dt.datetime.now(dt.timezone.utc)
     if only:
-        target = {x: gt for x, gt in members.items() if gt.lower() == only.lower()}
+        target = {x: gt for x, gt in members.items() if _key(gt) == _key(only)}
         if not target:
             raise SystemExit(f"'{only}' is not in the members list (Sheets).")
     else:
