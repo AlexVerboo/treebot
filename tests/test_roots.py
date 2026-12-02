@@ -101,7 +101,7 @@ def test_roots_routes(database, web):
     seed(database)
     r = web.get("/roots")
     assert r.status_code == 200 and b"Trees <span>Roots</span>" in r.data
-    assert b'<a href="/roots" aria-current="page">Roots</a>' in r.data
+    assert b'<title>Trees Roots' in r.data
     assert web.get("/api/roots").get_json()["nights"] == 4
 
 
