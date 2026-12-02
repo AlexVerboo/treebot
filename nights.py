@@ -261,15 +261,38 @@ def recompute(night_date):
     return summary
 
 
-def recompute_range(since, until=None):
+RECOMPUTE_CHUNK = 90   # nights read and written together by recompute_range
+
+
+def recompute_range(since, until=None, chunk=None):
     """Recomputes every night with matches in [since, until), plus the nights that already have
-    a row there (so a night whose games disappeared goes back to 0). Returns the dates."""
+    a row there (so a night whose games disappeared goes back to 0). Returns the dates.
+    Works in chunks of nights: one query reads all their matches and one transaction saves
+    them, under each night's advisory lock (same result as recompute() night by night, with
+    a few round trips per chunk instead of several per night)."""
     until = until or dt.datetime.now(dt.timezone.utc)
     first, last = night_of(since), night_of(until)
     dates = sorted(set(db.night_dates_with_matches(first, last)) |
                    set(db.night_dates_saved(first, last)))
-    for d in dates:
-        recompute(d)
+    if not dates:
+        return dates
+    xuids = db.all_player_xuids()
+    chunk = chunk or RECOMPUTE_CHUNK
+    for i in range(0, len(dates), chunk):
+        part = dates[i:i + chunk]
+        with db.nights_lock(part):
+            start, end = window(part[0])[0], window(part[-1])[1]
+            by_night = {}
+            for m in db.matches_since(start, xuids, until=end):
+                d = night_of(m["start_time"])
+                if in_window(m["start_time"], d):
+                    by_night.setdefault(d, []).append(m)
+            rows = []
+            for d in part:
+                matches = by_night.get(d, [])
+                summary = summarize(matches)
+                rows.append((d, summary, game_rows(matches) if summary else []))
+            db.save_nights(rows)
     return dates
 
 

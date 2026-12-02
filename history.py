@@ -127,14 +127,18 @@ def eta(st, scan_pages=0, scan_min=0, fetched=0, fill_min=0, block_minutes=45,
         queued = st["pending"] + st["done"] + st["failed"]
         pending += queued / max(st["pages"], 1) * pages_left
     fill_needed = 0.0
+    scan_only = False
     if pending:
-        if not (fetched and fill_min):
+        if fetched and fill_min:
+            fill_needed = pending / (fetched / fill_min)
+        elif scan_needed:
+            scan_only = True                   # scan-only run: no fill pace measured
+        else:
             return None
-        fill_needed = pending / (fetched / fill_min)
     minutes = max(2 * scan_needed, scan_needed + fill_needed) if scan_needed else fill_needed
     blocks = minutes / block_minutes
     return {"blocks": blocks, "days": blocks / blocks_per_day, "pending": round(pending),
-            "partial": partial}
+            "partial": partial, "scan_only": scan_only}
 
 
 class Clock:
@@ -398,10 +402,18 @@ def describe_block(scan_out, scan_min, fill_out, fill_min, st, block_minutes):
     else:
         e = eta(st, (scan_out or {}).get("pages", 0), scan_min,
                 (fill_out or {}).get("fetched", 0), fill_min, block_minutes)
-        lines.append("ETA: unknown at this pace" if e is None else
-                     f"ETA at this pace: ~{e['blocks']:.0f} blocks of {block_minutes:.0f} min "
-                     f"(~{e['days']:.1f} days), ~{e['pending']:,} matches still to fetch"
-                     + (" (queue so far only: the scan is not finished)" if e["partial"] else ""))
+        if e is None:
+            lines.append("ETA: unknown at this pace")
+        elif e["scan_only"]:
+            lines.append(f"ETA of the scan at this pace: ~{e['blocks']:.0f} blocks of "
+                         f"{block_minutes:.0f} min (half of each block scans; ~"
+                         f"{e['days']:.1f} days); ~{e['pending']:,} matches to fetch after "
+                         "(no fill pace in this run)")
+        else:
+            lines.append(f"ETA at this pace: ~{e['blocks']:.0f} blocks of {block_minutes:.0f} "
+                         f"min (~{e['days']:.1f} days), ~{e['pending']:,} matches still to fetch"
+                         + (" (queue so far only: the scan is not finished)"
+                            if e["partial"] else ""))
     return lines
 
 

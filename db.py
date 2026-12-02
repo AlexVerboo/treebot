@@ -723,16 +723,22 @@ NIGHT_LOCK = 7_302_021   # advisory-lock namespace for game_nights (second key: 
 
 
 @contextmanager
-def night_lock(night_date):
-    """Holds a Postgres advisory lock for one night while it is recomputed (read + write), so
-    a history block, "Ingest matches" and ggs never rebuild the same night at the same time.
-    Without it a slower writer could read the night before a new match was committed and
-    save its stale numbers after the other writer's correct ones.
-    Transaction-level lock on its own pooled connection: safe behind Neon's pooler."""
+def nights_lock(night_dates):
+    """Holds a Postgres advisory lock per night while those nights are recomputed (read +
+    write), so a history block, "Ingest matches" and ggs never rebuild the same night at the
+    same time. Without it a slower writer could read a night before a new match was committed
+    and save its stale numbers after the other writer's correct ones.
+    Locks are taken in date order (no deadlocks between two ranges) inside one transaction on
+    its own pooled connection: transaction-level, so safe behind Neon's pooler."""
     with connection() as conn, conn.transaction():
-        conn.execute("SELECT pg_advisory_xact_lock(%s, %s)",
-                     (NIGHT_LOCK, night_date.toordinal()))
+        keys = sorted({d.toordinal() for d in night_dates})
+        conn.execute("SELECT count(pg_advisory_xact_lock(%s, k)) FROM unnest(%s::int[]) "
+                     "WITH ORDINALITY AS u(k, i)", (NIGHT_LOCK, keys))   # one round trip
         yield
+
+
+def night_lock(night_date):
+    return nights_lock([night_date])
 
 
 def save_night(night_date, summary, games=None):
@@ -740,35 +746,49 @@ def save_night(night_date, summary, games=None):
     games: nights.game_rows() of that night, for night_games (None = leave them as they are).
     Keeps ggs_requested_at and auto_posted_at. A night without group games only keeps a row
     if it already had one (e.g. somebody said ggs), with games = 0."""
-    with connection() as conn, conn.transaction():
-        if summary is None:
-            conn.execute("DELETE FROM night_attendance WHERE night_date = %s", (night_date,))
-            conn.execute("DELETE FROM night_games WHERE night_date = %s", (night_date,))
-            conn.execute("UPDATE game_nights SET games = 0, wins = 0, losses = 0, ties = 0, "
-                         "first_game_at = NULL, last_game_at = NULL, summary = NULL, "
-                         "updated_at = now() WHERE night_date = %s", (night_date,))
+    save_nights([(night_date, summary, games)])
+
+
+def save_nights(rows):
+    """save_night for many nights in ONE transaction and a handful of statements.
+    rows: [(night_date, summary or None, games or None)]."""
+    empty = [d for d, summary, _ in rows if summary is None]
+    full = [(d, summary, games) for d, summary, games in rows if summary is not None]
+    with connection() as conn, conn.transaction(), conn.cursor() as cur:
+        if empty:
+            cur.execute("DELETE FROM night_attendance WHERE night_date = ANY(%s)", (empty,))
+            cur.execute("DELETE FROM night_games WHERE night_date = ANY(%s)", (empty,))
+            cur.execute("UPDATE game_nights SET games = 0, wins = 0, losses = 0, ties = 0, "
+                        "first_game_at = NULL, last_game_at = NULL, summary = NULL, "
+                        "updated_at = now() WHERE night_date = ANY(%s)", (empty,))
+        if not full:
             return
-        conn.execute(
+        cur.executemany(
             "INSERT INTO game_nights (night_date, games, wins, losses, ties, first_game_at, "
             "last_game_at, summary, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, now()) "
             "ON CONFLICT (night_date) DO UPDATE SET games = EXCLUDED.games, "
             "wins = EXCLUDED.wins, losses = EXCLUDED.losses, ties = EXCLUDED.ties, "
             "first_game_at = EXCLUDED.first_game_at, last_game_at = EXCLUDED.last_game_at, "
             "summary = EXCLUDED.summary, updated_at = now()",
-            (night_date, summary["games"], summary["wins"], summary["losses"], summary["ties"],
-             summary["first_game_at"], summary["last_game_at"], _jsonb(summary)))
-        conn.execute("DELETE FROM night_attendance WHERE night_date = %s", (night_date,))
-        for p in summary["players"]:
-            conn.execute("INSERT INTO night_attendance (night_date, xuid, games) "
-                         "VALUES (%s, %s, %s)", (night_date, int(p["xuid"]), p["games"]))
-        if games is not None:
-            conn.execute("DELETE FROM night_games WHERE night_date = %s", (night_date,))
-            with conn.cursor() as cur:
+            [(d, s["games"], s["wins"], s["losses"], s["ties"], s["first_game_at"],
+              s["last_game_at"], _jsonb(s)) for d, s, _ in full])
+        dates = [d for d, _, _ in full]
+        cur.execute("DELETE FROM night_attendance WHERE night_date = ANY(%s)", (dates,))
+        attendance = [(d, int(p["xuid"]), p["games"]) for d, s, _ in full for p in s["players"]]
+        if attendance:
+            cur.executemany("INSERT INTO night_attendance (night_date, xuid, games) "
+                            "VALUES (%s, %s, %s)", attendance)
+        with_games = [(d, games) for d, _, games in full if games is not None]
+        if with_games:
+            cur.execute("DELETE FROM night_games WHERE night_date = ANY(%s)",
+                        ([d for d, _ in with_games],))
+            games = [(d, _uuid(g["match_id"]), g["start_time"], g["team_id"], g["map"],
+                      g["mode"], g["outcome"]) for d, gs in with_games for g in gs]
+            if games:
                 cur.executemany(
                     "INSERT INTO night_games (night_date, match_id, start_time, team_id, map, "
                     "mode, outcome) VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                    [(night_date, _uuid(g["match_id"]), g["start_time"], g["team_id"], g["map"],
-                      g["mode"], g["outcome"]) for g in games])
+                    games)
 
 
 def record_ggs(night_date, at):

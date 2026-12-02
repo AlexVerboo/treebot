@@ -399,3 +399,35 @@ def test_concurrent_recompute_of_one_night_does_not_fail(database):
     assert errors == []
     assert db.get_night(FRI)["games"] == 3
     assert len(db.night_attendance(FRI)) == 3
+
+
+def test_recompute_range_in_chunks_matches_night_by_night(database):
+    """The bulk recompute (one read + one save per chunk) gives the same rows as recompute()."""
+    friday(database)
+    seed(database, [
+        (cdmx(2026, 11, 20, 22, 0), [(A, 0, "win", 9), (B, 0, "win", 4)]),
+        (cdmx(2026, 11, 21, 2, 0), [(B, 0, "loss", 3), (C, 0, "loss", 6)]),
+        (cdmx(2026, 11, 24, 21, 0), [(A, 0, "tie", 5), (C, 0, "tie", 5)]),
+    ], first=10)
+    since, until = cdmx(2026, 11, 18, 12), cdmx(2026, 11, 29, 12)
+
+    def snapshot():
+        with database.connection() as conn:
+            q = lambda sql: conn.execute(sql).fetchall()
+            return (q("SELECT night_date, games, wins, losses, ties, first_game_at, last_game_at, "
+                      "summary FROM game_nights ORDER BY 1"),
+                    q("SELECT * FROM night_attendance ORDER BY 1, 2"),
+                    q("SELECT night_date, match_id, team_id, map, mode, outcome FROM night_games "
+                      "ORDER BY 1, 2"))
+    for d in sorted(set(db.night_dates_with_matches(nights.night_of(since),
+                                                    nights.night_of(until)))):
+        nights.recompute(d)
+    one_by_one = snapshot()
+    with database.connection() as conn:
+        conn.execute("DELETE FROM night_attendance")
+        conn.execute("DELETE FROM night_games")
+        conn.execute("UPDATE game_nights SET games = 99, summary = NULL")
+    dates = nights.recompute_range(since, until, chunk=2)      # several chunks
+    assert dates == [dt.date(2026, 11, 20), dt.date(2026, 11, 24), FRI]
+    assert snapshot() == one_by_one
+    assert [r[1] for r in one_by_one[0]] == [2, 1, 3]          # 02:00 counts for the 20th

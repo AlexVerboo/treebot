@@ -196,6 +196,12 @@ def test_minutes_until_quiet_and_eta():
     assert e["blocks"] > 2 * 367 / 45 - 1 and e["pending"] > 6000
     assert history.eta(scanning, fetched=10, fill_min=1)["partial"]   # fill-only run
     assert history.eta(st) is None                                    # no pace measured
+    e = history.eta(scanning, scan_pages=1559, scan_min=10, block_minutes=45,
+                    blocks_per_day=5, pages_total=5500)               # scan-only run
+    assert e["scan_only"] and 0 < e["blocks"] < 2
+    lines = history.describe_block({"pages": 1559, "queued": 25123, "finished": 10}, 10,
+                                   None, 0, scanning, 45)
+    assert lines[-1].startswith("ETA of the scan")
 
 
 def test_fill_saves_in_batches_with_one_transaction_each(database, monkeypatch):
