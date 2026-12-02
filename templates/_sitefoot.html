@@ -1,0 +1,313 @@
+{#- Site-wide bottom banner: three compact tiles on one row (get the app, Suggestion Box, Snake Magic).
+    Include right before </body>: {% include "_sitefoot.html" %}
+    "Get the app": the site is installable (manifest.webmanifest + icons, see _head.html). Where the
+    browser offers it (Chrome / Edge / Android), "Install app" opens the browser's own prompt;
+    the "Get the app" tile opens it in one tap; everywhere else (iPhone, iPad, Firefox…) it opens the
+    manual steps per device, on the tab of the device in use. Inside the installed app it shares the
+    site instead.
+    Not a <footer>: several pages style `footer` themselves. -#}
+<style>
+.sitefoot { border-top: 1px solid var(--line, #24324f); background: color-mix(in srgb, var(--panel, #131e33) 55%, transparent); margin-top: 8px; }
+/* Three tiles on one row, on every screen (most visitors are on a phone). */
+.sf-in { max-width: 1040px; margin: 0 auto; padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sf-tile { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 12px; min-height: 52px;
+  background: var(--panel, #131e33); border: 1px solid var(--line, #24324f); border-radius: 12px; cursor: pointer;
+  color: var(--text, #e6ecf5); text-decoration: none; text-align: left; font: inherit; transition: border-color .15s; }
+.sf-tile:hover { border-color: var(--leaf, #5fd08a); }
+.sf-tile:focus-visible { outline: 2px solid var(--leaf, #5fd08a); outline-offset: 2px; }
+.sf-tile .sf-ic { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-size: 20px; line-height: 1; }
+.sf-tile img.sf-ic { object-fit: cover; }
+.sf-tile .sf-tx { min-width: 0; display: grid; }
+.sf-tile b { font: 700 14px/1.2 var(--font-display, system-ui, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-tile small { color: var(--muted, #8d9bb5); font: 12px/1.3 var(--font-body, system-ui, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-tile.app { border-color: color-mix(in srgb, var(--leaf, #5fd08a) 55%, var(--line, #24324f)); }
+@media (max-width: 560px) {
+  .sf-in { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .sf-tile { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; text-align: center; min-height: 0; }
+  .sf-tile .sf-tx { justify-items: center; max-width: 100%; }
+  .sf-tile b { font-size: 12.5px; }
+  .sf-tile small { display: none; }
+  .sf-tile .sf-ic { width: 26px; height: 26px; font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .sf-tile { transition: none; } }
+.sf-install-now { margin: 0 18px 12px; }
+.sf-btn { font: 600 14px var(--font-display, system-ui, sans-serif); border-radius: 99px; padding: 8px 16px; cursor: pointer;
+  border: 1px solid var(--leaf, #5fd08a); background: var(--leaf, #5fd08a); color: #07110c; }
+
+/* How-to dialog */
+.sf-dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border-radius: 14px;
+  border: 1px solid var(--line, #24324f); background: var(--sky, #0c1424); color: var(--text, #e6ecf5);
+  font: 14px/1.5 var(--font-body, system-ui, sans-serif); }
+.sf-dialog::backdrop { background: #000a; backdrop-filter: blur(2px); }
+.sf-dh { display: flex; align-items: center; gap: 12px; padding: 16px 18px 6px; }
+.sf-dh img { width: 40px; height: 40px; border-radius: 10px; }
+.sitefoot .sf-dh h2 { text-transform: none; letter-spacing: normal; color: var(--text, #e6ecf5); font: 700 20px/1.2 var(--font-display, system-ui, sans-serif); margin: 0; flex: 1; }
+.sf-x { background: none; border: 1px solid var(--line, #24324f); color: var(--muted, #8d9bb5); border-radius: 8px; width: 34px; height: 34px; font-size: 18px; cursor: pointer; }
+.sf-x:hover { color: var(--text, #e6ecf5); border-color: var(--text, #e6ecf5); }
+.sf-intro { margin: 0; padding: 0 18px 10px; color: var(--muted, #8d9bb5); }
+.sf-tabs { display: flex; gap: 6px; padding: 0 18px; border-bottom: 1px solid var(--line, #24324f); }
+.sf-tabs button { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted, #8d9bb5); cursor: pointer;
+  font: 600 14px var(--font-display, system-ui, sans-serif); padding: 9px 10px; }
+.sf-tabs button[aria-selected="true"] { color: var(--text, #e6ecf5); border-bottom-color: var(--leaf, #5fd08a); }
+.sf-panel { padding: 16px 18px 18px; }
+.sf-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; counter-reset: st; }
+@media (max-width: 600px) { .sf-steps { grid-template-columns: 1fr; } .sf-steps li { grid-template-columns: 110px 1fr; align-items: center; } }
+.sf-steps li { display: grid; gap: 8px; counter-increment: st; }
+.sf-steps svg { width: 100%; max-width: 170px; height: auto; justify-self: center; display: block; }
+.sf-steps p { margin: 0; font-size: 13.5px; }
+.sf-steps p::before { content: counter(st); display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px;
+  border-radius: 50%; background: var(--leaf, #5fd08a); color: #07110c; font: 700 12px var(--font-display, system-ui, sans-serif); }
+.sf-note { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--line, #24324f); color: var(--muted, #8d9bb5); font-size: 13px; }
+.sf-why { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0 18px 12px; list-style: none; color: var(--muted, #8d9bb5); font-size: 13px; }
+.sf-k { font: 600 12px var(--font-display, system-ui, sans-serif); color: var(--text, #e6ecf5); background: var(--panel, #131e33);
+  border: 1px solid var(--line, #24324f); border-radius: 6px; padding: 0 6px; white-space: nowrap; }
+</style>
+<div class="sitefoot" role="contentinfo">
+  <div class="sf-in">
+    <button class="sf-tile app" id="sf-app" type="button" aria-haspopup="dialog">
+      <img class="sf-ic" src="{{ url_for('static', filename='icon-192.png') }}" alt="" width="32" height="32">
+      <span class="sf-tx"><b id="sf-app-title">Get the app</b><small id="sf-app-text">Add it to your home screen</small></span>
+    </button>
+    <a class="sf-tile" href="{{ url_for('static', filename='suggestion-box.jpg') }}" target="_blank" rel="noopener">
+      <span class="sf-ic" aria-hidden="true">📬</span>
+      <span class="sf-tx"><b>Suggestions</b><small>Every idea is carefully reviewed</small></span>
+    </a>
+    <a class="sf-tile" href="https://snakemagic.com" target="_blank" rel="noopener">
+      <span class="sf-ic" aria-hidden="true">🐍</span>
+      <span class="sf-tx"><b>Snake Magic</b><small>Comedy videos by a Tree ↗</small></span>
+    </a>
+  </div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs><pattern id="sfLogoPat" patternContentUnits="objectBoundingBox" width="1" height="1"><image href="{{ url_for('static', filename='icon-192.png') }}" width="1" height="1" preserveAspectRatio="none"/></pattern></defs>
+  </svg>
+  <dialog class="sf-dialog" id="sf-dialog" aria-labelledby="sf-d-title">
+    <div class="sf-dh">
+      <img src="{{ url_for('static', filename='icon-192.png') }}" alt="">
+      <h2 id="sf-d-title">Install Trees in Space</h2>
+      <button class="sf-x" type="button" id="sf-close" aria-label="Close">✕</button>
+    </div>
+    <p class="sf-intro">It's the same website, saved as an app: its own palm-tree icon on your home screen, full screen without the browser bars, always up to date. Pick your device. Icons and menu names can look a little different between browsers.</p>
+    <button class="sf-btn sf-install-now" id="sf-install" type="button" hidden>⬇ Install now (one tap)</button>
+    <ul class="sf-why"><li>🌴 Own icon</li><li>📱 Full screen</li><li>🔄 Always up to date</li><li>🔒 No store, no account, nothing to update</li></ul>
+    <div class="sf-tabs" role="tablist" aria-label="Device">
+      <button role="tab" id="sf-t-ios" aria-controls="sf-p-ios" aria-selected="true">iPhone / iPad</button>
+      <button role="tab" id="sf-t-android" aria-controls="sf-p-android" aria-selected="false">Android</button>
+      <button role="tab" id="sf-t-desktop" aria-controls="sf-p-desktop" aria-selected="false">Computer</button>
+    </div>
+
+    <!-- iPhone / iPad (Safari) -->
+    <div class="sf-panel" role="tabpanel" id="sf-p-ios" aria-labelledby="sf-t-ios">
+      <ol class="sf-steps">
+        <li>
+          <svg viewBox="0 0 140 230" aria-hidden="true">
+            <rect x="6" y="4" width="128" height="222" rx="20" fill="#0a0f1a" stroke="#2b3a5c" stroke-width="3"/>
+            <rect x="14" y="14" width="112" height="170" rx="6" fill="#13213d"/>
+            <rect x="22" y="24" width="96" height="14" rx="4" fill="#24324f"/><rect x="22" y="46" width="70" height="8" rx="3" fill="#5fd08a"/>
+            <rect x="22" y="62" width="96" height="40" rx="5" fill="#1c2c4c"/><rect x="22" y="110" width="96" height="40" rx="5" fill="#1c2c4c"/>
+            <rect x="14" y="186" width="112" height="30" rx="6" fill="#1a2436"/>
+            <rect x="24" y="188" width="92" height="9" rx="4.5" fill="#2b3a5c"/><text x="70" y="195" font-size="7" fill="#8d9bb5" text-anchor="middle" font-family="sans-serif">treesinspace.net</text>
+            <g fill="none" stroke="#8d9bb5" stroke-width="1.6" stroke-linecap="round"><path d="M26 210l-3-3 3-3M38 210l3-3-3-3"/></g>
+            <circle cx="70" cy="208" r="8.5" fill="none" stroke="#f0b94a" stroke-width="2.2"/>
+            <g fill="none" stroke="#f0b94a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M66 205h-2v7h12v-7h-2M70 210v-9M67 204l3-3 3 3"/></g>
+            <g fill="none" stroke="#8d9bb5" stroke-width="1.6"><rect x="98" y="203" width="7" height="7" rx="1"/><rect x="108" y="203" width="7" height="7" rx="1"/></g>
+          </svg>
+          <p>Open <b>treesinspace.net</b> in <b>Safari</b> and tap <span class="sf-k">Share</span> (the square with the arrow up). On some iPhones it's behind the <span class="sf-k">•••</span> button.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 140 230" aria-hidden="true">
+            <rect x="6" y="4" width="128" height="222" rx="20" fill="#0a0f1a" stroke="#2b3a5c" stroke-width="3"/>
+            <rect x="14" y="14" width="112" height="202" rx="6" fill="#13213d" opacity=".5"/>
+            <rect x="14" y="70" width="112" height="146" rx="10" fill="#1f2a3f"/>
+            <rect x="22" y="78" width="16" height="16" rx="4" fill="url(#sfLogoPat)"/><rect x="42" y="80" width="56" height="5" rx="2" fill="#e6ecf5"/><rect x="42" y="88" width="40" height="4" rx="2" fill="#8d9bb5"/>
+            <g fill="#2b3a5c"><rect x="22" y="102" width="96" height="16" rx="4"/><rect x="22" y="122" width="96" height="16" rx="4"/><rect x="22" y="166" width="96" height="16" rx="4"/><rect x="22" y="186" width="96" height="16" rx="4"/></g>
+            <g fill="#8d9bb5"><rect x="28" y="108" width="40" height="4" rx="2"/><rect x="28" y="128" width="34" height="4" rx="2"/><rect x="28" y="172" width="44" height="4" rx="2"/><rect x="28" y="192" width="30" height="4" rx="2"/></g>
+            <rect x="20" y="142" width="100" height="20" rx="5" fill="#2a3a2f" stroke="#f0b94a" stroke-width="2.5"/>
+            <text x="27" y="155.5" font-size="8" fill="#e6ecf5" font-family="sans-serif" font-weight="600">Add to Home Screen</text>
+            <g fill="none" stroke="#e6ecf5" stroke-width="1.4"><rect x="104" y="146" width="11" height="11" rx="2.5"/><path d="M109.5 149v5M107 151.5h5"/></g>
+          </svg>
+          <p>Scroll the menu down and tap <span class="sf-k">Add to Home Screen ⊞</span>.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 140 230" aria-hidden="true">
+            <rect x="6" y="4" width="128" height="222" rx="20" fill="#0a0f1a" stroke="#2b3a5c" stroke-width="3"/>
+            <rect x="14" y="14" width="112" height="202" rx="6" fill="#1f2a3f"/>
+            <text x="20" y="34" font-size="7" fill="#5f9bff" font-family="sans-serif">Cancel</text>
+            <text x="68" y="34" font-size="6.5" fill="#e6ecf5" font-family="sans-serif" text-anchor="middle" font-weight="600">Add to Home</text>
+            <circle cx="112" cy="31" r="10" fill="none" stroke="#f0b94a" stroke-width="2.5"/>
+            <text x="112" y="34" font-size="8" fill="#5f9bff" font-family="sans-serif" font-weight="700" text-anchor="middle">Add</text>
+            <rect x="22" y="48" width="96" height="40" rx="6" fill="#2b3a5c"/>
+            <rect x="28" y="54" width="28" height="28" rx="6" fill="url(#sfLogoPat)"/>
+            <text x="62" y="66" font-size="7.5" fill="#e6ecf5" font-family="sans-serif">Trees in Space</text>
+            <text x="62" y="77" font-size="6" fill="#8d9bb5" font-family="sans-serif">treesinspace.net</text>
+            <g fill="#13213d"><rect x="22" y="112" width="20" height="20" rx="5"/><rect x="48" y="112" width="20" height="20" rx="5"/><rect x="74" y="112" width="20" height="20" rx="5"/><rect x="100" y="112" width="20" height="20" rx="5"/></g>
+            <rect x="22" y="140" width="20" height="20" rx="5" fill="url(#sfLogoPat)"/>
+          </svg>
+          <p>Tap <span class="sf-k">Add</span>. The palm-tree icon shows up on your home screen; open it from there.</p>
+        </li>
+      </ol>
+      <p class="sf-note">Using Chrome or another browser on iPhone? Recent versions also have <span class="sf-k">Share</span> → <span class="sf-k">Add to Home Screen</span>. If you don't see it, open the site in Safari.</p>
+    </div>
+
+    <!-- Android (Chrome) -->
+    <div class="sf-panel" role="tabpanel" id="sf-p-android" aria-labelledby="sf-t-android" hidden>
+      <ol class="sf-steps">
+        <li>
+          <svg viewBox="0 0 140 230" aria-hidden="true">
+            <rect x="6" y="4" width="128" height="222" rx="16" fill="#0a0f1a" stroke="#2b3a5c" stroke-width="3"/>
+            <rect x="14" y="14" width="112" height="202" rx="5" fill="#13213d"/>
+            <rect x="14" y="14" width="112" height="26" rx="5" fill="#1a2436"/>
+            <rect x="20" y="20" width="80" height="14" rx="7" fill="#2b3a5c"/><text x="60" y="29.5" font-size="7" fill="#8d9bb5" text-anchor="middle" font-family="sans-serif">treesinspace.net</text>
+            <circle cx="113" cy="27" r="9" fill="none" stroke="#f0b94a" stroke-width="2.5"/>
+            <g fill="#e6ecf5"><circle cx="113" cy="23" r="1.4"/><circle cx="113" cy="27" r="1.4"/><circle cx="113" cy="31" r="1.4"/></g>
+            <rect x="22" y="50" width="70" height="8" rx="3" fill="#5fd08a"/>
+            <rect x="22" y="66" width="96" height="44" rx="5" fill="#1c2c4c"/><rect x="22" y="118" width="96" height="44" rx="5" fill="#1c2c4c"/><rect x="22" y="170" width="96" height="38" rx="5" fill="#1c2c4c"/>
+          </svg>
+          <p>Open <b>treesinspace.net</b> in <b>Chrome</b> and tap the <span class="sf-k">⋮</span> menu at the top right.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 140 230" aria-hidden="true">
+            <rect x="6" y="4" width="128" height="222" rx="16" fill="#0a0f1a" stroke="#2b3a5c" stroke-width="3"/>
+            <rect x="14" y="14" width="112" height="202" rx="5" fill="#13213d" opacity=".5"/>
+            <rect x="40" y="18" width="84" height="170" rx="6" fill="#1f2a3f"/>
+            <g fill="#8d9bb5"><rect x="48" y="30" width="44" height="4" rx="2"/><rect x="48" y="46" width="52" height="4" rx="2"/><rect x="48" y="62" width="36" height="4" rx="2"/><rect x="48" y="78" width="48" height="4" rx="2"/><rect x="48" y="94" width="40" height="4" rx="2"/><rect x="48" y="146" width="44" height="4" rx="2"/><rect x="48" y="162" width="30" height="4" rx="2"/></g>
+            <rect x="43" y="108" width="78" height="24" rx="5" fill="#2a3a2f" stroke="#f0b94a" stroke-width="2.5"/>
+            <g fill="none" stroke="#e6ecf5" stroke-width="1.4"><rect x="49" y="113" width="9" height="14" rx="2"/><path d="M53.5 117v5M51.5 120l2 2 2-2"/></g>
+            <text x="62" y="118.5" font-size="6.6" fill="#e6ecf5" font-family="sans-serif" font-weight="600">Add to Home</text>
+            <text x="62" y="126.5" font-size="6.6" fill="#e6ecf5" font-family="sans-serif" font-weight="600">screen</text>
+          </svg>
+          <p>Tap <span class="sf-k">Add to Home screen</span> (some phones say <span class="sf-k">Install app</span>).</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 140 230" aria-hidden="true">
+            <rect x="6" y="4" width="128" height="222" rx="16" fill="#0a0f1a" stroke="#2b3a5c" stroke-width="3"/>
+            <rect x="14" y="14" width="112" height="202" rx="5" fill="#13213d" opacity=".5"/>
+            <rect x="20" y="80" width="100" height="74" rx="10" fill="#1f2a3f"/>
+            <text x="30" y="96" font-size="8" fill="#e6ecf5" font-family="sans-serif" font-weight="700">Install app</text>
+            <rect x="30" y="103" width="18" height="18" rx="4" fill="url(#sfLogoPat)"/>
+            <text x="53" y="111" font-size="6.6" fill="#e6ecf5" font-family="sans-serif">Trees in Space</text>
+            <text x="53" y="119" font-size="5.6" fill="#8d9bb5" font-family="sans-serif">treesinspace.net</text>
+            <text x="62" y="142" font-size="7" fill="#8d9bb5" font-family="sans-serif">Cancel</text>
+            <rect x="86" y="132" width="28" height="15" rx="7.5" fill="#5f9bff" stroke="#f0b94a" stroke-width="2.5"/>
+            <text x="100" y="142.5" font-size="6.6" fill="#0a0f1a" font-family="sans-serif" font-weight="700" text-anchor="middle">Install</text>
+          </svg>
+          <p>Tap <span class="sf-k">Install</span> (or <span class="sf-k">Add</span>). The app lands on your home screen and in your app drawer.</p>
+        </li>
+      </ol>
+      <p class="sf-note">On Android, the green <b>Install app</b> button in this banner does all of this in one tap when Chrome allows it. Samsung Internet: <span class="sf-k">☰</span> → <span class="sf-k">Add page to</span> → <span class="sf-k">Home screen</span>.</p>
+    </div>
+
+    <!-- Computer (Chrome / Edge) -->
+    <div class="sf-panel" role="tabpanel" id="sf-p-desktop" aria-labelledby="sf-t-desktop" hidden>
+      <ol class="sf-steps">
+        <li>
+          <svg viewBox="0 0 220 150" aria-hidden="true">
+            <rect x="4" y="4" width="212" height="142" rx="10" fill="#13213d" stroke="#2b3a5c" stroke-width="3"/>
+            <rect x="4" y="4" width="212" height="30" rx="10" fill="#1a2436"/>
+            <g fill="#2b3a5c"><circle cx="18" cy="19" r="4"/><circle cx="30" cy="19" r="4"/><circle cx="42" cy="19" r="4"/></g>
+            <rect x="56" y="11" width="150" height="16" rx="8" fill="#2b3a5c"/>
+            <text x="66" y="22" font-size="8" fill="#8d9bb5" font-family="sans-serif">treesinspace.net</text>
+            <circle cx="193" cy="19" r="10" fill="none" stroke="#f0b94a" stroke-width="2.5"/>
+            <g fill="none" stroke="#e6ecf5" stroke-width="1.4" stroke-linecap="round"><rect x="187" y="14" width="12" height="8" rx="1.5"/><path d="M190 25h6M193 16v4M191.5 18.5l1.5 1.5 1.5-1.5"/></g>
+            <rect x="18" y="46" width="90" height="10" rx="3" fill="#5fd08a"/>
+            <rect x="18" y="64" width="88" height="70" rx="6" fill="#1c2c4c"/><rect x="114" y="64" width="88" height="70" rx="6" fill="#1c2c4c"/>
+          </svg>
+          <p>In <b>Chrome</b> or <b>Edge</b>, click the <span class="sf-k">install</span> icon at the right end of the address bar (a little screen with an arrow).</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 220 150" aria-hidden="true">
+            <rect x="4" y="4" width="212" height="142" rx="10" fill="#13213d" stroke="#2b3a5c" stroke-width="3" opacity=".6"/>
+            <rect x="84" y="30" width="126" height="76" rx="8" fill="#1f2a3f" stroke="#2b3a5c"/>
+            <text x="94" y="47" font-size="8.5" fill="#e6ecf5" font-family="sans-serif" font-weight="700">Install app?</text>
+            <rect x="94" y="54" width="18" height="18" rx="4" fill="url(#sfLogoPat)"/>
+            <text x="118" y="62" font-size="7" fill="#e6ecf5" font-family="sans-serif">Trees in Space</text>
+            <text x="118" y="70" font-size="6" fill="#8d9bb5" font-family="sans-serif">treesinspace.net</text>
+            <rect x="140" y="82" width="34" height="15" rx="7.5" fill="#5f9bff" stroke="#f0b94a" stroke-width="2.5"/>
+            <text x="157" y="92.5" font-size="7" fill="#0a0f1a" font-family="sans-serif" font-weight="700" text-anchor="middle">Install</text>
+            <text x="194" y="92.5" font-size="7" fill="#8d9bb5" font-family="sans-serif" text-anchor="middle">Cancel</text>
+          </svg>
+          <p>Click <span class="sf-k">Install</span>. No icon? Open the <span class="sf-k">⋮</span> / <span class="sf-k">…</span> menu → <span class="sf-k">Cast, save and share</span> → <span class="sf-k">Install page as app</span> (Edge: <span class="sf-k">Apps</span> → <span class="sf-k">Install this site as an app</span>).</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 220 150" aria-hidden="true">
+            <rect x="4" y="4" width="212" height="112" rx="8" fill="#13213d" stroke="#2b3a5c" stroke-width="3"/>
+            <rect x="4" y="4" width="212" height="18" rx="8" fill="#1a2436"/>
+            <rect x="10" y="8" width="10" height="10" rx="2" fill="url(#sfLogoPat)"/>
+            <text x="25" y="16" font-size="7" fill="#e6ecf5" font-family="sans-serif">Trees in Space</text>
+            <rect x="18" y="32" width="90" height="10" rx="3" fill="#5fd08a"/>
+            <rect x="18" y="50" width="88" height="56" rx="6" fill="#1c2c4c"/><rect x="114" y="50" width="88" height="56" rx="6" fill="#1c2c4c"/>
+            <rect x="58" y="124" width="104" height="22" rx="8" fill="#1a2436"/>
+            <g fill="#2b3a5c"><rect x="66" y="128" width="14" height="14" rx="3"/><rect x="84" y="128" width="14" height="14" rx="3"/><rect x="122" y="128" width="14" height="14" rx="3"/><rect x="140" y="128" width="14" height="14" rx="3"/></g>
+            <rect x="103" y="128" width="14" height="14" rx="3" fill="url(#sfLogoPat)" stroke="#f0b94a" stroke-width="2"/>
+          </svg>
+          <p>It opens in its own window. Pin it to the taskbar or Dock to keep it one click away.</p>
+        </li>
+      </ol>
+      <p class="sf-note">Safari on Mac: <span class="sf-k">File</span> → <span class="sf-k">Add to Dock</span>. Firefox and Opera GX can't install sites as apps; use Chrome or Edge for this step.</p>
+    </div>
+  </dialog>
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const dlg = $("sf-dialog"), tile = $("sf-app"), install = $("sf-install");
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const device = isIOS ? "ios" : /Android/.test(ua) ? "android" : "desktop";
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const tabs = ["ios", "android", "desktop"];
+  let deferred = null;
+
+  function show(which) {
+    for (const t of tabs) {
+      $("sf-t-" + t).setAttribute("aria-selected", String(t === which));
+      $("sf-p-" + t).hidden = t !== which;
+    }
+  }
+  tabs.forEach((t, i) => {
+    const b = $("sf-t-" + t);
+    b.addEventListener("click", () => show(t));
+    b.addEventListener("keydown", e => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      show(next); $("sf-t-" + next).focus();
+    });
+  });
+  function open() {
+    show(device);
+    install.hidden = !deferred;
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+  }
+  $("sf-close").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });   // click outside
+  const done = () => { $("sf-app-title").textContent = "Installed 🌴"; $("sf-app-text").textContent = "Look for the icon"; };
+
+  if (standalone) {                     // inside the installed app: the tile shares the site instead
+    $("sf-app-title").textContent = "Share the app";
+    $("sf-app-text").textContent = "Send it to the other Trees";
+    tile.removeAttribute("aria-haspopup");
+    tile.addEventListener("click", async () => {
+      const url = location.origin + "/";
+      try {
+        if (navigator.share) await navigator.share({title: "Trees in Space", url});
+        else { await navigator.clipboard.writeText(url); $("sf-app-text").textContent = "Link copied ✓"; }
+      } catch (e) { /* cancelled */ }
+    });
+    return;
+  }
+  // Chrome / Edge / Android offer their own install prompt: one tap on the tile.
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; });
+  async function prompt() {
+    if (!deferred) return open();
+    deferred.prompt();
+    const choice = await deferred.userChoice.catch(() => null);
+    deferred = null;
+    if (dlg.open) dlg.close();
+    if (choice && choice.outcome === "accepted") done();
+  }
+  tile.addEventListener("click", prompt);
+  install.addEventListener("click", prompt);
+  window.addEventListener("appinstalled", done);
+})();
+</script>

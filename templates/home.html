@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
 <title>Trees in Space</title>
 <meta name="description" content="Trees in Space: our Halo Infinite game nights, awards, rivals and records.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -52,6 +53,8 @@ h1 span { color: var(--leaf); }
 .hello.playing .wave { animation: pulse .6s ease-in-out infinite alternate; }
 @keyframes pulse { from { opacity: .3; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .hello, .hello.playing .wave { transition: none; animation: none; } }
+h1 { display: flex; align-items: center; gap: 14px; }
+.hero-logo { width: clamp(48px, 9vw, 68px); height: auto; border-radius: 16px; flex: none; }
 .sub { color: var(--muted); margin: 0; text-wrap: pretty; }
 h2 { font: 700 13px var(--font-display); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 10px; }
 h2 a { color: inherit; text-decoration: none; }
@@ -135,7 +138,7 @@ footer { color: var(--muted); font-size: 13px; }
 <main class="wrap">
   <header class="hero">
     <div class="title-row">
-      <h1>Trees in <span>Space</span></h1>
+      <h1><img class="hero-logo" src="{{ logo_url }}" alt="">Trees in <span>Space</span></h1>
       <button type="button" class="hello" id="hello" aria-label="Play: Welcome to Trees in Space">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
@@ -289,5 +292,6 @@ $("foot").textContent = DATA.database
   ? `Updated ${DATA.updated}` + (DATA.errors.length ? ` · some parts are unavailable right now (${DATA.errors.join(", ")})` : "")
   : "Live stats are unavailable right now 🌴🔥 the sections above still work.";
 </script>
+{% include "_sitefoot.html" %}
 </body>
 </html>

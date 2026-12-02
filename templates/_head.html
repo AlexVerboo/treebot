@@ -1,0 +1,14 @@
+{#- Icons, app manifest and theme color for every page (Add to Home Screen / Install app).
+    The tab icon is the page's random tree (logo_url, same as the top bar); favicon.ico (the palm)
+    is the fallback for browsers without SVG favicons. The app icon stays the palm.
+    Include inside <head>: {% include "_head.html" %} -#}
+<link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="48x48">
+<link rel="icon" href="{{ logo_url }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0c1424">
+<meta name="application-name" content="Trees in Space">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trees in Space">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

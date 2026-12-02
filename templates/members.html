@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
 <title>Trees in Space Members</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -126,5 +127,6 @@ $("q").addEventListener("input", render);
 $("footer").textContent = `Members from the Trees in Space sheet; pictures from Xbox. Updated ${DATA.updated}.`;
 render();
 </script>
+{% include "_sitefoot.html" %}
 </body>
 </html>

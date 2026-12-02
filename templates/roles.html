@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
 <title>Trees in Space Roles</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -231,5 +232,6 @@ window.addEventListener("hashchange", route);
 $("footer").textContent = `Stats from the Halo Infinite API, refreshed daily. Last update: ${DATA.updated}.`;
 route();
 </script>
+{% include "_sitefoot.html" %}
 </body>
 </html>
