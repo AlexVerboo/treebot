@@ -175,9 +175,11 @@ footer { color: var(--muted); font-size: 13px; }
   <footer id="footer">Matchmaking and custom games saved by TreeBot.</footer>
 </div>
 
+{% include "_callouts.html" %}
 <script>
 const DATA = {{ data_json | safe }};
 const $ = id => document.getElementById(id);
+if (DATA) $("name").insertAdjacentHTML("afterend", calloutBtn(DATA.gamertag));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (v, d = 2) => v === null || v === undefined ? "—" : Number(v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
 const signed = (v, d = 2) => v === null || v === undefined ? "—" : (v > 0 ? "+" : "") + fmt(v, d);

@@ -13,9 +13,10 @@ import platform
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import requests
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, url_for
 
 import alerts
+import callouts
 import calendar_page
 import home as home_page
 import most_wanted
@@ -48,6 +49,10 @@ def _logo():
     return {"logo_url": f"/static/logos/{tree}.svg" if tree else "/static/logo.svg",
             "logo_tree": tree or "palm"}
 
+@app.context_processor
+def _callouts_context():
+    """callouts_json for templates/_callouts.html (name clips, callouts.py)."""
+    return {"callouts_json": json.dumps(callouts.callout_map(url_for))}
 
 GROUPME_API_URL = 'https://api.groupme.com/v3/bots/post'
 GROUPME_BOT_ID = os.getenv("GROUPME_BOT_ID")
