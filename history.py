@@ -266,7 +266,8 @@ async def _fetch(client, names, mid, members, now, slots):
             stats = await api(client.stats.get_match_stats, mid)
             info = stats.match_info
             match = ingest.match_row(stats, await names.get("map", info.map_variant),
-                                     await names.get("playlist", info.playlist))
+                                     await names.get("playlist", info.playlist),
+                                     await names.get("variant", info.ugc_game_variant))
             rivals = ingest.rival_rows(stats, members) if keep_rivals(info.start_time, now) else None
             return mid, (match, ingest.team_rows(stats), ingest.player_rows(stats, members),
                          rivals)

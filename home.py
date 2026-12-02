@@ -20,6 +20,7 @@ import calendar_page
 import db
 import most_wanted
 import nights
+import shenanigans
 
 CACHE_TTL = 120
 RECENT_DAYS = 30
@@ -105,7 +106,7 @@ def build(now=None):
     tonight = nights.night_of(now)
     errors = []
     data = {"tonight": tonight.isoformat(), "last_night": None, "month": None, "wanted": [],
-            "trees": None, "database": db.enabled(), "errors": errors,
+            "trees": None, "shenanigans": None, "database": db.enabled(), "errors": errors,
             "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
     if not db.enabled():
         return data
@@ -113,6 +114,7 @@ def build(now=None):
     data["month"] = _safe("calendar", lambda: month(today), errors)
     data["wanted"] = _safe("most wanted", wanted, errors) or []
     data["trees"] = _safe("members", lambda: overview(today), errors)
+    data["shenanigans"] = _safe("shenanigans", shenanigans.counts, errors)
     return data
 
 

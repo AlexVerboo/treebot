@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>Shenanigans · Trees in Space</title>
+<meta name="description" content="Trees in Space shenanigans: perfect games, Hold the Flag and the 69 Club.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* One page, three tabs (#perfect, #holdtheflag, #69): records, filters, then the games.
+     Night-sky theme; each tab has its own accent. */
+  --sky: #0c1424;
+  --panel: #131e33;
+  --line: #24324f;
+  --text: #e6ecf5;
+  --muted: #8d9bb5;
+  --leaf: #5fd08a;
+  --gold: #f0b94a;
+  --pink: #e88bc4;
+  --red: #e86a5f;
+  --accent: var(--leaf);
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent 51%),
+                    radial-gradient(1px 1px at 70% 10%, #ffffff44 50%, transparent 51%),
+                    radial-gradient(1px 1px at 85% 60%, #ffffff33 50%, transparent 51%);
+  background-size: 260px 260px;
+  color: var(--text);
+  font: 15px/1.5 var(--font-body);
+}
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 22px; }
+.wrap > * { min-width: 0; }
+.kicker { font: 700 13px var(--font-display); letter-spacing: .3em; color: var(--gold); margin: 0; }
+h1 { font: 700 clamp(32px, 6vw, 48px)/1.05 var(--font-display); margin: 0; letter-spacing: .02em; }
+.sub { color: var(--muted); margin: 0; max-width: 70ch; text-wrap: pretty; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.pill { font: 600 15px var(--font-display); color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 99px; padding: 8px 18px; min-height: 44px; cursor: pointer; }
+.pill[aria-selected="true"], .pill[aria-pressed="true"] { color: var(--sky); background: var(--c, var(--accent)); border-color: var(--c, var(--accent)); }
+.pill small { opacity: .75; font: inherit; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 2px; }
+.tile:first-child { border-color: var(--accent); }
+.tile b { font: 700 12px var(--font-display); letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+.tile span { font: 700 26px/1.2 var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tile:first-child span { color: var(--accent); }
+.tile small { color: var(--muted); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.filters label { font: 700 12px var(--font-display); letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+select { font: 15px var(--font-body); color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 99px; padding: 8px 14px; min-height: 44px; }
+.spacer { flex: 1; }
+.table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+th { font: 700 12px var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+td.hi { color: var(--accent); font-weight: 600; }
+.trees { display: flex; gap: 4px; }
+.pic { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; background: var(--line); border: 1px solid var(--line); flex: none; }
+.initials { display: inline-flex; align-items: center; justify-content: center; font: 700 11px var(--font-display); color: var(--muted); }
+.w { color: var(--leaf); } .l { color: var(--red); } .t { color: var(--muted); }
+.empty { color: var(--muted); padding: 18px; white-space: normal; }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+{% set active = "shenanigans" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <header style="display:grid;gap:6px">
+    <p class="kicker">TREES BEING TREES</p>
+    <h1>Shenanigans</h1>
+    <p class="sub">The games we tell stories about: rivals who ran, flags we refused to cap and scores that landed just right.</p>
+  </header>
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <div class="tabs" role="tablist" aria-label="Shenanigans" id="tabs"></div>
+  <p class="sub" id="blurb"></p>
+  <div class="tiles" id="tiles"></div>
+  <div class="filters">
+    <span id="modes" class="filters" hidden></span>
+    <label for="f-year">Year</label>
+    <select id="f-year"><option value="">All years</option></select>
+    <label for="f-tree">Tree</label>
+    <select id="f-tree"><option value="">Everyone</option></select>
+    <span class="spacer"></span>
+    <button type="button" class="pill" id="sort" hidden>Sort: newest first</button>
+  </div>
+  <div class="table-box"><table id="games"></table></div>
+  {% endif %}
+  <footer id="foot"></footer>
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const player = gt => "/player/" + encodeURIComponent(gt);
+const fmt = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"});
+const mmss = s => { if (s == null) return "—"; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+const initials = gt => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
+function pic(gt, url) {
+  const ini = esc(initials(gt));
+  if (!url) return `<span class="pic initials" aria-hidden="true">${ini}</span>`;
+  return `<img class="pic" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${ini}"
+    onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'pic initials', textContent: this.dataset.i}))">`;
+}
+const trees = list => `<span class="trees">${list.map(t => `<a href="${player(t.gamertag)}" title="${esc(t.gamertag)}" aria-label="${esc(t.gamertag)}">${pic(t.gamertag, t.gamerpic)}</a>`).join("")}</span>`;
+const night = g => `<a href="/night/${g.night}">${fmt(g.night)}</a>`;
+const res = o => o === "win" ? `<span class="w">W</span>` : o === "loss" ? `<span class="l">L</span>` : `<span class="t">T</span>`;
+const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const who = r => r ? `<a href="${player(r.gamertag)}">${esc(r.gamertag)}</a>` : "—";
+
+const TABS = {
+  perfect: { hash: "perfect", label: "Perfect Games", color: "#5fd08a",
+    blurb: "Group games where the whole enemy team left before the end. Bots that fill in don’t count.",
+    tiles: (D, r) => [
+      ["All time", D.counts.perfect, D.counts.perfect === 1 ? "perfect game" : "perfect games"],
+      ["Fastest", r.fastest ? mmss(r.fastest.length_s) : "—", r.fastest ? `${esc(r.fastest.map)} · ${fmt(r.fastest.night)}` : ""],
+      ["Most by a Tree", r.top_tree ? who(r.top_tree) : "—", r.top_tree ? pl(r.top_tree.count, "perfect game") : ""],
+      ["Where it happens", r.top_mode ? esc(r.top_mode[0]) : "—", r.top_mode ? `${r.top_mode[1]} of ${D.counts.perfect}` : ""]],
+    head: ["Night", "Map", "Mode", "Last enemy left", "Score", "Game length", "Trees"],
+    row: g => [night(g), esc(g.map), esc(g.mode), `<td class="hi">${g.last_left_s != null ? "by " + mmss(g.last_left_s) : "—"}`, g.score, mmss(g.length_s), trees(g.trees)] },
+  hold: { hash: "holdtheflag", label: "Hold the Flag", color: "#f0b94a", modes: true, sortable: true,
+    blurb: "One Flag and Stockpile games we kept going on purpose, holding the flag or every seed without scoring.",
+    tiles: (D, r) => [
+      ["All time", D.counts.hold, `${D.counts.hold === 1 ? "game" : "games"} past ${D.thresholds.ctf_min} minutes`],
+      ["Longest · One Flag", r.longest_ctf ? mmss(r.longest_ctf.length_s) : "—", r.longest_ctf ? `${esc(r.longest_ctf.map)} · ${fmt(r.longest_ctf.night)}` : ""],
+      ["Longest · Stockpile", r.longest_stockpile ? mmss(r.longest_stockpile.length_s) : "—", r.longest_stockpile ? `${esc(r.longest_stockpile.map)} · ${fmt(r.longest_stockpile.night)}` : "none stored yet"],
+      ["Held it longest", r.holder ? who(r.holder) : "—", r.holder ? `${mmss(r.holder.seconds)} holding, all time` : ""]],
+    head: ["Night", "Map", "Mode", "Length", "Score", "Held it longest", "Trees"],
+    row: g => [night(g), esc(g.map), esc(g.mode), `<td class="hi">${mmss(g.length_s)}`, `${res(g.outcome)} ${g.score}`, g.held_by ? `${who(g.held_by)} · ${mmss(g.held_by.seconds)}` : "—", trees(g.trees)] },
+  sixty_nine: { hash: "69", label: "69 Club", color: "#e88bc4",
+    blurb: "Slayer games (Fiesta, Snipers and the rest too) where the other team finished on exactly 69, win or lose.",
+    tiles: (D, r) => [
+      ["All time", D.counts.sixty_nine, `${r.wins} won`],
+      ["Latest", r.latest ? fmt(r.latest.night) : "—", r.latest ? `${esc(r.latest.map)} · ${r.latest.score}` : ""],
+      ["Most by a Tree", r.top_tree ? who(r.top_tree) : "—", r.top_tree ? pl(r.top_tree.count, "game") : ""]],
+    head: ["Night", "Map", "Mode", "Score", "Result", "Trees"],
+    row: g => [night(g), esc(g.map), esc(g.mode), `<td class="hi">${g.score}`, res(g.outcome), trees(g.trees)] },
+};
+const state = { tab: "perfect", mode: "", year: "", tree: "", byLength: false };
+
+function render() {
+  const D = DATA, T = TABS[state.tab], tab = D.tabs[state.tab];
+  document.documentElement.style.setProperty("--accent", T.color);
+  $("tabs").innerHTML = Object.entries(TABS).map(([id, t]) =>
+    `<button type="button" class="pill" role="tab" aria-selected="${id === state.tab}" style="--c:${t.color}" data-tab="${id}">${t.label} <small>${D.counts[id]}</small></button>`).join("");
+  $("blurb").textContent = T.blurb;
+  $("tiles").innerHTML = T.tiles(D, tab.records).map(([b, v, s]) => `<div class="tile"><b>${b}</b><span>${v}</span><small>${s}</small></div>`).join("");
+  $("modes").hidden = !T.modes; $("sort").hidden = !T.sortable;
+  if (T.modes) $("modes").innerHTML = [["", "All"], ["One Flag", "One Flag"], ["Stockpile", "Stockpile"]].map(([v, l]) =>
+    `<button type="button" class="pill" aria-pressed="${state.mode === v}" data-mode="${v}">${l}</button>`).join("");
+  $("sort").textContent = "Sort: " + (state.byLength ? "longest first" : "newest first");
+  let rows = tab.games.filter(g =>
+    (!state.year || String(g.year) === state.year) &&
+    (!state.tree || g.trees.some(t => t.gamertag === state.tree)) &&
+    (!T.modes || !state.mode || (state.mode === "One Flag" ? g.mode !== "Stockpile" : g.mode === state.mode)));
+  if (T.sortable && state.byLength) rows = rows.slice().sort((a, b) => (b.length_s || 0) - (a.length_s || 0));
+  $("games").innerHTML = `<thead><tr>${T.head.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>` +
+    (rows.length ? rows.map(g => "<tr>" + T.row(g).map(c => String(c).startsWith("<td") ? c + "</td>" : `<td>${c}</td>`).join("") + "</tr>").join("")
+                 : `<tr><td class="empty" colspan="${T.head.length}">Nothing here yet.</td></tr>`) + "</tbody>";
+}
+
+if (DATA) {
+  $("f-year").innerHTML += DATA.years.map(y => `<option>${y}</option>`).join("");
+  $("f-tree").innerHTML += DATA.trees.map(t => `<option>${esc(t)}</option>`).join("");
+  const fromHash = () => { const h = location.hash.slice(1); const id = Object.keys(TABS).find(k => TABS[k].hash === h); if (id) state.tab = id; };
+  fromHash();
+  const q = new URLSearchParams(location.search).get("player");
+  if (q && DATA.trees.includes(q)) { state.tree = q; $("f-tree").value = q; }
+  $("tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (!b) return;
+    state.tab = b.dataset.tab; history.replaceState(null, "", location.pathname + location.search + "#" + TABS[state.tab].hash); render(); });
+  $("modes").addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) { state.mode = b.dataset.mode; render(); } });
+  $("sort").addEventListener("click", () => { state.byLength = !state.byLength; render(); });
+  $("f-year").addEventListener("change", e => { state.year = e.target.value; render(); });
+  $("f-tree").addEventListener("change", e => { state.tree = e.target.value; render(); });
+  window.addEventListener("hashchange", () => { fromHash(); render(); });
+  render();
+  $("foot").textContent = `Updated ${DATA.updated} · Hold the Flag = past ${DATA.thresholds.ctf_min} min (Stockpile ${DATA.thresholds.stockpile_min} min)`;
+}
+</script>
+{% include "_sitefoot.html" %}
+</body>
+</html>

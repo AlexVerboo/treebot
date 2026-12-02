@@ -210,11 +210,14 @@ def record(s):
 
 
 def recap_extras(night_date):
-    """Extra lines of the ggs / 6 am recap: the Night awards and the Most Wanted line, each
-    block separated by a blank line. Both never raise (they return [] on failure)."""
+    """Extra lines of the ggs / 6 am recap: the Night awards, the Most Wanted line and the
+    Shenanigans (perfect games, Hold the Flag, 69s), each block separated by a blank line. They
+    never raise (they return [] on failure)."""
     import awards
     import most_wanted
-    blocks = [awards.recap_lines(night_date), most_wanted.night_sightings(night_date)]
+    import shenanigans
+    blocks = [awards.recap_lines(night_date), most_wanted.night_sightings(night_date),
+              shenanigans.night_lines(night_date)]
     out = []
     for block in blocks:
         if block:

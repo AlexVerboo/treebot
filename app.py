@@ -30,6 +30,7 @@ import roles
 import roots
 import scheduler
 import search
+import shenanigans
 import snakemagic
 
 # ==============================
@@ -329,7 +330,6 @@ def site_data():
     return {
         "records": {kind: sheets.get_records(kind) for kind in sheets.RECORD_SHEETS},
         "members": sheets.get_members(),
-        "club69": club_69(),
         "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
     }
 
@@ -633,6 +633,25 @@ def api_roots():
     data, status = roots.page_data()
     if data is None:
         return jsonify({"error": _ROOTS_ERRORS[status]}), status
+    return jsonify(data)
+
+
+# ===== Shenanigans: perfect games, Hold the Flag and the 69 Club =====
+_SHENANIGANS_ERRORS = {503: "Shenanigans are unavailable right now 🌴🔥 try later"}
+
+
+@app.route("/shenanigans", methods=['GET'])
+def shenanigans_view():
+    data, status = shenanigans.page_data()
+    return render_template("shenanigans.html", data_json=_json_for_page(data),
+                           error=_SHENANIGANS_ERRORS.get(status, "")), status
+
+
+@app.route("/api/shenanigans", methods=['GET'])
+def api_shenanigans():
+    data, status = shenanigans.page_data()
+    if data is None:
+        return jsonify({"error": _SHENANIGANS_ERRORS[status]}), status
     return jsonify(data)
 
 
