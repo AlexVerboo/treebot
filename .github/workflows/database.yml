@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
+        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
         default: status
       target:
         description: "Rama de Neon"
@@ -66,7 +66,7 @@ jobs:
         if: inputs.task == 'status'
         run: python migrate.py --status
       - name: Migrate
-        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe'
+        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe'
         run: python migrate.py
       - name: Import from Google Sheets
         if: inputs.task == 'import-sheets'
@@ -88,6 +88,16 @@ jobs:
         env:
           HALO5_API_KEY: ${{ secrets.HALO5_API_KEY }}
           GAMERTAG: ${{ inputs.gamertag }}
+      - name: Shenanigans probe (read only; SELECTs on the stored matches, never asks Halo)
+        if: inputs.task == 'shenanigans-probe'
+        run: python shenanigans_probe.py
+      - name: Keep the Shenanigans probe report
+        if: always() && inputs.task == 'shenanigans-probe'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shenanigans-probe
+          path: shenanigans_probe.json
+          if-no-files-found: ignore
       - name: Halo 5 archive - service records and Spartan images (/halo5)
         if: inputs.task == 'halo5-sync'
         run: python halo5.py sync
