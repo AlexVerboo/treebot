@@ -10,7 +10,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root {
-  /* Layout: header + search, then a grid of member cards (gamerpic, gamertag, role tags). */
+  /* Layout (phone first): title + count, a sticky toolbar (search, role chips, sort), then one
+     compact row per Tree (gamerpic, gamertag, roles, nights lately, name clip); 2-3 columns on wider screens. */
   --sky: #0c1424;
   --panel: #131e33;
   --line: #24324f;
@@ -35,40 +36,55 @@ body {
   font: 15px/1.5 var(--font-body);
 }
 a { color: var(--leaf); }
-.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 24px; }
-header { display: grid; gap: 6px; }
-h1 { font: 700 clamp(28px, 5vw, 40px)/1.1 var(--font-display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
-h1 span { color: var(--leaf); }
-.sub { color: var(--muted); margin: 0; }
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-.bar input {
-  font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
-  border-radius: 8px; padding: 8px 12px; min-width: min(280px, 100%);
-}
-.bar input:focus { outline: 2px solid var(--leaf); outline-offset: 1px; }
-.count { color: var(--muted); font-size: 13px; }
-.members { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.member {
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
-  display: grid; grid-template-columns: 64px 1fr; gap: 4px 12px; align-items: center;
-  text-decoration: none; color: var(--text); transition: border-color .15s, transform .15s;
-}
-.member:hover, .member:focus-visible { border-color: var(--leaf); transform: translateY(-1px); outline: none; }
-.pic {
-  grid-row: span 2; width: 64px; height: 64px; border-radius: 50%; object-fit: cover;
-  background: #0f182b; border: 2px solid var(--line);
-}
-.member:hover .pic { border-color: var(--leaf); }
-.initials {
-  display: grid; place-items: center; font: 700 22px var(--font-display); color: var(--leaf);
-}
-.gt { font: 700 16px/1.2 var(--font-display); overflow-wrap: anywhere; align-self: end; }
-.tags { display: flex; flex-wrap: wrap; gap: 4px; align-self: start; min-height: 18px; }
-.tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
-.card { position: relative; }
-.card .callout { position: absolute; top: 10px; right: 10px; }
-.card:has(.callout) .gt { padding-right: 30px; }
-.empty { color: var(--muted); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 20px 16px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.wrap > * { min-width: 0; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+h1 { font: 700 clamp(26px, 5vw, 36px)/1.1 var(--font-display); margin: 0; letter-spacing: .02em; }
+.count { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+/* Toolbar: search, role chips and sort. Sticks under the top bar while scrolling. */
+.tools { position: sticky; top: var(--sitebar-h, 0px); z-index: 5; display: grid; gap: 8px;
+  margin: 0 -16px; padding: 10px 16px; background: color-mix(in srgb, var(--sky) 92%, transparent);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.tools > * { min-width: 0; }
+.q { font: 16px var(--font-body); color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 12px; width: 100%; }
+.q:focus { outline: 2px solid var(--leaf); outline-offset: 1px; }
+.row2 { display: flex; gap: 8px; align-items: center; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; padding: 1px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip, .sort button { font: 600 13px var(--font-display); white-space: nowrap; cursor: pointer; color: var(--muted);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; }
+.chip[aria-pressed="true"] { color: #07110c; background: var(--leaf); border-color: var(--leaf); }
+.chip small { font-weight: 500; opacity: .75; margin-left: 3px; }
+.sort { display: flex; flex: none; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.sort button { border: 0; border-radius: 0; padding: 6px 10px; }
+.sort button[aria-pressed="true"] { color: var(--text); background: var(--line); }
+.chip:focus-visible, .sort button:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+
+/* List: one compact row per Tree on phones, cards in columns on wider screens. */
+.members { display: grid; grid-template-columns: 1fr; gap: 8px; }
+@media (min-width: 640px) { .members { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .members { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.card { position: relative; display: grid; }
+.member { display: grid; grid-template-columns: 46px minmax(0, 1fr) 34px; align-items: center; gap: 0 12px;
+  min-height: 64px; padding: 9px 10px 9px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  text-decoration: none; color: var(--text); transition: border-color .15s; }
+.member:hover, .member:focus-visible { border-color: var(--leaf); outline: none; }
+.pic { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; background: #0f182b; border: 2px solid var(--line); }
+.member.on .pic { border-color: var(--leaf); }
+.initials { display: grid; place-items: center; font: 700 16px var(--font-display); color: var(--leaf); }
+.who { min-width: 0; display: grid; gap: 2px; }
+.gt { font: 700 16px/1.2 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12.5px; color: var(--muted); min-height: 18px; }
+.tag { font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; line-height: 17px; }
+.act { white-space: nowrap; }
+.act b { color: var(--leaf); font-weight: 600; }
+.card .callout { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); }
+.chev { color: var(--muted); justify-self: end; font-size: 18px; }
+.card:has(.callout) .chev { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .member { transition: none; } }
+.empty { color: var(--muted); padding: 16px 0; }
 footer { color: var(--muted); font-size: 13px; }
 </style>
 </head>
@@ -76,13 +92,19 @@ footer { color: var(--muted); font-size: 13px; }
 {% set active = "members" %}{% include "_sitebar.html" %}
 <div class="wrap">
   <header>
-    <h1>Trees in <span>Space</span> Members</h1>
-    <p class="sub">Every Tree in the group. Click a card for that Tree’s stats page.</p>
+    <h1>Members</h1>
+    <span class="count" id="count" aria-live="polite"></span>
   </header>
 
-  <div class="bar">
-    <input id="q" type="search" placeholder="Search a gamertag" aria-label="Search a gamertag">
-    <span class="count" id="count"></span>
+  <div class="tools" role="search">
+    <input class="q" id="q" type="search" placeholder="Find a Tree…" aria-label="Find a Tree by gamertag" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <div class="row2">
+      <div class="chips" id="chips" aria-label="Filter by role"></div>
+      <div class="sort" id="sort" aria-label="Sort">
+        <button type="button" data-sort="az" aria-pressed="true">A–Z</button>
+        <button type="button" data-sort="active" aria-pressed="false" id="sort-active">Active</button>
+      </div>
+    </div>
   </div>
 
   <section class="members" id="members" aria-label="Members"></section>
@@ -98,7 +120,14 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 const key = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
 const initials = (gt) => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
-const members = [...DATA.members].sort((a, b) => a.gamertag.localeCompare(b.gamertag, undefined, {sensitivity: "base"}));
+const members = [...DATA.members];
+const ROLES = ["Roamer", "Anchor", "Objective", "Driver"];
+let role = "", sort = "az";
+
+// Keep the toolbar right under the sticky top bar.
+const bar = document.querySelector(".sitebar");
+const setBarH = () => document.documentElement.style.setProperty("--sitebar-h", (bar ? bar.offsetHeight : 0) + "px");
+setBarH(); addEventListener("resize", setBarH);
 
 function avatar(m) {
   const ini = esc(initials(m.gamertag));
@@ -107,24 +136,56 @@ function avatar(m) {
   return `<img class="pic" src="${esc(m.gamerpic)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${ini}"
     onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'pic initials', textContent: this.dataset.i}))">`;
 }
+const fmtDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric"});
+function activity(m) {
+  if (!DATA.activity) return "";
+  if (m.recent_nights) return `<span class="act"><b>${m.recent_nights}</b> night${m.recent_nights === 1 ? "" : "s"} in 30 days</span>`;
+  return m.last_night ? `<span class="act">last on ${fmtDay(m.last_night)}</span>` : "";
+}
+
+function chips() {
+  const n = r => members.filter(m => (m.roles || []).includes(r)).length;
+  const all = [["", "All", members.length], ...ROLES.map(r => [r, r, n(r)]).filter(c => c[2])];
+  $("chips").innerHTML = all.map(([v, label, c]) =>
+    `<button type="button" class="chip" data-role="${esc(v)}" aria-pressed="${v === role}">${esc(label)}<small>${c}</small></button>`).join("");
+}
 
 function render() {
   const q = key($("q").value);
-  const list = members.filter(m => !q || key(m.gamertag).includes(q));
-  $("count").textContent = `${list.length} of ${members.length} Trees`;
+  let list = members.filter(m => (!q || key(m.gamertag).includes(q)) && (!role || (m.roles || []).includes(role)));
+  const az = (a, b) => a.gamertag.localeCompare(b.gamertag, undefined, {sensitivity: "base"});
+  list.sort(sort === "active"
+    ? (a, b) => (b.recent_nights || 0) - (a.recent_nights || 0) || String(b.last_night || "").localeCompare(String(a.last_night || "")) || az(a, b)
+    : az);
+  $("count").textContent = list.length === members.length ? `${members.length} Trees` : `${list.length} of ${members.length} Trees`;
   $("members").innerHTML = list.length ? list.map(m => `
     <div class="card">
-      <a class="member" href="/player/${encodeURIComponent(m.gamertag)}">
+      <a class="member${m.recent_nights ? " on" : ""}" href="/player/${encodeURIComponent(m.gamertag)}">
         ${avatar(m)}
-        <span class="gt">${esc(m.gamertag)}</span>
-        <span class="tags">${(m.roles || []).map(r => `<span class="tag">${esc(r)}</span>`).join("")}</span>
+        <span class="who">
+          <span class="gt">${esc(m.gamertag)}</span>
+          <span class="meta">${(m.roles || []).map(r => `<span class="tag">${esc(r)}</span>`).join("")}${activity(m)}</span>
+        </span>
+        <span class="chev" aria-hidden="true">›</span>
       </a>
       ${calloutBtn(m.gamertag)}
-    </div>`).join("") : `<p class="empty">No Tree matches “${esc($("q").value)}”.</p>`;
+    </div>`).join("") : `<p class="empty">No Tree matches${$("q").value ? ` “${esc($("q").value)}”` : ""}${role ? ` as ${esc(role)}` : ""}.</p>`;
 }
 
 $("q").addEventListener("input", render);
-$("footer").textContent = `Members from the Trees in Space sheet; pictures from Xbox. Updated ${DATA.updated}.`;
+$("chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  role = b.dataset.role; chips(); render();
+});
+$("sort").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  sort = b.dataset.sort;
+  $("sort").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+});
+if (!DATA.activity) $("sort").hidden = true;     // no database: nothing to sort by
+$("footer").textContent = `Tap a Tree for their stats page${DATA.activity ? "; green ring = played in the last 30 days" : ""}. Pictures from Xbox. Updated ${DATA.updated}.`;
+chips();
 render();
 </script>
 {% include "_sitefoot.html" %}

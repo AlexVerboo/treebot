@@ -5,6 +5,11 @@
 ### Get the app opens the guide first (2 Dec 2026)
 - The **Get the app** tile always opens the install guide (it used to jump straight to the browser's install prompt on Chrome / Android). Where the browser can install the site, the guide shows a green **Add to home screen** button at the top that opens that prompt; the illustrated steps stay below as the fallback.
 
+### Lighter top bar and a phone-first members page (2 Dec 2026)
+- **Top bar:** only Members, Calendar and Roles. Most Wanted, Wingmen, Records and Trees Roots are on the home page cards.
+- **`/members` redesigned for phones:** a short title with the count, a sticky toolbar (search, role chips with counts that scroll sideways, A–Z / Active sort), and one compact row per Tree (gamerpic, gamertag, roles, nights in the last 30 days or the last night played, name clip). About twice as many Trees per screen. Two columns on tablets, three on computers.
+- `/api/members` adds `recent_nights` and `last_night` per Tree (new `db.members_activity()`); without a database they are empty and the sort is hidden.
+
 ### Logo, installable site and the bottom banner (2 Dec 2026)
 - **Logo:** a tree on a little green world with a ringed planet. Six trees (palm, pine, oak, cherry, baobab, maple; `static/logos/`, built by `make_logos.py`), one at random on every page load in the browser tab (favicon), the top bar and the home page (the same tree in all three). `favicon.ico` (fallback for browsers without SVG favicons) and the app icon stay the palm (`static/logo.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`): phones keep one fixed icon.
 - **The site installs like an app:** `/manifest.webmanifest` (standalone, night-sky theme, shortcuts to Calendar / Most Wanted / Records) and the Apple tags on every page (`_head.html`).
