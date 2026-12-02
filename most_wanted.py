@@ -273,10 +273,13 @@ def compute(now=None, cfg=None):
     rows = db.rival_rows([g[0]["match_id"] for g in games])
     aggs = encounters(games, rows, members, recent_since=now - dt.timedelta(days=30))
     nem = db.nemeses()
+    return aggs, db.rival_profiles(_profiles_needed(aggs, nem, cfg)), nem
+
+
+def _profiles_needed(aggs, nem, cfg):
     wanted = {x for x, a in aggs.items() if a["encounters"] >= min(cfg["min_encounters"],
                                                                    cfg["profile_min"])}
-    wanted |= {n["xuid"] for n in nem if n["xuid"]}
-    return aggs, db.rival_profiles(wanted), nem
+    return wanted | {n["xuid"] for n in nem if n["xuid"]}
 
 
 def board(now=None, cfg=None):
@@ -348,6 +351,9 @@ async def refresh(client, members=None, now=None):
         aggs, profiles, nem = compute(now, cfg)
         todo = needs_profile(aggs, profiles, [n["xuid"] for n in nem], now, cfg)
         saved = await refresh_profiles(client, todo) if todo else 0
+        if saved:                                   # new gamertags: read the profiles again
+            profiles = db.rival_profiles(_profiles_needed(aggs, nem, cfg))
+        save_snapshot(build_board(aggs, profiles, nem, cfg), cfg)
         earned = sum(1 for a in aggs.values() if a["encounters"] >= cfg["min_encounters"])
         log(f"Most Wanted: {len(aggs)} rivals met in group games, {earned} with "
             f"{cfg['min_encounters']}+ encounters, {saved} profiles looked up")
@@ -364,6 +370,11 @@ async def refresh(client, members=None, now=None):
 # ==============================
 # Site, wanted! and the recap
 # ==============================
+# The pages read a snapshot that refresh() stores after every night ingestion / backfill
+# (site_snapshots, migration 009): building the board means reading a year of group games
+# and every rival in them, which took several seconds on Render. Without a snapshot (first
+# deploy, migration not applied yet) the board is computed live, as before.
+SNAPSHOT_KEY = "most_wanted"
 _cache = {}
 _lock = threading.Lock()
 
@@ -426,16 +437,50 @@ def _split(by_name, minimum=2):
     return sorted(rows, key=lambda r: (-r["games"], r["name"]))[:8]
 
 
+def snapshot(b, cfg=None):
+    """What the site needs, JSON-ready: {"page": ..., "blacklist": ...}."""
+    cfg = cfg or config()
+    return {"page": page_json(b, cfg), "blacklist": blacklist_json(_copy(b), cfg)}
+
+
+def save_snapshot(b, cfg=None):
+    db.save_snapshot(SNAPSHOT_KEY, snapshot(b, cfg))
+    clear_cache()
+
+
+def _load_snapshot():
+    try:
+        return db.get_snapshot(SNAPSHOT_KEY)
+    except Exception as e:                          # e.g. migration 009 not applied yet
+        log(f"Most Wanted snapshot unavailable ({type(e).__name__}); building it live")
+        return None
+
+
+def _live():
+    b = _cached("board", board)
+    return {"page": page_json(b), "blacklist": blacklist_json(_copy(b))}
+
+
+def site_data():
+    """The stored snapshot, or the board computed live when there is none."""
+    return _cached("snapshot", _load_snapshot) or _live()
+
+
 def _data(kind):
     """(json, http status) for the site. kind: 'page' | 'blacklist'."""
     if not db.enabled():
         return None, 503
     try:
-        b = _cached("board", board)
-        return (page_json(b) if kind == "page" else blacklist_json(_copy(b))), 200
+        return site_data()[kind], 200
     except Exception as e:
         log(f"Most Wanted page failed: {e!r}")
         return None, 503
+
+
+def wanted_board():
+    """For wanted!: {"declared", "earned"} with the poster fields (enough for the message)."""
+    p = site_data()["page"]
+    return {"declared": p["declared"], "earned": p["posters"] + p["others"]}
 
 
 def _copy(b):

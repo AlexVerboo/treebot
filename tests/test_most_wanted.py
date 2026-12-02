@@ -312,3 +312,39 @@ def test_wanted_command(web, database, monkeypatch):
     monkeypatch.setattr(bot.time, "sleep", lambda s: None)
     bot.handle_message({"text": "Wanted!", "name": "Hidan", "sender_id": "1"})
     assert sent and sent[0].startswith("🤠 MOST WANTED") and "Big — 4,050 cR" in sent[0]
+
+
+def test_refresh_stores_snapshot_and_pages_read_it(web, database, monkeypatch):
+    now = dt.datetime.now(dt.timezone.utc)
+    games = [group_game(n, now - dt.timedelta(days=n), "win" if n % 3 == 0 else "loss")
+             for n in range(1, 13)]
+    halo = FakeHalo({A: list(games), B: list(games)},
+                    gamerpics={R1: "https://pic/r1.png", R2: "https://pic/r2.png"})
+    run(ingest.run(halo, MEMBERS, days=30, refresh_wanted=False))
+    monkeypatch.setattr(sheets, "get_most_wanted", lambda: sheets.parse_most_wanted(
+        [["Gamertag", "Alias"], ["gt" + R1, "The tower"]]))
+    run(mw.refresh(halo, MEMBERS, now=now))          # 1st: profiles; the sheet finds R1 next time
+    run(mw.refresh(halo, MEMBERS, now=now))          # stores the snapshot with R1 declared
+    snap = database.get_snapshot(mw.SNAPSHOT_KEY)
+    assert [c["gamertag"] for c in snap["page"]["declared"]] == ["gt" + R1]
+    assert [c["gamertag"] for c in snap["page"]["posters"]] == ["gt" + R2]
+    assert snap["page"]["posters"][0]["gamerpic"] == "https://pic/r2.png"
+
+    # the site never rebuilds the board while there is a snapshot
+    monkeypatch.setattr(mw, "board", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    mw.clear_cache()
+    d = web.get("/api/most-wanted").get_json()
+    assert [c["gamertag"] for c in d["posters"]] == ["gt" + R2]
+    assert web.get("/most-wanted").status_code == 200
+    assert web.get("/api/blacklist").get_json()["nemeses"][0]["record"] == "4-8-0"
+    msg = mw.wanted_message(mw.wanted_board())
+    assert msg.startswith("🤠 MOST WANTED") and "gt" + R1 + " ⭐" in msg
+
+
+def test_pages_build_live_without_snapshot_table(web, database, monkeypatch):
+    monkeypatch.setattr(database, "get_snapshot",
+                        lambda key: (_ for _ in ()).throw(RuntimeError("no table")))
+    monkeypatch.setattr(mw, "board", lambda *a, **k: {"declared": [],
+                                                      "earned": [_card("Big", R2, 4050)]})
+    d = web.get("/api/most-wanted").get_json()
+    assert d["posters"][0]["gamertag"] == "Big"
