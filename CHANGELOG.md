@@ -7,6 +7,11 @@
 - 24 clips in `static/sounds/names/` (mono 64 kbps, ~20 KB each, ~450 KB total); a clip downloads only when clicked, so pages weigh the same. Mapping in `callouts.py`; `laying-pipe.mp3` is waiting for its Tree's gamertag.
 - Fix: Add member's backfill now matches the gamertag without spaces, like the sheet (it failed for "cam 608" → Xbox "cam608").
 
+### Halo 5 API probe (2 Dec 2026)
+- **`halo5_probe.py`** (Database workflow → task `halo5-probe`): read-only look at the official Halo 5 API before building a Halo 5 portal. Arena and Warzone service records for every active member (batches of 32), how far back Hidan MX's match history goes (counted in memory, never stored; favourite maps and modes from the same pages), and whether the Spartan render and emblem endpoints answer. Reports the API calls it cost.
+- Client keeps under 10 requests / 10 s and retries 429 and 5xx with backoff (`Retry-After` when sent). The key (`HALO5_API_KEY` secret; `HALO5_API_KEY_primary` / `_secondary` also accepted) only goes in the header: never logged or written to the report. Never touches the database beyond reading `players`; migrations do not run for this task.
+- Summary on the run page and a `halo5-probe` artifact with the JSON report.
+
 ### Trees Roots (2 Dec 2026)
 - **`/roots`** (and `/api/roots`): the story of the group in Halo Infinite. All-time nights, group games and win %; every year with its record and a 12-month strip (each month opens in the calendar); **when each Tree joined** (first group night; those there in the launch week, 15–22 Nov 2021, show as "since launch"); milestones (first night stored, biggest night, longest run of nights in a row, nights #100 / #250 / #500 / #1000…); and nights per Tree per year.
 - Grows on its own as the full-history backfill fills older nights; while it runs, the page says how far back the history goes and how many games are left. Only current Trees count. Web only: nothing is posted to GroupMe.
