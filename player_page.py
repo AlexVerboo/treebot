@@ -158,6 +158,8 @@ def load(gamertag, roles_for=None, profile_for=None, now=None):
     except Exception as e:                 # before migration 006, or the query failed
         print(f"player page: streaks unavailable ({e!r})", flush=True)
         data["attendance"] = None
+    import clips
+    data["clips"] = clips.for_player(player[0])      # [] before migration 012 or on failure
     with _cache_lock:
         _cache[key] = (time.time(), data)
     return data

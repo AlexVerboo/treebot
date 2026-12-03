@@ -94,6 +94,7 @@ footer { color: var(--muted); font-size: 13px; }
   background: #0f182b center / cover no-repeat; display: grid; place-items: center;
   font: 700 24px var(--font-display); color: var(--leaf); }
 </style>
+{% include "_clips.html" %}
 </head>
 <body>
 {% set active = "" %}{% include "_sitebar.html" %}
@@ -127,6 +128,11 @@ footer { color: var(--muted); font-size: 13px; }
       <svg class="chart" id="chart" viewBox="0 0 720 240" role="img"></svg>
       <div class="legend"><span><i></i>Per day played</span><span id="legend-avg"><i class="avg"></i>Group average</span></div>
     </div>
+  </section>
+
+  <section id="clips-sec" hidden>
+    <div class="head"><h2>🎬 Clips</h2><a class="note" id="clips-all" href="/clips">All their clips →</a></div>
+    <div class="clip-grid" id="clips"></div>
   </section>
 
   <section>
@@ -227,6 +233,11 @@ function render() {
   $("tiles").innerHTML = tiles.map(([v, l, x]) => `<div class="tile"><b>${v}</b><small>${l}</small>${x}</div>`).join("");
 
   renderNights();
+  if (DATA.clips && DATA.clips.length) {
+    renderClips($("clips"), DATA.clips, {players: false});
+    $("clips-all").href = "/clips?player=" + encodeURIComponent(DATA.gamertag);
+    $("clips-sec").hidden = false;
+  }
 
   $("window-note").textContent = `Last ${c.window_days} days, at least ${c.map_min_games} games on the map or mode. These never go to GroupMe: the Night awards only post the good stuff.`;
   $("duo-note").textContent = `Members on your team, last ${c.window_days} days, at least ${c.duo_min_games} games together.`;

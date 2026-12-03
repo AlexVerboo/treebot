@@ -17,6 +17,7 @@ import threading
 import time
 
 import calendar_page
+import clips
 import db
 import most_wanted
 import nights
@@ -106,7 +107,7 @@ def build(now=None):
     tonight = nights.night_of(now)
     errors = []
     data = {"tonight": tonight.isoformat(), "last_night": None, "month": None, "wanted": [],
-            "trees": None, "shenanigans": None, "database": db.enabled(), "errors": errors,
+            "trees": None, "shenanigans": None, "clips": None, "database": db.enabled(), "errors": errors,
             "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
     if not db.enabled():
         return data
@@ -115,6 +116,7 @@ def build(now=None):
     data["wanted"] = _safe("most wanted", wanted, errors) or []
     data["trees"] = _safe("members", lambda: overview(today), errors)
     data["shenanigans"] = _safe("shenanigans", shenanigans.counts, errors)
+    data["clips"] = _safe("clips", clips.count, errors)
     return data
 
 

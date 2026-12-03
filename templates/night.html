@@ -84,6 +84,7 @@ td.win { color: var(--leaf); font-weight: 600; } td.loss { color: var(--warn); f
 .error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
 footer { color: var(--muted); font-size: 13px; }
 </style>
+{% include "_clips.html" %}
 </head>
 <body>
 {% set active = "calendar" %}{% include "_sitebar.html" %}
@@ -105,6 +106,11 @@ footer { color: var(--muted); font-size: 13px; }
   </section>
 
   <section class="cards" id="cards"></section>
+
+  <section id="clips-sec" hidden>
+    <h2>🎬 Clips of the night</h2>
+    <div class="clip-grid" id="clips"></div>
+  </section>
 
   <section>
     <h2>Games</h2>
@@ -175,6 +181,11 @@ function render() {
   }
   $("cards").innerHTML = cards;
   $("cards").hidden = !cards;
+
+  if (DATA.clips && DATA.clips.length) {
+    renderClips($("clips"), DATA.clips, {night: false});
+    $("clips-sec").hidden = false;
+  }
 
   const word = {win: "Win", loss: "Loss", tie: "Tie"};
   $("games").innerHTML = DATA.matches.map(g => `<tr>

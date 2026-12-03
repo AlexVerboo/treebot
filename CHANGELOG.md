@@ -2,6 +2,14 @@
 
 ## 2.0.0 (in development)
 
+### Clips (3 Dec 2026)
+- **`/clips`** (and `/api/clips`): the whole Trees in Space YouTube channel as a gallery. The YouTube player (youtube-nocookie) loads only when someone taps play, so the page stays light. Filters by Tree and by month, kept in the URL (`?player=<gamertag>`, `?month=YYYY-MM`; `?v=<video id>` opens one clip). "Coming soon" while `YOUTUBE_CHANNEL_ID` is not set. A card on the home page with the count (the top bar stays Members · Calendar · Roles).
+- **Player page:** a "Clips" section with their last 6 and a link to `/clips?player=<gamertag>`. **Night page:** "Clips of the night". **Calendar:** 🎬 on the nights with clips.
+- **Source:** the channel's RSS feed (latest 15 videos, no API key, no quota), read by `clips.py sync` in every "Ingest matches" run and before each ggs recap. Everything is stored (migration `012_clips`: `clips`, `clip_players`), so the page keeps the whole channel. A video made private or deleted leaves the feed and is hidden (`clips.hidden`, also settable by hand). A failed read never stops the run: it alerts #bot-alerts.
+- **Links:** a member's gamertag in the title or description (case and spaces ignored, `@` ok) tags the clip; `#night YYYY-MM-DD` in the description sets its night, otherwise the night it was published in. Only nights with group games count. Links are recomputed after every sync, so new members and history-filled nights pick up old clips.
+- **GroupMe:** no post of its own. The ggs / 6 am recap adds "🎬 2 new clips → …/clips" (or "🎬 New clip: <title>") for clips not announced yet; they are marked announced only after the recap is posted.
+- Database workflow: **`clips-sync`** (read the feed now and print the stored clips).
+
 ### Shenanigans (2 Dec 2026)
 - **`/shenanigans`** (and `/api/shenanigans`): one page, three tabs (`#perfect`, `#holdtheflag`, `#69`), each with its records, year / Tree filters (`?player=<gamertag>` preselects a Tree) and the games (night, map, mode, score, Trees). A card on the home page with the three counts.
   - **Perfect Games:** matchmade group wins where every human of the other team left before the end (bots are never stored, so they never count). Shows when the last one left.

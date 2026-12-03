@@ -1544,3 +1544,135 @@ def update_shenanigans_fields(match, rivals):
                             [(r.get("present_at_completion"), r.get("left_in_progress"), mid,
                               int(r["xuid"])) for r in rivals])
         cur.execute("UPDATE matches SET rivals_saved = true WHERE match_id = %s", (mid,))
+
+
+# ==============================
+# Clips (/clips; migration 012; clips.py)
+# ==============================
+CLIP_COLS = ("video_id", "title", "description", "published_at", "thumbnail_url")
+
+
+def save_clips(rows):
+    """Upserts the videos of the feed (dicts with CLIP_COLS). A video that is back in the feed is
+    shown again (hidden = false). Returns the video ids that were not stored before."""
+    if not rows:
+        return []
+    with connection() as conn, conn.transaction():
+        known = {r[0] for r in conn.execute("SELECT video_id FROM clips WHERE video_id = ANY(%s)",
+                                            ([r["video_id"] for r in rows],)).fetchall()}
+        for r in rows:
+            conn.execute(
+                f"INSERT INTO clips ({', '.join(CLIP_COLS)}) VALUES (%s, %s, %s, %s, %s) "
+                "ON CONFLICT (video_id) DO UPDATE SET title = EXCLUDED.title, "
+                "description = EXCLUDED.description, published_at = EXCLUDED.published_at, "
+                "thumbnail_url = EXCLUDED.thumbnail_url, hidden = false, updated_at = now() "
+                "WHERE (clips.title, clips.description, clips.published_at, clips.thumbnail_url, "
+                "clips.hidden) IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.description, "
+                "EXCLUDED.published_at, EXCLUDED.thumbnail_url, false)",
+                tuple(r.get(c) for c in CLIP_COLS))
+    return [r["video_id"] for r in rows if r["video_id"] not in known]
+
+
+def hide_clips_missing(present_ids, newer_than):
+    """Hides stored clips that are not in the feed although they are at least as new as its oldest
+    entry (made private or deleted on YouTube). newer_than None = the feed is complete (fewer than
+    15 videos): every stored clip missing from it is hidden. Returns how many were hidden."""
+    sql = "UPDATE clips SET hidden = true, updated_at = now() WHERE NOT hidden " \
+          "AND NOT (video_id = ANY(%s))"
+    params = [list(present_ids)]
+    if newer_than is not None:
+        sql += " AND published_at >= %s"
+        params.append(newer_than)
+    with connection() as conn, conn.transaction():
+        return conn.execute(sql, params).rowcount
+
+
+def clip_texts():
+    """[(video_id, title, description, published_at, night_date, [xuid...])] of every clip."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT c.video_id, c.title, c.description, c.published_at, c.night_date, "
+            "COALESCE(array_agg(cp.xuid) FILTER (WHERE cp.xuid IS NOT NULL), '{}') "
+            "FROM clips c LEFT JOIN clip_players cp USING (video_id) "
+            "GROUP BY c.video_id ORDER BY c.published_at").fetchall()
+    return [(r[0], r[1], r[2], r[3], r[4], sorted(int(x) for x in r[5])) for r in rows]
+
+
+def player_names():
+    """[(xuid, gamertag)] of every stored player, active ones first (for the clip tags)."""
+    with connection() as conn:
+        return conn.execute("SELECT xuid, gamertag FROM players "
+                            "ORDER BY active DESC, length(gamertag) DESC").fetchall()
+
+
+def save_clip_links(links):
+    """links: {video_id: (night_date | None, [xuid...])}: only what changed is passed."""
+    if not links:
+        return
+    with connection() as conn, conn.transaction():
+        for vid, (night, xuids) in links.items():
+            conn.execute("UPDATE clips SET night_date = %s, updated_at = now() "
+                         "WHERE video_id = %s AND night_date IS DISTINCT FROM %s",
+                         (night, vid, night))
+            conn.execute("DELETE FROM clip_players WHERE video_id = %s", (vid,))
+            for x in xuids:
+                conn.execute("INSERT INTO clip_players (video_id, xuid) VALUES (%s, %s) "
+                             "ON CONFLICT DO NOTHING", (vid, int(x)))
+
+
+_CLIP_SELECT = """
+    SELECT c.video_id, c.title, c.description, c.published_at, c.thumbnail_url, c.night_date,
+           COALESCE(json_agg(json_build_object('gamertag', p.gamertag, 'gamerpic', p.gamerpic)
+                             ORDER BY lower(p.gamertag)) FILTER (WHERE p.xuid IS NOT NULL),
+                    '[]'::json)
+    FROM clips c
+    LEFT JOIN clip_players cp USING (video_id)
+    LEFT JOIN players p ON p.xuid = cp.xuid
+"""
+
+
+def _clip(r):
+    return {"video_id": r[0], "title": r[1], "description": r[2], "published_at": r[3],
+            "thumbnail_url": r[4], "night_date": r[5], "players": r[6]}
+
+
+def clips(xuid=None, night_date=None, limit=None):
+    """Visible clips, newest first, each with its tagged players [{gamertag, gamerpic}].
+    xuid / night_date filter to one player's / one night's clips."""
+    where, params = ["NOT c.hidden"], []
+    if xuid is not None:
+        where.append("c.video_id IN (SELECT video_id FROM clip_players WHERE xuid = %s)")
+        params.append(int(xuid))
+    if night_date is not None:
+        where.append("c.night_date = %s")
+        params.append(night_date)
+    sql = (_CLIP_SELECT + " WHERE " + " AND ".join(where)
+           + " GROUP BY c.video_id ORDER BY c.published_at DESC")
+    if limit:
+        sql += " LIMIT %s"
+        params.append(int(limit))
+    with connection() as conn:
+        return [_clip(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def clip_days(first, last):
+    """{night_date: clips} of the visible clips linked to a night in [first, last]."""
+    with connection() as conn:
+        rows = conn.execute("SELECT night_date, count(*) FROM clips WHERE NOT hidden "
+                            "AND night_date BETWEEN %s AND %s GROUP BY night_date",
+                            (first, last)).fetchall()
+    return {r[0]: r[1] for r in rows}
+
+
+def clips_pending():
+    """Visible clips not yet mentioned in a recap: [(video_id, title)] oldest first."""
+    with connection() as conn:
+        return conn.execute("SELECT video_id, title FROM clips WHERE NOT hidden "
+                            "AND announced_at IS NULL ORDER BY published_at").fetchall()
+
+
+def mark_clips_announced(added_before):
+    """Marks as announced the pending clips the bot had seen by `added_before`. Returns the count."""
+    with connection() as conn, conn.transaction():
+        return conn.execute("UPDATE clips SET announced_at = now() WHERE announced_at IS NULL "
+                            "AND NOT hidden AND added_at <= %s", (added_before,)).rowcount

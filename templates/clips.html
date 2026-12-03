@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>Clips · Trees in Space</title>
+<meta name="description" content="Trees in Space clips: the group's best (and worst) moments, from our YouTube channel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Same night-sky theme as the other pages: header, filters, then the clip gallery. */
+  --sky: #0c1424;
+  --panel: #131e33;
+  --line: #24324f;
+  --text: #e6ecf5;
+  --muted: #8d9bb5;
+  --leaf: #5fd08a;
+  --gold: #f0b94a;
+  --red: #e86a5f;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent 51%),
+                    radial-gradient(1px 1px at 70% 10%, #ffffff44 50%, transparent 51%),
+                    radial-gradient(1px 1px at 85% 60%, #ffffff33 50%, transparent 51%);
+  background-size: 260px 260px;
+  color: var(--text);
+  font: 15px/1.5 var(--font-body);
+}
+a { color: var(--leaf); }
+a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 22px; }
+.wrap > * { min-width: 0; }
+.kicker { font: 700 13px var(--font-display); letter-spacing: .3em; color: var(--gold); margin: 0; }
+h1 { font: 700 clamp(32px, 6vw, 48px)/1.05 var(--font-display); margin: 0; letter-spacing: .02em; }
+.sub { color: var(--muted); margin: 0; max-width: 70ch; text-wrap: pretty; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.filters label { font: 700 12px var(--font-display); letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+select { font: 15px var(--font-body); color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 99px; padding: 8px 14px; min-height: 44px; }
+.spacer { flex: 1; }
+.count { color: var(--muted); font-size: 14px; }
+.channel { font: 600 15px var(--font-display); color: var(--sky); background: var(--red); border-radius: 99px;
+  padding: 10px 18px; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.soon, .error, .empty { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+.soon b { font: 700 22px var(--font-display); display: block; margin-bottom: 6px; }
+.soon p, .empty { color: var(--muted); margin: 0; }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+{% include "_clips.html" %}
+</head>
+<body>
+{% set active = "clips" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <header style="display:grid;gap:6px">
+    <p class="kicker">TREES ON TAPE</p>
+    <h1>Clips</h1>
+    <p class="sub">Our best (and worst) moments, straight from the Trees in Space YouTube channel. Tap a clip to play it here.</p>
+  </header>
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <div class="soon" id="soon" hidden><b>🎬 Coming soon</b><p>The clips channel is on its way. Check back after the next game night.</p></div>
+  <div class="filters" id="filters" hidden>
+    <label for="f-tree">Tree</label>
+    <select id="f-tree"><option value="">Everyone</option></select>
+    <label for="f-month">Month</label>
+    <select id="f-month"><option value="">All months</option></select>
+    <span class="spacer"></span>
+    <span class="count" id="count"></span>
+    <a class="channel" id="channel" target="_blank" rel="noopener" hidden>▶ Our channel</a>
+  </div>
+  <div class="clip-grid" id="grid"></div>
+  <p class="empty" id="empty" hidden></p>
+  {% endif %}
+  <footer id="foot"></footer>
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const monthName = m => new Date(m + "-15T12:00:00").toLocaleDateString("en-US", {month: "long", year: "numeric"});
+const state = { tree: "", month: "" };
+
+function render() {
+  const rows = DATA.clips.filter(c =>
+    (!state.tree || c.players.some(p => p.gamertag === state.tree)) && (!state.month || c.month === state.month));
+  renderClips($("grid"), rows, {});
+  $("count").textContent = `${rows.length} clip${rows.length === 1 ? "" : "s"}`;
+  $("empty").hidden = rows.length > 0;
+  $("empty").textContent = DATA.clips.length ? "No clips match those filters yet." : "No clips yet: the first one is coming.";
+  const q = new URLSearchParams();
+  if (state.tree) q.set("player", state.tree);
+  if (state.month) q.set("month", state.month);
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+}
+
+if (DATA) {
+  if (DATA.coming_soon) {
+    $("soon").hidden = false;
+  } else {
+    $("filters").hidden = false;
+    if (DATA.channel) { $("channel").href = DATA.channel; $("channel").hidden = false; }
+    $("f-tree").innerHTML += DATA.trees.map(t => `<option>${esc(t)}</option>`).join("");
+    $("f-month").innerHTML += DATA.months.map(m => `<option value="${m}">${monthName(m)}</option>`).join("");
+    const params = new URLSearchParams(location.search);
+    const p = params.get("player"), m = params.get("month"), v = params.get("v");
+    const key = s => String(s || "").toLowerCase().replace(/\s+/g, "");
+    const tree = DATA.trees.find(t => key(t) === key(p));
+    if (tree) { state.tree = tree; $("f-tree").value = tree; }
+    if (m && DATA.months.includes(m)) { state.month = m; $("f-month").value = m; }
+    $("f-tree").addEventListener("change", e => { state.tree = e.target.value; render(); });
+    $("f-month").addEventListener("change", e => { state.month = e.target.value; render(); });
+    render();
+    if (v) playClip(v);
+    $("foot").textContent = `Updated ${DATA.updated} · Tag a Tree by writing their gamertag in the title or description; add “#night YYYY-MM-DD” if you upload it another day.`;
+  }
+}
+</script>
+{% include "_sitefoot.html" %}
+</body>
+</html>
