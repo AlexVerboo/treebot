@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post]
+        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync]
         default: status
       target:
         description: "Rama de Neon"
@@ -176,6 +176,11 @@ jobs:
           MONTH: ${{ inputs.month }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
           GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
+      - name: Clips sync (YouTube feed → clips; posts nothing)
+        if: inputs.task == 'clips-sync'
+        run: python clips.py sync && python clips.py show
+        env:
+          YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID || '' }}
       - name: Night awards preview (does not post)
         if: inputs.task == 'awards-preview'
         run: python awards.py --dry-run ${NIGHT:+--night "$NIGHT"}

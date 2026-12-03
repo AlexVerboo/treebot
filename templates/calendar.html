@@ -287,9 +287,9 @@ function renderMonth() {
     const dim = F.active && d.games && !d.match;
     const cls = ["day", lvl ? "l" + lvl : "", d.today ? "today" : "", d.future ? "future" : "", dim ? "dim" : ""].join(" ");
     if (shown) {
-      const label = dayLabel(d, shown);
+      const label = dayLabel(d, shown) + (d.clips ? `, ${d.clips} clip${d.clips === 1 ? "" : "s"}` : "");
       html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}">
-        <span class="n">${d.day}</span><span><span class="g">${shown.games}<span class="w"> game${shown.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(shown)}${F.active ? "" : ` · ${d.players} 🌴`}</span></span></a>`;
+        <span class="n">${d.day}${d.clips ? ' <span aria-hidden="true">🎬</span>' : ""}</span><span><span class="g">${shown.games}<span class="w"> game${shown.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(shown)}${F.active ? "" : ` · ${d.players} 🌴`}</span></span></a>`;
     } else if (dim) {
       const label = `${d.date}: ${d.games} group games (not matching the filters)`;
       html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}"><span class="n">${d.day}</span><span><span class="g">${d.games}</span></span></a>`;

@@ -158,11 +158,13 @@ def recap_since(now):
 async def recap_with_db(client, members, now):
     """Stores the missing matches, recomputes the nights and returns the message.
     Raises if the DB fails (main() then falls back to Halo)."""
+    import clips
     import ingest
     since = recap_since(now)
     await ingest.run(client, members, source="ggs",
                      hours=(now - since).total_seconds() / 3600, recompute_nights=False)
     nights.recompute_range(since, now)
+    clips.safe_sync()                     # new clips make it into this recap (never raises)
     return recap_message(now)
 
 
@@ -247,7 +249,12 @@ async def main():
                                     clearance_token=player.clearance_token.token,
                                     requests_per_second=4)
         members = await resolve_members(client)
-        post(await recap(client, members, now))
+        message = await recap(client, members, now)
+        built = dt.datetime.now(dt.timezone.utc)
+        post(message)
+        if not DRY_RUN and os.getenv("GROUPME_BOT_ID"):
+            import clips
+            clips.after_post(message, built)
 
 
 if __name__ == "__main__":

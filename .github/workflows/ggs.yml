@@ -44,6 +44,7 @@ jobs:
           GGS_HOURS: ${{ inputs.hours || '10' }}
           GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '2' }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
+          YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID || '' }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
           NIGHT_AWARDS: ${{ vars.NIGHT_AWARDS || '' }}
           AWARDS_MIN_PLAYERS: ${{ vars.AWARDS_MIN_PLAYERS || '' }}

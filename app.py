@@ -18,6 +18,7 @@ from flask import Flask, Response, request, jsonify, render_template, url_for
 import alerts
 import callouts
 import calendar_page
+import clips
 import home as home_page
 import most_wanted
 import wingmen
@@ -652,6 +653,25 @@ def api_shenanigans():
     data, status = shenanigans.page_data()
     if data is None:
         return jsonify({"error": _SHENANIGANS_ERRORS[status]}), status
+    return jsonify(data)
+
+
+# ===== Clips: the group's YouTube channel (clips.py) =====
+_CLIPS_ERRORS = {503: "The clips are unavailable right now 🎬🔥 try later"}
+
+
+@app.route("/clips", methods=['GET'])
+def clips_view():
+    data, status = clips.page_data()
+    return render_template("clips.html", data_json=_json_for_page(data),
+                           error=_CLIPS_ERRORS.get(status, "")), status
+
+
+@app.route("/api/clips", methods=['GET'])
+def api_clips():
+    data, status = clips.page_data()
+    if data is None:
+        return jsonify({"error": _CLIPS_ERRORS[status]}), status
     return jsonify(data)
 
 

@@ -106,6 +106,7 @@ def run(night_date=None, now=None, dry_run=False, sender=post):
         log(f"Only {summary['games']} group game(s) on {night_date} "
             f"(MORNING_MIN_GAMES={min_games()}): no morning recap.")
         return "too-few-games"
+    built = dt.datetime.now(dt.timezone.utc)
     message = nights.format_recap(night_date, summary, intro=INTRO,
                                   extra=nights.recap_extras(night_date))
     log("---- Morning recap ----\n" + message)
@@ -120,6 +121,8 @@ def run(night_date=None, now=None, dry_run=False, sender=post):
         db.release_morning_post(night_date)
         raise
     log("Posted to GroupMe.")
+    import clips
+    clips.after_post(message, built)
     return "posted"
 
 

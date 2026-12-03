@@ -15,6 +15,8 @@ run-name: Ingest matches (${{ github.event_name == 'schedule' && (github.event.s
 #                          the night had MORNING_MIN_GAMES group games (default 3). Never posts
 #                          twice, and nothing after 10:00. Then, on days 1-3 of the month, last month's
 #                          recap (monthly_recap.py) when the variable MONTHLY_RECAP is 1.
+# Every run also syncs the clips of the YouTube channel in the repository variable
+# YOUTUBE_CHANNEL_ID (clips.py; new clips get one line in the next ggs / 6 am recap).
 # The run name carries the source: the bot uses it to tell the night and morning runs apart.
 on:
   schedule:
@@ -66,6 +68,10 @@ jobs:
         env:
           HOURS: ${{ inputs.hours || vars.INGEST_HOURS || '48' }}
           WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
+      - name: Sync clips (YouTube feed; never stops the run)
+        run: python clips.py sync
+        env:
+          YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID || '' }}
       - name: Night awards (saved; they go out inside the ggs / 6 am recap)
         if: env.SOURCE == 'night' && vars.NIGHT_AWARDS == '1'
         run: python awards.py

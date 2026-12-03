@@ -31,6 +31,7 @@ import time
 from urllib.parse import urlencode
 
 import attendance
+import clips
 import db
 import nights
 
@@ -391,6 +392,9 @@ def month_data(month_text, today=None, args=None):
             rows, filtered, canon = _bounds_and_rows(first, last, f)
             data = build_month(first, rows, today, db.night_range(), filtered, canon)
             data.update(_month_extras(first, today))
+            clip_days = clips.days(first, last)          # 🎬 on the days with clips
+            for d in data["days"]:
+                d["clips"] = clip_days.get(d["date"], 0)
             data["filters"] = _filters_json(canon)
             data["options"] = options()
             return data
@@ -465,6 +469,7 @@ def night_data(day_text):
             if not row or row["games"] <= 0:
                 return None
             data = build_night(row, db.night_attendance(night_date), db.awards_for(night_date))
+            data["clips"] = clips.for_night(night_date)
             prev_n = db.latest_night(night_date - dt.timedelta(days=1))
             next_n = db.next_night(night_date + dt.timedelta(days=1))
             data["prev"] = prev_n["night_date"].isoformat() if prev_n else None
