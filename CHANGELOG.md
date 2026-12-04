@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### New logos: ten trees in a cyan badge (4 Dec 2026)
+- **Logo:** the same badge as the YouTube channel (cyan ring, orbit and little ringed planet on deep navy) with **ten trees**: pine, oak, palm, willow, cypress, baobab, cherry, maple, saguaro and acacia (`static/logos/*.png`, 256 px). One at random on every page load in the browser tab, the top bar and the home page, as before.
+- **App icon and favicon are now the pine** (`logo.png` replaces `logo.svg`; `favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`). Installed apps may keep the old palm until the phone refreshes the icon.
+- **[`make_logos.py`](make_logos.py)** now cuts everything from the art in `logo_art/` (`grid.png` with the ten badges, `pine.png` in high resolution): finds each badge by its ring, makes the outside transparent (navy for the maskable and Apple icons) and saves 256-color PNGs. The old SVG logos are gone.
+
 ### Gallery videos to YouTube, behind a switch (4 Dec 2026)
 - **[`yt_upload.py`](yt_upload.py)** copies the confirmed `upload!` / `subir!` videos from GroupMe to the **Trees In Space channel** (YouTube Data API v3, `videos.insert`, resumable upload in 8 MB chunks that resumes after a 5xx; only the `youtube.upload` scope). Title from the gallery, description with the Trees, the game, `#night YYYY-MM-DD`, the night page link and the #tags; Gaming category, not made for kids, embeddable, `YT_PRIVACY` (public). The row then becomes a YouTube video (night and game locked; the GroupMe link kept), so the channel feed finds it already stored: no duplicate, no second announcement.
 - **Off by default:** workflow **Upload to YouTube** (4 runs a day + by hand, with a dry run) only runs with the repository variable `YOUTUBE_AUTO_UPLOAD=1` and the secrets `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_UPLOAD_REFRESH_TOKEN`. `YT_MAX_PER_RUN` (3) keeps it inside the daily quota (1600 units per upload of 10,000).
