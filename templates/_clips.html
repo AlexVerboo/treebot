@@ -1,6 +1,8 @@
-{# Clip cards (clips.py): /clips, the player page and the night page.
-   The YouTube player is loaded only when someone presses play (youtube-nocookie), so the pages
-   stay fast. Usage: {% include "_clips.html" %} then renderClips(element, list, {players: true}). #}
+{# Gallery cards (clips.py): /media, the player page and the night page.
+   Kinds: youtube (player loaded only when someone presses play, youtube-nocookie), video (a file
+   hosted elsewhere, e.g. GroupMe, until it is copied to YouTube) and image (opens full size in a
+   viewer). Every card shows the game, the tags and the Trees in it.
+   Usage: {% include "_clips.html" %} then renderClips(element, list, {players: true, night: true}). #}
 <style>
 .clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; }
 .clip { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: grid; align-content: start; }
@@ -12,42 +14,89 @@
   border-radius: 50%; background: #0c1424cc; border: 2px solid #fff; display: grid; place-items: center; transition: transform .15s; }
 .clip .frame .play::after { content: ""; border-style: solid; border-width: 10px 0 10px 17px; border-color: transparent transparent transparent #fff; margin-left: 4px; }
 .clip .frame button:hover .play { transform: scale(1.08); }
-.clip .frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.clip .frame iframe, .clip .frame video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+.clip .frame .badge { position: absolute; left: 8px; top: 8px; font: 700 11px/1 var(--font-display, system-ui); letter-spacing: .04em;
+  padding: 4px 7px; border-radius: 6px; background: #0c1424d9; color: #fff; pointer-events: none; }
+.clip .frame .kind { left: auto; right: 8px; }
 .clip .meta { padding: 10px 12px 12px; display: grid; gap: 6px; }
 .clip-grid .clip .meta b { font: 600 15px/1.3 var(--font-body, system-ui); color: var(--text); overflow-wrap: anywhere; }
 .clip-grid .clip .meta small { color: var(--muted); font-size: 13px; }
 .clip .meta small a { color: inherit; }
-.clip .who { display: flex; flex-wrap: wrap; gap: 4px; }
+.clip .meta .note { color: var(--text); font-size: 13px; margin: 0; opacity: .85; }
+.clip .who, .clip .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .clip .who a { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--text); text-decoration: none; }
 .clip .who a:hover { border-color: var(--leaf, #5fd08a); }
+.clip .tags a { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--gold, #f0b94a) 14%, transparent);
+  color: var(--gold, #f0b94a); text-decoration: none; }
+.clip .tags a:hover { text-decoration: underline; }
+dialog.clip-viewer { padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #000; max-width: min(96vw, 1400px); max-height: 94dvh; }
+dialog.clip-viewer::backdrop { background: #000c; }
+dialog.clip-viewer img { display: block; max-width: min(96vw, 1400px); max-height: calc(94dvh - 44px); object-fit: contain; }
+dialog.clip-viewer .bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--panel, #131e33); color: var(--text, #e6ecf5); font-size: 14px; }
+dialog.clip-viewer .bar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.clip-viewer .bar a, dialog.clip-viewer .bar button { color: var(--text, #e6ecf5); background: none; border: 1px solid var(--line, #24324f);
+  border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; text-decoration: none; }
 </style>
 <script>
 (function () {
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const day = iso => iso ? new Date(iso + "T12:00:00").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}) : "";
+  const GAMES = {"halo-infinite": "Infinite", "halo-mcc": "MCC", "halo-5": "Halo 5"};
+  const key = c => c.kind === "youtube" ? c.video_id : `m${c.id}`;
   function card(c, opts) {
     const bits = [];
     if (c.night && opts.night !== false) bits.push(`<a href="/night/${c.night}">Night of ${day(c.night)}</a>`);
     else if (c.day) bits.push(day(c.day));
-    bits.push(`<a href="${esc(c.url)}" target="_blank" rel="noopener">YouTube ↗</a>`);
+    if (c.kind === "youtube") bits.push(`<a href="${esc(c.url)}" target="_blank" rel="noopener">YouTube ↗</a>`);
+    if (c.uploaded_by) bits.push(`by ${esc(c.uploaded_by)}`);
     const who = opts.players !== false && c.players.length
       ? `<div class="who">${c.players.map(p => `<a href="/player/${encodeURIComponent(p.gamertag)}">${esc(p.gamertag)}</a>`).join("")}</div>` : "";
-    return `<article class="clip" id="clip-${esc(c.video_id)}">
-      <div class="frame"><button type="button" data-clip="${esc(c.video_id)}" aria-label="Play: ${esc(c.title)}">
-        <img src="${esc(c.thumbnail_url)}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="play" aria-hidden="true"></span></button></div>
-      <div class="meta"><b>${esc(c.title)}</b><small>${bits.join(" · ")}</small>${who}</div></article>`;
+    const tags = c.tags && c.tags.length
+      ? `<div class="tags">${c.tags.map(t => `<a href="/media?tag=${encodeURIComponent(t.slug)}">#${esc(t.name)}</a>`).join("")}</div>` : "";
+    const note = c.notes ? `<p class="note">${esc(c.notes)}</p>` : "";
+    const game = c.game ? `<span class="badge">${esc(GAMES[c.game] || c.game)}</span>` : "";
+    const kind = c.kind === "image" ? `<span class="badge kind">📸</span>` : "";
+    const label = (c.kind === "image" ? "View: " : "Play: ") + c.title;
+    const play = c.kind === "image" ? "" : '<span class="play" aria-hidden="true"></span>';
+    return `<article class="clip" id="clip-${esc(key(c))}">
+      <div class="frame"><button type="button" data-clip="${esc(key(c))}" aria-label="${esc(label)}">
+        <img src="${esc(c.thumbnail_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">${play}</button>${game}${kind}</div>
+      <div class="meta"><b>${esc(c.title)}</b><small>${bits.join(" · ")}</small>${note}${who}${tags}</div></article>`;
+  }
+  const items = new Map();
+  let viewer;
+  function view(c) {
+    if (!viewer) {
+      viewer = document.createElement("dialog");
+      viewer.className = "clip-viewer";
+      viewer.addEventListener("click", e => { if (e.target === viewer || e.target.closest("[data-close]")) viewer.close(); });
+      document.body.appendChild(viewer);
+    }
+    viewer.innerHTML = `<div class="bar"><span>${esc(c.title)}</span><a href="${esc(c.image_url)}" target="_blank" rel="noopener">Full size ↗</a><button type="button" data-close>✕</button></div>
+      <img src="${esc(c.image_url)}" alt="${esc(c.title)}">`;
+    viewer.showModal();
   }
   function play(btn) {
-    const id = btn.dataset.clip;
-    const f = document.createElement("iframe");
-    f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1`;
-    f.title = btn.getAttribute("aria-label") || "Clip";
-    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
-    f.allowFullscreen = true;
-    btn.replaceWith(f);
+    const c = items.get(btn.dataset.clip);
+    if (!c) return;
+    if (c.kind === "image") { view(c); return; }
+    let el;
+    if (c.kind === "youtube") {
+      el = document.createElement("iframe");
+      el.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(c.video_id)}?autoplay=1&rel=0&playsinline=1`;
+      el.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+      el.allowFullscreen = true;
+    } else {
+      el = document.createElement("video");
+      el.src = c.video_url; el.controls = true; el.autoplay = true; el.playsInline = true;
+      if (c.thumbnail_url) el.poster = c.thumbnail_url;
+    }
+    el.title = btn.getAttribute("aria-label") || "Clip";
+    btn.replaceWith(el);
   }
   window.renderClips = function (el, list, opts) {
     opts = opts || {};
+    list.forEach(c => items.set(key(c), c));
     el.innerHTML = list.map(c => card(c, opts)).join("");
     if (!el.dataset.clipsBound) {
       el.dataset.clipsBound = "1";

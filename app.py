@@ -13,7 +13,7 @@ import platform
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import requests
-from flask import Flask, Response, request, jsonify, render_template, url_for
+from flask import Flask, Response, request, jsonify, render_template, url_for, redirect
 
 import alerts
 import callouts
@@ -33,6 +33,7 @@ import scheduler
 import search
 import shenanigans
 import snakemagic
+import soundboard
 
 # ==============================
 # CONFIGURACIÓN DEL BOT
@@ -656,23 +657,68 @@ def api_shenanigans():
     return jsonify(data)
 
 
-# ===== Clips: the group's YouTube channel (clips.py) =====
-_CLIPS_ERRORS = {503: "The clips are unavailable right now 🎬🔥 try later"}
+# ===== Gallery: clips and captures of the nights (clips.py, migration 013) =====
+_CLIPS_ERRORS = {503: "The gallery is unavailable right now 🎬🔥 try later"}
+
+
+@app.route("/media", methods=['GET'])
+def media_view():
+    data, status = clips.page_data()
+    return render_template("media.html", data_json=_json_for_page(data),
+                           error=_CLIPS_ERRORS.get(status, "")), status
 
 
 @app.route("/clips", methods=['GET'])
 def clips_view():
-    data, status = clips.page_data()
-    return render_template("clips.html", data_json=_json_for_page(data),
-                           error=_CLIPS_ERRORS.get(status, "")), status
+    """Old address of the gallery: same filters, new page."""
+    query = request.query_string.decode()
+    return redirect("/media" + (f"?{query}" if query else ""), code=301)
 
 
+@app.route("/api/media", methods=['GET'])
 @app.route("/api/clips", methods=['GET'])
 def api_clips():
     data, status = clips.page_data()
     if data is None:
         return jsonify({"error": _CLIPS_ERRORS[status]}), status
     return jsonify(data)
+
+
+# ===== Privacy policy and terms (needed for the YouTube API audit) =====
+LEGAL_UPDATED = "December 4, 2026"
+
+
+@app.route("/privacy", methods=['GET'])
+def privacy_view():
+    return render_template("legal.html", page="privacy", updated=LEGAL_UPDATED,
+                           contact=(os.getenv("CONTACT_EMAIL") or "").strip())
+
+
+@app.route("/terms", methods=['GET'])
+def terms_view():
+    return render_template("legal.html", page="terms", updated=LEGAL_UPDATED,
+                           contact=(os.getenv("CONTACT_EMAIL") or "").strip())
+
+
+# ===== Soundboard: every announcer clip of the group (soundboard.py) =====
+def _soundboard_data():
+    pics = {}
+    if db.enabled():
+        try:
+            pics = db.gamerpics()
+        except Exception as e:   # the board works without pictures
+            log(f"soundboard: gamerpics unavailable: {e}")
+    return soundboard.page_data(url_for, pics)
+
+
+@app.route("/soundboard", methods=['GET'])
+def soundboard_view():
+    return render_template("soundboard.html", data_json=_json_for_page(_soundboard_data()))
+
+
+@app.route("/api/soundboard", methods=['GET'])
+def api_soundboard():
+    return jsonify(_soundboard_data())
 
 
 # ===== Halo 5 archive: where it all began (snapshot only; never calls the Halo 5 API) =====

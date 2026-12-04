@@ -1,4 +1,7 @@
-"""Clips (/clips): the group's videos, from the Trees in Space YouTube channel.
+"""Gallery (/media, was /clips): the group's videos and, later, screenshots.
+
+Today every item comes from the Trees in Space YouTube channel; since migration 013 they live
+in the `media` table (with game, tags and the upload / Xbox fields used by the next PRs).
 
 Source: the channel's public RSS feed (latest 15 videos: id, title, description, publication date,
 thumbnail), so there is no API key and no quota. The channel is YOUTUBE_CHANNEL_ID (starts with
@@ -167,22 +170,83 @@ def find_players(text, patterns):
 # ==============================
 # Sync (database)
 # ==============================
+HASHTAG = re.compile(r"(?<![\w#&])#([^\W\d_][\w-]{1,29})", re.UNICODE)
+NOT_TAGS = {"night"}
+
+
+def _fold(text):
+    """Lower case without accents (for game aliases)."""
+    import unicodedata
+    norm = unicodedata.normalize("NFKD", (text or "").lower())
+    return "".join(c for c in norm if not unicodedata.combining(c))
+
+
+def text_tags(*texts):
+    """[(slug, name)] of the #hashtags in the texts, in order, without repeats or #night."""
+    out, seen = [], set()
+    for t in texts:
+        for m in HASHTAG.finditer(t or ""):
+            name = m.group(1).rstrip("-")
+            slug = name.lower()
+            if slug in NOT_TAGS or slug in seen:
+                continue
+            seen.add(slug)
+            out.append((slug, name))
+    return out
+
+
+def game_from_text(text, games):
+    """The game slug named in the text ("Halo 5", "MCC", "colección Jefe Maestro"...), or None.
+    Aliases under 3 letters and the bare word "infinite" are ignored (too easy to hit by chance);
+    the longest alias wins."""
+    low = _fold(text)
+    best = None
+    for g in games:
+        for alias in g["aliases"]:
+            a = _fold(alias)
+            if len(a.replace(" ", "")) < 3 or a == "infinite":
+                continue
+            if re.search(r"(?<![a-z0-9])" + re.escape(a) + r"(?![a-z0-9])", low):
+                if best is None or len(a) > best[0]:
+                    best = (len(a), g["slug"])
+    return best[1] if best else None
+
+
 def relink():
-    """Recomputes night_date and the tagged players of every stored clip. Returns how many
-    changed."""
+    """Recomputes, for every feed video, the night, the players and tags named in the text and the
+    game (named in the text, else Halo Infinite when it is linked to a night of group games —
+    the only game whose matches are stored). Locked nights/games and what people set are never
+    touched. Returns how many videos changed."""
     rows = db.clip_texts()
     if not rows:
         return 0
     patterns = player_patterns(db.player_names())
-    wanted = {vid: night_candidate(title, desc, pub) for vid, title, desc, pub, _, _ in rows}
+    try:
+        games = db.games()
+    except Exception:
+        games = []
+    wanted = {r[0]: night_candidate(r[1], r[2], r[3]) for r in rows}
     game_nights = db.nights_on(sorted(set(wanted.values())))
     changes = {}
-    for vid, title, desc, pub, night, xuids in rows:
-        new_night = wanted[vid] if wanted[vid] in game_nights else None
+    for vid, title, desc, pub, night, xuids, night_locked, game, game_locked, tags in rows:
+        new_night = night if night_locked else (wanted[vid] if wanted[vid] in game_nights else None)
         new_players = find_players(f"{title}\n{desc}", patterns)
+        new_tags = text_tags(title, desc)
+        ch = {}
         if new_night != night or new_players != xuids:
-            changes[vid] = (new_night, new_players)
-    db.save_clip_links(changes)
+            ch.update(night=new_night, players=new_players)
+        if sorted(t[0] for t in new_tags) != sorted(tags):
+            ch["tags"] = new_tags
+        if games and not game_locked:
+            new_game = game_from_text(f"{title}\n{desc}", games) or (
+                "halo-infinite" if new_night is not None else None)
+            if new_game != game:
+                ch["game"] = new_game
+        if ch:
+            ch.setdefault("night", new_night)
+            ch.setdefault("players", new_players)
+            changes[vid] = ch
+    db.save_media_links(changes)
     return len(changes)
 
 
@@ -230,35 +294,73 @@ def _iso(v):
     return v.isoformat() if v is not None and hasattr(v, "isoformat") else v
 
 
+def media_url(key):
+    """Public URL of an object in the R2 bucket (R2_PUBLIC_BASE, e.g. https://media.treesinspace.net)."""
+    base = (os.getenv("R2_PUBLIC_BASE") or "").rstrip("/")
+    return f"{base}/{key}" if base and key else None
+
+
 def item(c):
-    """JSON of one clip (db.clips() row)."""
-    published = c["published_at"]
-    return {
-        "video_id": c["video_id"],
+    """JSON of one gallery item (db.media_items() row)."""
+    when = c.get("captured_at") or c.get("published_at")
+    kind = c.get("kind") or "youtube"
+    vid = c.get("video_id")
+    out = {
+        "id": c.get("id"),
+        "kind": kind,
+        "video_id": vid,
         "title": c["title"],
         "description": (c["description"] or "")[:400],
-        "published": _iso(published),
-        "day": published.astimezone(db.CDMX).date().isoformat() if published else None,
-        "month": published.astimezone(db.CDMX).strftime("%Y-%m") if published else None,
+        "published": _iso(c.get("published_at")),
+        "captured": _iso(c.get("captured_at")),
+        "day": when.astimezone(db.CDMX).date().isoformat() if when else None,
+        "month": when.astimezone(db.CDMX).strftime("%Y-%m") if when else None,
         "night": _iso(c["night_date"]),
-        "thumbnail_url": c["thumbnail_url"] or f"https://i.ytimg.com/vi/{c['video_id']}/hqdefault.jpg",
-        "url": f"https://www.youtube.com/watch?v={c['video_id']}",
+        "game": c.get("game"),
+        "tags": [{"slug": t["slug"], "name": t["name"]} for t in (c.get("tags") or [])],
+        "notes": c.get("notes") or "",
+        "moment": c.get("moment_id"),
         "players": [{"gamertag": p["gamertag"], "gamerpic": p.get("gamerpic")}
-                    for p in (c["players"] or [])],
+                    for p in (c.get("players") or [])],
+        "uploaded_by": c.get("uploaded_by"),
     }
+    if kind == "youtube":
+        out["thumbnail_url"] = c.get("thumbnail_url") or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+        out["url"] = f"https://www.youtube.com/watch?v={vid}"
+    elif kind == "image":
+        out["image_url"] = media_url(c.get("r2_key")) or c.get("source_url")
+        out["thumbnail_url"] = media_url(c.get("thumb_key")) or out["image_url"]
+        out["url"] = out["image_url"]
+        out["width"], out["height"] = c.get("width"), c.get("height")
+    else:  # video hosted elsewhere (GroupMe) until it is copied to YouTube
+        out["video_url"] = c.get("source_url")
+        out["thumbnail_url"] = c.get("preview_url") or c.get("thumbnail_url")
+        out["url"] = c.get("source_url")
+    return out
 
 
-def build(rows, cid=None):
-    """The /clips JSON from db.clips() rows."""
+def build(rows, cid=None, games=None):
+    """The /media JSON from db.media_items() rows."""
     items = [item(c) for c in rows]
+    games = games or []
+    used = {it["game"] for it in items if it["game"]}
+    tags = {}
+    for it in items:
+        for t in it["tags"]:
+            tags.setdefault(t["slug"], [t["name"], 0])[1] += 1
     return {
         "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "coming_soon": not cid and not items,
         "channel": channel_url(cid),
         "count": len(items),
+        "counts": {k: sum(1 for it in items if it["kind"] == k) for k in ("youtube", "video", "image")},
         "clips": items,
         "months": sorted({it["month"] for it in items if it["month"]}, reverse=True),
         "trees": sorted({p["gamertag"] for it in items for p in it["players"]}, key=str.lower),
+        "games": [{"slug": g["slug"], "name": g["name"], "short": g["short"]}
+                  for g in games if g["slug"] in used],
+        "tags": [{"slug": s_, "name": n, "count": c}
+                 for s_, (n, c) in sorted(tags.items(), key=lambda kv: (-kv[1][1], kv[0]))],
     }
 
 
@@ -272,7 +374,7 @@ def page_data():
         if hit and time.time() - hit[0] < CACHE_TTL:
             return hit[1], 200
     try:
-        data = build(db.clips(), cid)
+        data = build(db.media_items(), cid, db.games())
     except Exception as e:           # before migration 012, or the query failed
         log(f"Clips page failed: {e!r}")
         return (build([], None), 200) if not cid else (None, 503)
@@ -318,7 +420,7 @@ def count():
 # ggs / 6 am recap
 # ==============================
 def recap_lines(_night_date=None):
-    """The clips line of the recap: the clips not announced yet ([] if none; never raises)."""
+    """The gallery line of the recap: the items not announced yet ([] if none; never raises)."""
     try:
         pending = db.clips_pending() if db.enabled() else []
     except Exception as e:
@@ -326,15 +428,23 @@ def recap_lines(_night_date=None):
         return []
     if not pending:
         return []
-    url = f"{nights.public_url()}/clips"
+    url = f"{nights.public_url()}/media"
+    shots = sum(1 for p in pending if len(p) > 2 and p[2] == "image")
+    vids = len(pending) - shots
     if len(pending) == 1:
-        return [f"🎬 New clip: {pending[0][1]} → {url}"]
-    return [f"🎬 {len(pending)} new clips → {url}"]
+        what = "capture" if shots else "clip"
+        return [f"{'📸' if shots else '🎬'} New {what}: {pending[0][1]} → {url}"]
+    parts = []
+    if vids:
+        parts.append(f"🎬 {vids} new clip{'s' if vids != 1 else ''}")
+    if shots:
+        parts.append(f"📸 {shots} new capture{'s' if shots != 1 else ''}")
+    return [f"{' · '.join(parts)} → {url}"]
 
 
 def after_post(message, built_before):
     """Marks the pending clips as announced if the posted message carried the clips line."""
-    if not message or f"{nights.public_url()}/clips" not in message or not db.enabled():
+    if not message or f"{nights.public_url()}/media" not in message or not db.enabled():
         return 0
     try:
         n = db.mark_clips_announced(built_before)
@@ -349,8 +459,9 @@ def after_post(message, built_before):
 # CLI
 # ==============================
 def show():
-    for vid, title, _desc, pub, night, xuids in db.clip_texts():
-        log(f"{pub:%Y-%m-%d %H:%M} {vid}  night={night}  players={xuids}  {title}")
+    for vid, title, _desc, pub, night, xuids, _nl, game, _gl, tags in db.clip_texts():
+        log(f"{pub:%Y-%m-%d %H:%M} {vid}  night={night}  game={game}  players={xuids}  "
+            f"tags={tags}  {title}")
 
 
 def main(argv=None):

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% include "_head.html" %}
-<title>Clips · Trees in Space</title>
-<meta name="description" content="Trees in Space clips: the group's best (and worst) moments, from our YouTube channel.">
+<title>Gallery · Trees in Space</title>
+<meta name="description" content="Trees in Space gallery: clips and captures of our Halo nights (Infinite, MCC, Halo 5).">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -59,20 +59,26 @@ footer { color: var(--muted); font-size: 13px; }
 {% include "_clips.html" %}
 </head>
 <body>
-{% set active = "clips" %}{% include "_sitebar.html" %}
+{% set active = "media" %}{% include "_sitebar.html" %}
 <main class="wrap">
   <header style="display:grid;gap:6px">
     <p class="kicker">TREES ON TAPE</p>
-    <h1>Clips</h1>
-    <p class="sub">Our best (and worst) moments, straight from the Trees in Space YouTube channel. Tap a clip to play it here.</p>
+    <h1>Gallery</h1>
+    <p class="sub">Our best (and worst) Halo moments: clips from the Trees in Space YouTube channel, and soon the captures the Trees send. Tap one to play it here.</p>
   </header>
   {% if error %}
   <div class="error"><p>{{ error }}</p></div>
   {% else %}
-  <div class="soon" id="soon" hidden><b>🎬 Coming soon</b><p>The clips channel is on its way. Check back after the next game night.</p></div>
+  <div class="soon" id="soon" hidden><b>🎬 Coming soon</b><p>The gallery is on its way. Check back after the next game night.</p></div>
   <div class="filters" id="filters" hidden>
+    <label for="f-game">Game</label>
+    <select id="f-game"><option value="">All Halo</option></select>
     <label for="f-tree">Tree</label>
     <select id="f-tree"><option value="">Everyone</option></select>
+    <label for="f-tag">Tag</label>
+    <select id="f-tag"><option value="">All tags</option></select>
+    <label for="f-kind">Type</label>
+    <select id="f-kind"><option value="">Clips &amp; captures</option><option value="clip">Clips</option><option value="image">Captures</option></select>
     <label for="f-month">Month</label>
     <select id="f-month"><option value="">All months</option></select>
     <span class="spacer"></span>
@@ -89,18 +95,27 @@ const DATA = {{ data_json | safe }};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const monthName = m => new Date(m + "-15T12:00:00").toLocaleDateString("en-US", {month: "long", year: "numeric"});
-const state = { tree: "", month: "" };
+const state = { tree: "", month: "", game: "", tag: "", kind: "" };
+const FILTERS = [["tree", "player"], ["month", "month"], ["game", "game"], ["tag", "tag"], ["kind", "type"]];
+
+function matches(c) {
+  return (!state.tree || c.players.some(p => p.gamertag === state.tree))
+    && (!state.month || c.month === state.month)
+    && (!state.game || c.game === state.game)
+    && (!state.tag || (c.tags || []).some(t => t.slug === state.tag))
+    && (!state.kind || (state.kind === "image" ? c.kind === "image" : c.kind !== "image"));
+}
 
 function render() {
-  const rows = DATA.clips.filter(c =>
-    (!state.tree || c.players.some(p => p.gamertag === state.tree)) && (!state.month || c.month === state.month));
+  const rows = DATA.clips.filter(matches);
   renderClips($("grid"), rows, {});
-  $("count").textContent = `${rows.length} clip${rows.length === 1 ? "" : "s"}`;
+  const shots = rows.filter(c => c.kind === "image").length, vids = rows.length - shots;
+  $("count").textContent = [vids ? `${vids} clip${vids === 1 ? "" : "s"}` : "", shots ? `${shots} capture${shots === 1 ? "" : "s"}` : ""]
+    .filter(Boolean).join(" · ") || "0 clips";
   $("empty").hidden = rows.length > 0;
-  $("empty").textContent = DATA.clips.length ? "No clips match those filters yet." : "No clips yet: the first one is coming.";
+  $("empty").textContent = DATA.clips.length ? "Nothing matches those filters yet." : "Nothing here yet: the first clip is coming.";
   const q = new URLSearchParams();
-  if (state.tree) q.set("player", state.tree);
-  if (state.month) q.set("month", state.month);
+  FILTERS.forEach(([k, param]) => { if (state[k]) q.set(param, state[k]); });
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
 }
 
@@ -112,17 +127,25 @@ if (DATA) {
     if (DATA.channel) { $("channel").href = DATA.channel; $("channel").hidden = false; }
     $("f-tree").innerHTML += DATA.trees.map(t => `<option>${esc(t)}</option>`).join("");
     $("f-month").innerHTML += DATA.months.map(m => `<option value="${m}">${monthName(m)}</option>`).join("");
+    $("f-game").innerHTML += (DATA.games || []).map(g => `<option value="${esc(g.slug)}">${esc(g.short)}</option>`).join("");
+    $("f-tag").innerHTML += (DATA.tags || []).map(t => `<option value="${esc(t.slug)}">#${esc(t.name)} (${t.count})</option>`).join("");
     const params = new URLSearchParams(location.search);
-    const p = params.get("player"), m = params.get("month"), v = params.get("v");
     const key = s => String(s || "").toLowerCase().replace(/\s+/g, "");
-    const tree = DATA.trees.find(t => key(t) === key(p));
-    if (tree) { state.tree = tree; $("f-tree").value = tree; }
-    if (m && DATA.months.includes(m)) { state.month = m; $("f-month").value = m; }
-    $("f-tree").addEventListener("change", e => { state.tree = e.target.value; render(); });
-    $("f-month").addEventListener("change", e => { state.month = e.target.value; render(); });
+    const tree = DATA.trees.find(t => key(t) === key(params.get("player")));
+    if (tree) state.tree = tree;
+    const m = params.get("month"); if (m && DATA.months.includes(m)) state.month = m;
+    const g = params.get("game"); if (g && (DATA.games || []).some(x => x.slug === g)) state.game = g;
+    const t = (params.get("tag") || "").toLowerCase(); if (t && (DATA.tags || []).some(x => x.slug === t)) state.tag = t;
+    const k = params.get("type"); if (k === "clip" || k === "image") state.kind = k;
+    for (const [k2] of FILTERS) {
+      const el = $("f-" + k2);
+      el.value = state[k2];
+      el.addEventListener("change", e => { state[k2] = e.target.value; render(); });
+    }
     render();
+    const v = params.get("v");
     if (v) playClip(v);
-    $("foot").textContent = `Updated ${DATA.updated} · Tag a Tree by writing their gamertag in the title or description; add “#night YYYY-MM-DD” if you upload it another day.`;
+    $("foot").textContent = `Updated ${DATA.updated} · Tag a Tree by writing their gamertag in the title or description; add #tags, “Halo 5” or “MCC” to say the game, and “#night YYYY-MM-DD” if you upload it another day.`;
   }
 }
 </script>
