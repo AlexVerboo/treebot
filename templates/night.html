@@ -108,7 +108,7 @@ footer { color: var(--muted); font-size: 13px; }
   <section class="cards" id="cards"></section>
 
   <section id="clips-sec" hidden>
-    <h2>🎬 Clips of the night</h2>
+    <h2 id="clips-title">🎬 Clips of the night</h2>
     <div class="clip-grid" id="clips"></div>
   </section>
 
@@ -184,6 +184,8 @@ function render() {
 
   if (DATA.clips && DATA.clips.length) {
     renderClips($("clips"), DATA.clips, {night: false});
+    const shots = DATA.clips.filter(c => c.kind === "image").length, vids = DATA.clips.length - shots;
+    $("clips-title").textContent = shots && vids ? "🎬📸 Clips & captures of the night" : shots ? "📸 Captures of the night" : "🎬 Clips of the night";
     $("clips-sec").hidden = false;
   }
 

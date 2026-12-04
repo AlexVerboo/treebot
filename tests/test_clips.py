@@ -1,4 +1,4 @@
-"""/clips: the group's YouTube clips (clips.py, migration 012)."""
+"""/media (was /clips): the gallery of clips and captures (clips.py, migrations 012-013)."""
 
 import asyncio
 import datetime as dt
@@ -107,7 +107,9 @@ def test_recap_and_page_without_database(monkeypatch):
     data, status = clips.page_data()
     assert status == 200 and data["coming_soon"]
     client = bot.app.test_client()
-    page = client.get("/clips")
+    old = client.get("/clips?player=Hidan%20MX")
+    assert old.status_code == 301 and old.headers["Location"].endswith("/media?player=Hidan%20MX")
+    page = client.get("/media")
     assert page.status_code == 200 and b"Coming soon" in page.data
     monkeypatch.setenv("YOUTUBE_CHANNEL_ID", CHANNEL)
     clips.clear_cache()
@@ -162,10 +164,10 @@ def test_hidden_when_it_leaves_the_feed(database, monkeypatch):
 
 def test_recap_line_and_announce(database, monkeypatch):
     _sync(monkeypatch, feed(entry("vid00000001", "HidanMX no-scope", "2026-11-28T05:10:00+00:00")))
-    assert clips.recap_lines() == ["🎬 New clip: HidanMX no-scope → https://treesinspace.net/clips"]
+    assert clips.recap_lines() == ["🎬 New clip: HidanMX no-scope → https://treesinspace.net/media"]
     _sync(monkeypatch)
     line = clips.recap_lines()
-    assert line == ["🎬 3 new clips → https://treesinspace.net/clips"]
+    assert line == ["🎬 3 new clips → https://treesinspace.net/media"]
     assert clips.after_post("no clips line here", dt.datetime.now(dt.timezone.utc)) == 0
     built = dt.datetime.now(dt.timezone.utc)
     assert clips.after_post("GGs\n" + line[0], built) == 3
@@ -180,7 +182,7 @@ def test_morning_recap_carries_and_marks_clips(database, monkeypatch):
     sent = []
     now = dt.datetime(2026, 11, 28, 13, 0, tzinfo=dt.timezone.utc)      # 7 am CDMX
     assert morning_ggs.run(NIGHT, now=now, sender=sent.append) == "posted"
-    assert "🎬 3 new clips → https://treesinspace.net/clips" in sent[0]
+    assert "🎬 3 new clips → https://treesinspace.net/media" in sent[0]
     assert database.clips_pending() == []
 
 
@@ -199,8 +201,9 @@ def test_pages(database, monkeypatch):
     assert api["clips"][0]["video_id"] == "vid00000003"
     assert api["trees"] == ["Dark Samurai112", "Hidan MX"]
     assert api["months"] == ["2026-12", "2026-11"]
-    page = client.get("/clips")
+    page = client.get("/media")
     assert page.status_code == 200 and b"vid00000001" in page.data
+    assert client.get("/api/media").get_json()["count"] == 3
 
     player = client.get("/api/player/Dark%20Samurai112").get_json()
     assert [c["video_id"] for c in player["clips"]] == ["vid00000001"]
@@ -209,3 +212,83 @@ def test_pages(database, monkeypatch):
     cal = client.get("/api/calendar?month=2026-11").get_json()
     assert next(d for d in cal["days"] if d["date"] == NIGHT.isoformat())["clips"] == 2
     assert home.build()["clips"] == 3
+
+
+# ==============================
+# Gallery (013): tags, game, locks, migration of the 012 rows
+# ==============================
+GAMES = [{"slug": "halo-infinite", "aliases": ["halo infinite", "infinite", "hi"]},
+         {"slug": "halo-mcc", "aliases": ["halo mcc", "mcc", "master chief collection",
+                                          "coleccion jefe maestro", "la coleccion jefe maestro"]},
+         {"slug": "halo-5", "aliases": ["halo 5", "halo5", "h5", "halo 5 guardians"]}]
+
+
+def test_text_tags():
+    assert clips.text_tags("Clutch #CTF win", "#night 2026-11-27 #ctf #Funny-moments #2") == [
+        ("ctf", "CTF"), ("funny-moments", "Funny-moments")]
+    assert clips.text_tags("no tags", "a#b c&#39;") == []
+
+
+def test_game_from_text():
+    assert clips.game_from_text("Old Halo 5 clip", GAMES) == "halo-5"
+    assert clips.game_from_text("MCC night on Lockout", GAMES) == "halo-mcc"
+    assert clips.game_from_text("Halo: la colección Jefe Maestro", GAMES) == "halo-mcc"
+    assert clips.game_from_text("Halo Infinite CTF", GAMES) == "halo-infinite"
+    assert clips.game_from_text("hi guys, infinite fun", GAMES) is None      # too vague
+    assert clips.game_from_text("H5 snipes", GAMES) is None                    # 2 letters
+
+
+def test_feed_videos_get_tags_and_game(database, monkeypatch):
+    _store_night()
+    xml = feed(entry("vid00000001", "HidanMX no-scope", "2026-11-28T05:10:00+00:00", "#Clutch #ctf"),
+               entry("vid00000004", "Old Halo 5 snipe", "2026-12-02T20:00:00+00:00", "#snipe"),
+               entry("vid00000003", "Random montage", "2026-12-02T20:00:00+00:00", "no tags"))
+    _sync(monkeypatch, xml)
+    clips.clear_cache()
+    items = {c["video_id"]: c for c in bot.app.test_client().get("/api/media").get_json()["clips"]}
+    assert [t["slug"] for t in items["vid00000001"]["tags"]] == ["clutch", "ctf"]
+    assert items["vid00000001"]["game"] == "halo-infinite"     # linked to a night of group games
+    assert items["vid00000004"]["game"] == "halo-5"            # named in the title
+    assert items["vid00000003"]["game"] is None                # no night, no name: unknown
+    assert items["vid00000001"]["kind"] == "youtube"
+    data = clips.page_data()[0]
+    assert {g["slug"] for g in data["games"]} == {"halo-infinite", "halo-5"}
+    assert data["tags"][0] == {"slug": "clutch", "name": "Clutch", "count": 1}
+    # What a person chose is never overwritten by the relink
+    with database.connection() as conn:
+        conn.execute("UPDATE media SET game = 'halo-mcc', game_locked = true, "
+                     "night_date = '2026-11-20', night_locked = true WHERE video_id = 'vid00000001'")
+    assert _sync(monkeypatch, xml)["relinked"] == 0
+    row = {r[0]: r for r in database.clip_texts()}["vid00000001"]
+    assert row[4] == dt.date(2026, 11, 20) and row[7] == "halo-mcc"
+
+
+def test_migration_copies_012_clips(database):
+    """013 copies the 012 rows: rebuild that state by hand and run the copy again."""
+    import migrate
+    _store_night()
+    with database.connection() as conn:
+        conn.execute("INSERT INTO clips (video_id, title, published_at, night_date, hidden, announced_at) "
+                     "VALUES ('vidOLD000001', 'Old clip', '2026-11-28T05:00:00Z', '2026-11-27', false, now()), "
+                     "('vidOLD000002', 'Hidden', '2026-11-28T06:00:00Z', NULL, true, NULL)")
+        conn.execute("INSERT INTO clip_players (video_id, xuid) VALUES ('vidOLD000001', %s)", (int(A),))
+        sql = dict((v, q) for v, q, _ in migrate.available())["013_media"]
+        conn.execute(sql[sql.index("INSERT INTO media (kind"):])
+    rows = {r[0]: r for r in database.clip_texts()}
+    assert rows["vidOLD000001"][4] == NIGHT and rows["vidOLD000001"][5] == [int(A)]
+    visible = [c["video_id"] for c in database.media_items()]
+    assert "vidOLD000001" in visible and "vidOLD000002" not in visible
+    assert database.clips_pending() == []          # announced_at copied: no repeat in the recap
+
+
+def test_privacy_and_terms_pages(monkeypatch):
+    client = bot.app.test_client()
+    for path in ("/privacy", "/terms"):
+        page = client.get(path)
+        assert page.status_code == 200
+        assert b"https://www.youtube.com/t/terms" in page.data
+        assert b"https://policies.google.com/privacy" in page.data
+        assert b'id="es"' in page.data
+    monkeypatch.setenv("CONTACT_EMAIL", "trees@example.com")
+    assert b"mailto:trees@example.com" in client.get("/privacy").data
+    assert b'href="/terms"' in client.get("/privacy").data           # footer links on every page

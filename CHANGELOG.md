@@ -2,6 +2,14 @@
 
 ## 2.0.0 (in development)
 
+### Gallery: clips and captures of the nights (4 Dec 2026)
+- **`/media`** (and `/api/media`) replaces `/clips` (301 redirect with the same filters; `/api/clips` still answers). Filters by **game**, Tree, **tag**, **type** (clips / captures) and month, kept in the URL (`?game=halo-5`, `?tag=clutch`, `?type=image`). Cards show the game badge, `#tags`, public notes and who uploaded it; images open in a full-size viewer and videos hosted outside YouTube play in a `<video>` tag (both ready for the next PRs).
+- Migration **`013_media`**: `media` (one table for YouTube videos, images and videos: kind, source, status, night/game with locks, upload and confirmation fields), `games` (fixed list: Halo Infinite, Halo MCC, Halo 5, with aliases), `tags` / `media_tags`, `media_players` (with origin: text, mention, portal, night) and `moments` (several POVs of the same play). The 012 clips and their players are copied; `clips` / `clip_players` stay untouched and will be dropped later.
+- Feed sync: `#hashtags` in the title or description become tags; "Halo 5" / "MCC" / "colección Jefe Maestro" set the game, otherwise a video linked to a night of group games is Halo Infinite. A night or game set by a person (`night_locked`, `game_locked`) is never changed by the relink.
+- Recap line now points to `/media` and counts captures apart ("🎬 2 new clips · 📸 3 new captures → …/media").
+- **`/privacy`** and **`/terms`** (English and Spanish), linked in the footer of every page: what data the site and bot use, YouTube API Services (links to the YouTube Terms of Service and Google Privacy Policy, how to revoke access), retention, admins as contact. Optional `CONTACT_EMAIL`.
+- Plan and decisions: `treebot-plan-galeria.md` and `treebot-galeria-cero-esfuerzo.md` in the project.
+
 ### Soundboard (3 Dec 2026)
 - **`/soundboard`** (and `/api/soundboard`): every Halo announcer clip of the group on one page. A big "Welcome to Trees in Space" pad, then two tabs: **😂 Sounds** (25 funny clips: Back Out, Hold the Flag, Perfect Game, Rage Quit…) and **🌴 Trees** (one pad per Tree, gamerpic or initials, A–Z; `#trees` opens it). **🔀 Random** plays a clip of the open tab; **📣 Roll call** (Trees tab) plays everyone in order (tap again, or any pad, to stop). One clip at a time; clips download only when tapped, so the page stays light. A card on the home page (the top bar stays Members · Calendar · Roles).
 - [`soundboard.py`](soundboard.py) reads the clips from `callouts.CALLOUTS`, so a new name clip shows up here and on the player page at once. `EXTRAS` holds clips with no gamertag yet (LayingPipe); `GROUP` holds the Welcome pad; `SOUNDS` lists the clips in `static/sounds/fx/` (re-encoded mono 64 kbps, ~25 KB each; a test checks every file there has a line).
