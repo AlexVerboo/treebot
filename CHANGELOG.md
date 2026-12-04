@@ -2,6 +2,10 @@
 
 ## 2.0.0 (in development)
 
+### Soundboard (3 Dec 2026)
+- **`/soundboard`** (and `/api/soundboard`): every Halo announcer clip of the group on one page. A big "Welcome to Trees in Space" pad, then one pad per Tree (gamerpic or initials, A–Z). **🔀 Random** plays a Tree at random; **📣 Roll call** plays everyone in order (tap again, or any pad, to stop). One clip at a time; clips download only when tapped, so the page stays light. A card on the home page (the top bar stays Members · Calendar · Roles).
+- [`soundboard.py`](soundboard.py) reads the clips from `callouts.CALLOUTS`, so a new name clip shows up here and on the player page at once. `EXTRAS` holds clips with no gamertag yet (LayingPipe); `GROUP` holds the group clips.
+
 ### Members audit and full history for new members (3 Dec 2026)
 - **Why:** a member written wrong in the sheet ("cam608" for **cam 680**) resolved to someone else's Xbox account. The bot stored a stranger's games, the real Cam showed up in `/wingmen` as an ally and had no "Tree since" in `/halo5`.
 - Database workflow: **`members-audit`** (read only, [`members_audit.py`](members_audit.py)). Per member: sheet gamertags Xbox does not find, the gamertag Xbox has now for the stored XUID (renamed?), Infinite games and group games (2+ members on the same team), Halo 5 games and group games, whether each full history is complete. Members with no or very few Infinite group games (`AUDIT_FEW_GROUP_GAMES`, default 5) are marked to check, with the allies from Wingmen whose name is similar (same letters or a close spelling): the likely real account. The report is in the job summary; nothing is changed.
