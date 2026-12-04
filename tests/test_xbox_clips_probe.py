@@ -35,3 +35,10 @@ def test_download_uri_shapes():
                                {"locatorType": "Download", "uri": "d", "expiration": "E2"}]}
     assert probe.download_uri(raw) == ("d", "E2")
     assert probe.download_uri({}) == (None, None)
+
+
+def test_download_uri_numeric_type():
+    raw = {"gameClipUris": [{"uri": "https://x/abc/manifest", "uriType": 3},
+                            {"uri": "https://x/abc/GameClip.MP4?sig=1", "uriType": 2, "expiration": "E"}]}
+    assert probe.download_uri(raw) == ("https://x/abc/GameClip.MP4?sig=1", "E")
+    assert probe.download_uri({"gameClipUris": [{"uri": "https://x/file", "uriType": 1}]})[0] == "https://x/file"

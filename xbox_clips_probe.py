@@ -81,12 +81,16 @@ def capture_item(raw, kind):
 
 def download_uri(raw):
     """(uri, expiration) of the clip's mp4 in any response shape, or (None, None)."""
-    for u in raw.get("gameClipUris") or []:
-        if (u.get("uriType") or "").lower() == "download" or str(u.get("uri", "")).endswith(".mp4"):
-            return u.get("uri"), u.get("expiration")
+    uris = [u for u in raw.get("gameClipUris") or [] if isinstance(u, dict) and u.get("uri")]
+    for u in uris:  # uriType can be a name ("Download") or a number
+        if "download" in str(u.get("uriType", "")).lower() or ".mp4" in str(u["uri"]).lower():
+            return u["uri"], u.get("expiration")
     for loc in raw.get("contentLocators") or []:
-        if (loc.get("locatorType") or "").lower() == "download":
+        if isinstance(loc, dict) and "download" in str(loc.get("locatorType", "")).lower():
             return loc.get("uri"), loc.get("expiration")
+    for u in uris:  # last resort: anything that is not a streaming manifest
+        if "manifest" not in str(u["uri"]).lower():
+            return u["uri"], u.get("expiration")
     return None, None
 
 
