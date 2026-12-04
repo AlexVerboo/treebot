@@ -3,8 +3,8 @@
 ## 2.0.0 (in development)
 
 ### Soundboard (3 Dec 2026)
-- **`/soundboard`** (and `/api/soundboard`): every Halo announcer clip of the group on one page. A big "Welcome to Trees in Space" pad, then one pad per Tree (gamerpic or initials, A–Z). **🔀 Random** plays a Tree at random; **📣 Roll call** plays everyone in order (tap again, or any pad, to stop). One clip at a time; clips download only when tapped, so the page stays light. A card on the home page (the top bar stays Members · Calendar · Roles).
-- [`soundboard.py`](soundboard.py) reads the clips from `callouts.CALLOUTS`, so a new name clip shows up here and on the player page at once. `EXTRAS` holds clips with no gamertag yet (LayingPipe); `GROUP` holds the group clips.
+- **`/soundboard`** (and `/api/soundboard`): every Halo announcer clip of the group on one page. A big "Welcome to Trees in Space" pad, then two tabs: **😂 Sounds** (25 funny clips: Back Out, Hold the Flag, Perfect Game, Rage Quit…) and **🌴 Trees** (one pad per Tree, gamerpic or initials, A–Z; `#trees` opens it). **🔀 Random** plays a clip of the open tab; **📣 Roll call** (Trees tab) plays everyone in order (tap again, or any pad, to stop). One clip at a time; clips download only when tapped, so the page stays light. A card on the home page (the top bar stays Members · Calendar · Roles).
+- [`soundboard.py`](soundboard.py) reads the clips from `callouts.CALLOUTS`, so a new name clip shows up here and on the player page at once. `EXTRAS` holds clips with no gamertag yet (LayingPipe); `GROUP` holds the Welcome pad; `SOUNDS` lists the clips in `static/sounds/fx/` (re-encoded mono 64 kbps, ~25 KB each; a test checks every file there has a line).
 
 ### Members audit and full history for new members (3 Dec 2026)
 - **Why:** a member written wrong in the sheet ("cam608" for **cam 680**) resolved to someone else's Xbox account. The bot stored a stranger's games, the real Cam showed up in `/wingmen` as an ally and had no "Tree since" in `/halo5`.

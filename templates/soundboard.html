@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% include "_head.html" %}
 <title>Soundboard · Trees in Space</title>
-<meta name="description" content="Trees in Space soundboard: the Halo announcer calls out every Tree.">
+<meta name="description" content="Trees in Space soundboard: the group's announcer clips and a callout for every Tree.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -56,6 +56,11 @@ svg.spk { width: 18px; height: 18px; flex: none; }
 .big svg.spk { width: 26px; height: 26px; }
 .big:active, .big.playing { transform: translateY(3px); box-shadow: 0 1px 0 #3c9a62; }
 
+.tabs { display: flex; gap: 6px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 99px; }
+.tab { flex: 1; min-height: 44px; border: 0; border-radius: 99px; background: transparent; color: var(--muted);
+  font: 700 15px var(--font-display); letter-spacing: .04em; }
+.tab[aria-selected="true"] { background: var(--leaf); color: var(--sky); }
+.tab small { font: 600 12px var(--font-body); opacity: .8; margin-left: 4px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ctl { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px;
   font: 600 14px var(--font-display); letter-spacing: .04em; background: var(--panel);
@@ -64,6 +69,15 @@ svg.spk { width: 18px; height: 18px; flex: none; }
 .ctl.on { background: var(--gold); color: var(--sky); border-color: var(--gold); }
 .now { color: var(--muted); font-size: 14px; flex: 1 1 160px; text-align: right; }
 
+.sounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.snd { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 14px; text-align: left;
+  font: 600 14px/1.25 var(--font-display); letter-spacing: .02em; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 0 #0a111e;
+  transition: transform .08s, box-shadow .08s, border-color .15s; }
+.snd svg.spk { color: var(--gold); }
+.snd:hover { border-color: var(--gold); }
+.snd:active, .snd.playing { transform: translateY(2px); box-shadow: 0 1px 0 #0a111e; }
+.snd.playing { border-color: var(--gold); background: #2e2716; }
 .pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
 .pad { position: relative; display: grid; justify-items: center; align-content: start; gap: 8px;
   padding: 14px 6px 12px; min-height: 120px; background: var(--panel); border: 1px solid var(--line);
@@ -82,7 +96,7 @@ svg.spk { width: 18px; height: 18px; flex: none; }
 footer { color: var(--muted); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) {
   .playing .wave { animation: none; }
-  .big, .pad { transition: none; }
+  .big, .pad, .snd { transition: none; }
 }
 </style>
 </head>
@@ -92,19 +106,26 @@ footer { color: var(--muted); font-size: 13px; }
   <header style="display:grid;gap:6px">
     <p class="kicker">ANNOUNCER</p>
     <h1>Soundboard</h1>
-    <p class="sub">The Halo announcer calls out every Tree. Tap a name to hear it, or let the roll call run through everyone.</p>
+    <p class="sub">The group's announcer clips, plus a callout for every Tree. Tap one to hear it; tap another to cut it off.</p>
   </header>
 
   <div id="group"></div>
 
+  <div class="tabs" role="tablist" aria-label="Soundboard">
+    <button type="button" class="tab" role="tab" id="tab-sounds" aria-controls="panel-sounds">😂 Sounds<small id="n-sounds"></small></button>
+    <button type="button" class="tab" role="tab" id="tab-trees" aria-controls="panel-trees">🌴 Trees<small id="n-trees"></small></button>
+  </div>
+
   <div class="controls">
     <button type="button" class="ctl" id="rand">🔀 Random</button>
-    <button type="button" class="ctl" id="roll" aria-pressed="false">📣 Roll call</button>
+    <button type="button" class="ctl" id="roll" aria-pressed="false" hidden>📣 Roll call</button>
     <span class="now" id="now" aria-live="polite"></span>
   </div>
 
-  <section>
-    <h2 id="trees-title">The Trees</h2>
+  <section id="panel-sounds" role="tabpanel" aria-labelledby="tab-sounds">
+    <div class="sounds" id="sounds"></div>
+  </section>
+  <section id="panel-trees" role="tabpanel" aria-labelledby="tab-trees" hidden>
     <div class="pads" id="pads"></div>
   </section>
 
@@ -129,7 +150,25 @@ $("group").innerHTML = DATA.group.map((g, i) =>
   `<button type="button" class="big" data-g="${i}" aria-label="Play: ${esc(g.label)}">${SPK}${esc(g.label)}</button>`).join("");
 $("pads").innerHTML = DATA.trees.map((t, i) =>
   `<button type="button" class="pad" data-t="${i}" aria-label="Play: ${esc(t.label)}">${SPK}${pic(t)}<span class="name">${esc(t.label)}</span></button>`).join("");
-$("trees-title").textContent = `The Trees · ${DATA.trees.length}`;
+$("sounds").innerHTML = DATA.sounds.map((c, i) =>
+  `<button type="button" class="snd" data-s="${i}" aria-label="Play: ${esc(c.label)}">${SPK}<span>${esc(c.label)}</span></button>`).join("");
+$("n-sounds").textContent = DATA.sounds.length;
+$("n-trees").textContent = DATA.trees.length;
+
+// Tabs: Sounds (default) and Trees; the tab is kept in the URL (#trees) so it can be shared.
+let tab = "sounds";
+function showTab(name) {
+  tab = name;
+  for (const t of ["sounds", "trees"]) {
+    $("tab-" + t).setAttribute("aria-selected", String(t === name));
+    $("panel-" + t).hidden = t !== name;
+  }
+  $("roll").hidden = name !== "trees";
+  history.replaceState(null, "", location.pathname + location.search + (name === "trees" ? "#trees" : ""));
+}
+$("tab-sounds").addEventListener("click", () => { if (roll !== null) { stopRoll(); audio.pause(); clear(); $("now").textContent = ""; } showTab("sounds"); });
+$("tab-trees").addEventListener("click", () => showTab("trees"));
+showTab(location.hash === "#trees" ? "trees" : "sounds");
 
 // One clip at a time: a new tap cuts the one that is playing. Clips download on first tap only.
 const audio = new Audio();
@@ -162,17 +201,19 @@ audio.addEventListener("ended", () => { clear(); if (roll !== null) setTimeout(n
 audio.addEventListener("error", () => { clear(); if (roll !== null) next(); });
 
 document.addEventListener("click", (e) => {
-  const pad = e.target.closest(".pad"), big = e.target.closest(".big");
-  if (!pad && !big) return;
+  const pad = e.target.closest(".pad"), big = e.target.closest(".big"), snd = e.target.closest(".snd");
+  if (!pad && !big && !snd) return;
   stopRoll();
   if (pad) play(pad, DATA.trees[+pad.dataset.t]);
+  else if (snd) play(snd, DATA.sounds[+snd.dataset.s]);
   else play(big, DATA.group[+big.dataset.g]);
 });
 $("rand").addEventListener("click", () => {
   stopRoll();
-  const i = Math.floor(Math.random() * DATA.trees.length);
-  const btn = document.querySelector(`.pad[data-t="${i}"]`);
-  play(btn, DATA.trees[i]);
+  const list = tab === "trees" ? DATA.trees : DATA.sounds;
+  const i = Math.floor(Math.random() * list.length);
+  const btn = document.querySelector(tab === "trees" ? `.pad[data-t="${i}"]` : `.snd[data-s="${i}"]`);
+  play(btn, list[i]);
   btn.scrollIntoView({block: "nearest", behavior: "smooth"});
 });
 $("roll").addEventListener("click", () => {

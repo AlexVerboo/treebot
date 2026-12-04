@@ -25,6 +25,18 @@ def test_every_clip_file_exists_and_is_small():
         assert os.path.getsize(path) < 60_000
 
 
+def test_sound_files_exist_are_small_and_unique():
+    labels = [label for label, _ in soundboard.SOUNDS]
+    files = [fn for _, fn in soundboard.SOUNDS]
+    assert len(set(labels)) == len(labels) and len(set(files)) == len(files)
+    for label, fn in soundboard.SOUNDS:
+        path = os.path.join(STATIC, "fx", fn)
+        assert os.path.isfile(path), f"{label}: missing {fn}"
+        assert os.path.getsize(path) < 60_000, f"{fn} is too heavy; re-encode mono 64 kbps"
+    on_disk = {f for f in os.listdir(os.path.join(STATIC, "fx")) if f.endswith(".mp3")}
+    assert on_disk == set(files), "every file in static/sounds/fx needs a line in SOUNDS"
+
+
 def test_extras_are_not_also_callouts():
     keys = {callouts.key(gt) for gt in callouts.CALLOUTS}
     files = set(callouts.CALLOUTS.values())
@@ -39,6 +51,8 @@ def test_page_lists_every_clip_without_database(monkeypatch):
     html, data = _page(bot.app.test_client())
     assert len(data["trees"]) == len(callouts.CALLOUTS) + len(soundboard.EXTRAS)
     assert data["group"][0]["src"] == "/static/sounds/welcome-to-trees-in-space.mp3"
+    assert len(data["sounds"]) == len(soundboard.SOUNDS)
+    assert data["sounds"][0]["src"].startswith("/static/sounds/fx/")
     hidan = next(t for t in data["trees"] if t["gamertag"] == "Hidan MX")
     assert hidan["src"] == "/static/sounds/names/hidan.mp3" and hidan["gamerpic"] is None
     labels = [t["label"].lower() for t in data["trees"]]
