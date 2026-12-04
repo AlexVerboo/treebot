@@ -22,6 +22,7 @@
   --gold: #f0b94a;
   --red: #e86a5f;
   --bark: #b5875a;
+  --h5: #5fd8ff;                     /* Halo 5 blue (as on /halo5); Infinite stays leaf green */
   --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
@@ -116,7 +117,20 @@ td a:hover { color: var(--leaf); }
 .error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
 .empty { color: var(--muted); margin: 0; }
 footer { color: var(--muted); font-size: 13px; }
-/* Chapters (Halo 5 era, then Infinite) */
+/* Chapters (Halo 5 era, then Infinite). Halo 5 months in blue, Infinite in green. */
+.strip .b1 { background: color-mix(in srgb, var(--h5) 18%, var(--panel)); border-color: color-mix(in srgb, var(--h5) 30%, var(--line)); }
+.strip .b2 { background: color-mix(in srgb, var(--h5) 36%, var(--panel)); border-color: color-mix(in srgb, var(--h5) 50%, var(--line)); }
+.strip .b3 { background: color-mix(in srgb, var(--h5) 58%, var(--panel)); border-color: var(--h5); color: #06121a; }
+.strip .b4 { background: var(--h5); border-color: var(--h5); color: #06121a; }
+.strip a.b1:hover, .strip a.b2:hover, .strip a.b3:hover, .strip a.b4:hover { border-color: var(--text); }
+.game-tag { font: 600 11px var(--font-display); text-transform: uppercase; letter-spacing: .1em; border-radius: 99px; padding: 1px 8px; width: fit-content; }
+.game-tag.h5 { color: var(--h5); border: 1px solid color-mix(in srgb, var(--h5) 50%, var(--line)); }
+.game-tag.inf { color: var(--leaf); border: 1px solid color-mix(in srgb, var(--leaf) 50%, var(--line)); }
+.returns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.returns a { border: 1px solid color-mix(in srgb, var(--h5) 45%, var(--line)); border-radius: 10px; padding: 4px 10px;
+  color: var(--text); text-decoration: none; font-size: 14px; }
+.returns a:hover { border-color: var(--h5); }
+.returns small { color: var(--muted); }
 .chapter { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 18px; }
 .chapter > small { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: .12em; color: var(--bark); }
 .chapter h2 { font-size: 28px; }
@@ -124,7 +138,7 @@ footer { color: var(--muted); font-size: 13px; }
 .arrivals { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--bark); display: grid; gap: 10px; }
 .arrivals > li { position: relative; }
 .arrivals > li::before { content: ""; position: absolute; left: -25px; top: 14px; width: 12px; height: 12px; border-radius: 50%;
-  background: var(--sky); border: 2px solid var(--gold); }
+  background: var(--sky); border: 2px solid var(--h5); }
 .arrivals details { background: color-mix(in srgb, var(--panel) 60%, transparent); border: 1px solid var(--line); border-radius: 10px; }
 .arrivals summary { display: flex; align-items: center; gap: 12px; padding: 6px 10px; cursor: pointer; list-style: none; }
 .arrivals summary::-webkit-details-marker { display: none; }
@@ -168,7 +182,7 @@ footer { color: var(--muted); font-size: 13px; }
   <div class="error"><p>{{ error }}</p></div>
   {% else %}
   <div id="h5" hidden>
-  <header class="chapter"><small>Chapter 1</small><h2>Halo 5 era</h2>
+  <header class="chapter"><small>Chapter 1</small><h2>Halo 5 era</h2><span class="game-tag h5">Halo 5: Guardians</span>
     <p class="sub" id="h5-sub">Where Trees in Space began.</p>
     <div class="tiles" id="h5-tiles"></div>
   </header>
@@ -188,10 +202,15 @@ footer { color: var(--muted); font-size: 13px; }
       <div class="panel"><h3 id="h5-from-title">Came from Halo 5</h3><p id="h5-from"></p></div>
       <div class="panel"><h3>Joined in Infinite</h3><ul id="h5-joined"></ul></div>
     </div>
+    <div class="panel" id="h5-returns-box" style="margin-top:12px" hidden>
+      <h3>Back to Halo 5</h3>
+      <p class="sub" style="margin:0">Group days in Halo 5 after Infinite came out. Not part of the era above.</p>
+      <div class="returns" id="h5-returns"></div>
+    </div>
   </section>
   </div>
 
-  <header class="chapter" id="inf-chapter"><small id="inf-kicker">Chapter 2</small><h2>Halo Infinite era</h2></header>
+  <header class="chapter" id="inf-chapter"><small id="inf-kicker">Chapter 2</small><h2>Halo Infinite era</h2><span class="game-tag inf">Halo Infinite</span></header>
   <section>
     <h2>Year by year</h2>
     <p class="sub">Nights with group games, the record and each month shaded by nights played. Click a month to open it in the calendar.</p>
@@ -267,7 +286,7 @@ function halo5Chapter(H) {
       <div class="nums"><b>${num(y.days)}</b> days · <b>${num(y.games)}</b> games<br>${y.games ? recX(y) + (y.win_pct == null ? "" : ` · ${y.win_pct}% won`) : "No group games"}</div>
       <div class="strip">${y.months.map((m, i) => {
         const label = `${m.month}: ${m.days} day${m.days === 1 ? "" : "s"} with group games`;
-        return m.days ? `<a class="l${m.level}" href="/roots/h5/${m.first_day}" title="${label}" aria-label="${label}">${MON[i]}</a>`
+        return m.days ? `<a class="b${m.level}" href="/roots/h5/${m.first_day}" title="${label}" aria-label="${label}">${MON[i]}</a>`
                       : `<span title="${label}">${MON[i]}</span>`;
       }).join("")}</div>
     </div>`).join("");
@@ -295,6 +314,11 @@ function halo5Chapter(H) {
   $("h5-joined").innerHTML = B.joined_infinite.map(j => `<li><a href="${player(j.gamertag)}">${esc(j.gamertag)}</a>
     <small>· ${j.approx ? "~" : ""}${day(j.tree_since).toLocaleDateString("en-US", {month: "short", year: "numeric"})}${j.had_h5 ? ` · had played with Trees in Halo 5 (${j.first_h5.slice(0, 4)})` : ""}</small></li>`).join("")
     || `<li class="empty">Everyone came from Halo 5.</li>`;
+  const R = H.returns || [];
+  if (R.length) {
+    $("h5-returns-box").hidden = false;
+    $("h5-returns").innerHTML = R.map(r => `<a href="/roots/h5/${r.day}">${fmt(r.day)} <small>· ${num(r.games)} game${r.games === 1 ? "" : "s"}</small></a>`).join("");
+  }
 }
 
 if (DATA) {
