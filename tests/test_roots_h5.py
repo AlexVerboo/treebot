@@ -61,6 +61,7 @@ def test_build_chapter():
                                  "trees": ["Alpha", "Hidan MX"]}
     assert hidan["games"][1]["mode"] == "Unknown mode" and hidan["games"][1]["result"] == "T"
     assert d["since_launch"] == 2
+    assert d["days_by_tree"]["Alpha"] == {"2015": 2, "2016": 1, "2021": 1}
     assert d["bridge"]["from_h5"] == ["Alpha", "Bravo", "Hidan MX"]
     jorge = d["bridge"]["joined_infinite"][0]
     assert jorge["gamertag"] == "ElPrimoJorge" and jorge["had_h5"] and jorge["first_h5"] == "2016-11-24"
