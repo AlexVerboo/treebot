@@ -2,6 +2,9 @@
 
 ## 2.0.0 (in development)
 
+### Tree since report (3 Dec 2026)
+- Database workflow: **`tree-since-report`** (read only, [`tree_since.py`](tree_since.py)). Roughly when each member joined the group, from Halo 5 and Infinite together, by day: the group grows in time order and a member joins on the first day that starts a window with enough group days with people who were already Trees. Three presets side by side (window / group days / different Trees: A 30/3/1, B 30/3/2, C 60/5/2) plus the first game with a Tree in each game, and the evidence of the default. Era = Halo 5 before 15 Nov 2021. Nothing is saved yet: the chosen rule will be stored and shown after the review. Why: /halo5's "since" counts one shared game, so people who met a Tree once in Halo 5 but joined in Infinite look like Halo 5 Trees.
+
 ### Gallery: clips and captures of the nights (4 Dec 2026)
 - **`/media`** (and `/api/media`) replaces `/clips` (301 redirect with the same filters; `/api/clips` still answers). Filters by **game**, Tree, **tag**, **type** (clips / captures) and month, kept in the URL (`?game=halo-5`, `?tag=clutch`, `?type=image`). Cards show the game badge, `#tags`, public notes and who uploaded it; images open in a full-size viewer and videos hosted outside YouTube play in a `<video>` tag (both ready for the next PRs).
 - Migration **`013_media`**: `media` (one table for YouTube videos, images and videos: kind, source, status, night/game with locks, upload and confirmation fields), `games` (fixed list: Halo Infinite, Halo MCC, Halo 5, with aliases), `tags` / `media_tags`, `media_players` (with origin: text, mention, portal, night) and `moments` (several POVs of the same play). The 012 clips and their players are copied; `clips` / `clip_players` stay untouched and will be dropped later.
