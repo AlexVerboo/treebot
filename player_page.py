@@ -158,6 +158,11 @@ def load(gamertag, roles_for=None, profile_for=None, now=None):
     except Exception as e:                 # before migration 006, or the query failed
         print(f"player page: streaks unavailable ({e!r})", flush=True)
         data["attendance"] = None
+    try:
+        data["tree"] = db.tree_since_of(player[0])     # migration 014
+    except Exception as e:
+        print(f"player page: tree since unavailable ({e!r})", flush=True)
+        data["tree"] = None
     import clips
     data["clips"] = clips.for_player(player[0])      # [] before migration 012 or on failure
     with _cache_lock:

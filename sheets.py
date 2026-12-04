@@ -40,6 +40,8 @@ MEMBER_HEADERS = {
     "groupme_name": ("groupme name", "groupme", "nombre en groupme"),
     "groupme_id": ("groupme id", "id de groupme"),
     "profile": ("halo tracker", "profile", "profile url", "perfil"),
+    # optional, empty by default: a date here wins over the calculated one (tree_since.py)
+    "tree_since_override": ("tree since (override)", "tree since override", "tree since"),
 }
 LEGACY_MEMBER_COLS = {"gamertag": 27, "groupme_name": 28, "groupme_id": 29, "profile": 9}
 
@@ -177,8 +179,16 @@ def member_rows(rows):
         if gt:
             out.append({"gamertag": gt, "groupme_name": cell(r, "groupme_name"),
                         "groupme_id": cell(r, "groupme_id"), "profile": cell(r, "profile"),
-                        "row": i})
+                        "tree_since_override": cell(r, "tree_since_override"), "row": i})
     return out
+
+
+def tree_since_overrides():
+    """{gamertag: text} of the filled cells of the optional "Tree since (override)" column
+    (fresh read, no cache). {} when the column does not exist."""
+    return {m["gamertag"]: m["tree_since_override"]
+            for m in member_rows(_values(MEMBERS_SHEET, use_cache=False))
+            if m["tree_since_override"]}
 
 
 def groupme_gamertags():

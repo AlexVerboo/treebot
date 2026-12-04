@@ -41,6 +41,8 @@ header { display: grid; gap: 6px; }
 h1 { font: 700 clamp(28px, 5vw, 40px)/1.1 var(--font-display); margin: 0; letter-spacing: .02em; overflow-wrap: anywhere; }
 h2 { font: 700 20px var(--font-display); margin: 0; }
 .sub { color: var(--muted); margin: 0; }
+.sub.tree { margin-top: 4px; }
+.sub.tree b { color: var(--leaf); font-weight: 600; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--leaf); color: var(--leaf); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
@@ -105,6 +107,7 @@ footer { color: var(--muted); font-size: 13px; }
       <h1 id="name">{{ gamertag }}</h1>
     </div>
     <p class="sub" id="sub"></p>
+    <p class="sub tree" id="tree" hidden></p>
     <div class="tags" id="roles"></div>
   </header>
 
@@ -193,6 +196,24 @@ const pct = v => v === null || v === undefined ? "—" : fmt(v, 1) + "%";
 const TZ = "America/Mexico_City";
 const initials = (gt) => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
 
+// "Tree since" = when they joined the group (approximate unless set by hand); the first game
+// with a Tree is only a fun fact. Launch week of Halo 5: 27 Oct - 3 Nov 2015.
+function treeLine(t) {
+  const el = $("tree");
+  if (!t || !t.tree_since) { el.hidden = true; return; }
+  const mon = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", year: "numeric", timeZone: "UTC"});
+  const approx = t.source === "manual" ? "" : "~";
+  const launch = t.tree_era === "Halo 5" && t.tree_since <= "2015-11-03";
+  let text = launch
+    ? `🌳 Tree since <b>Halo 5's launch</b> (Oct 2015)`
+    : `🌳 Tree since <b>${approx}${esc(mon(t.tree_since))}</b> · ${esc(t.tree_era)} era`;
+  const days = (a, b) => (new Date(b) - new Date(a)) / 864e5;
+  if (t.first_h5 && days(t.first_h5, t.tree_since) > 31)
+    text += ` · played with Trees in Halo 5 since ${t.first_h5.slice(0, 4)}`;
+  el.innerHTML = text;
+  el.hidden = false;
+}
+
 function render() {
   if (!DATA) return;
   const c = DATA.config;
@@ -213,6 +234,7 @@ function render() {
   } else {
     pic.textContent = initials(DATA.gamertag);
   }
+  treeLine(DATA.tree);
   $("roles").innerHTML = DATA.roles.map(r => `<span class="tag">${esc(r)}</span>`).join("");
 
   const vs = (mine, group, d = 2, lowIsGood = false) => {

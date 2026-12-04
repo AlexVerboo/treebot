@@ -2,6 +2,14 @@
 
 ## 2.0.0 (in development)
 
+### Tree since, stored and shown (4 Dec 2026)
+- **Rule B** of the report (30-day window, 3 group days, 2 different Trees) is now the group's "Tree since", chosen after the 4 Dec report: ElPrimoJorge joins in Infinite (Apr 2023) and Hidan MX late in Halo 5 (Jun 2021), as expected; 20 Halo 5 Trees and 6 Infinite ones. Fix: nobody joins before their own first group game (founders who arrived a few days after launch, like Kaboose416, get their first game instead of 27 Oct).
+- Migration **`014_tree_since`**: `players.tree_since`, `tree_era` (Halo 5 / Infinite), `tree_since_source` (calculated / manual), `tree_since_calc`, `first_h5_with_tree`, `first_inf_with_tree`, `tree_since_at`.
+- Recomputed with no one touching it at the end of `halo5-history`, `member-history` and every full-history block (`tree_since.refresh()`, never stops the job, alerts #bot-alerts if it fails); Database workflow task **`tree-since`** recomputes by hand and prints the table.
+- Optional **"Tree since (override)"** column in the Members sheet (read by header, empty by default): a date there (`2018-11-24`, `2018-11`, `Nov 2018`, `24/11/2018`) wins over the rule. If Sheets fails nothing is saved, so a manual date is never lost.
+- **Player page:** "🌳 Tree since ~Jun 2021 · Halo 5 era · played with Trees in Halo 5 since 2018" ("Halo 5's launch" for the launch week; no "~" for a manual date).
+- **/halo5:** Halo 5 Trees show "Tree since ~Jun 2021" (or "launch"); those who joined in Infinite show "Played with Trees since 2016 · Tree since Infinite (2023)".
+
 ### Gallery uploads from GroupMe: upload! / subir! (4 Dec 2026)
 - **`upload!`** (English) / **`subir!`** (Spanish) in the same message as a photo or video adds it to the gallery. Optional: a title, @mentions, `night <date>` / `noche <fecha>`, `game <infinite|mcc|halo 5>` / `juego …`, `#tags`. With nothing else the bot fills it in: who sent it, the night from the message time, the Infinite match the sender was playing then (and its Trees), Halo Infinite as the game and a title like "Breaker · Capture the Flag · Fri Nov 27".
 - **Nothing is published without confirm!** The bot answers with a summary and a code (`[K7]`); `confirm!` / `confirmar!` publishes, `cancel!` / `cancelar!` drops it. Replying to the summary with `night …`, `game …`, `title …`, @mentions or #tags fixes it; a reply with `ok` / `sí` confirms. Only the author or a `MEDIA_ADMINS` admin (default: Hidan MX, Man Of War, Vinndicationn, Hmmvvee98) decides. Unconfirmed uploads expire after `UPLOAD_CONFIRM_HOURS` (24) and are never published; the next ggs / 6 am recap mentions what is still waiting, once.

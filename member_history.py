@@ -129,6 +129,8 @@ async def main(args):
                        max(clock.left() / 60 - H5_RESERVE_MIN, 1))
         h5 = halo5_part(xuid, gamertag, clock.left() / 60 - 3)
         await wingmen.refresh(client)
+    import tree_since
+    tree_since.refresh()            # the new matches can move their (and others') join date
     st = db.member_history_state(xuid)
     text = describe(gamertag, st, h5_skipped=not h5)
     if not complete(st):

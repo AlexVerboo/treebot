@@ -73,6 +73,7 @@ def test_build_snapshot():
     assert d["first_group_day"] == "2015-11-02" and d["first_day"] == "2015-10-27"
     assert d["maps"] == [{"name": "Truth", "games": 50}, {"name": "Alpine", "games": 30}]   # unknown dropped
     assert d["modes"] == [{"name": "Slayer", "games": 100}]
+    assert hidan["tree_since"] is None and hidan["tree_era"] is None    # before migration 014
     assert d["history"] == {"trees": 3, "done": 2, "matches": 900}
     fame = {f["title"]: f for f in d["fame"]}
     assert fame["Most hours"]["who"] == "Dark Samurai112"
@@ -81,6 +82,21 @@ def test_build_snapshot():
     assert fame["King of Warzone"]["stat"] == "90 h in Warzone"
     assert fame["Max rank"]["who"] == "Dark Samurai112"
     assert fame["Energy Sword club"]["who"] == "2 Trees"
+
+
+def test_build_snapshot_with_tree_since():
+    raw = {
+        "trees": [(1, "Hidan MX", "Hidan Mx", 148, arena(500, 260, 1100, 1000, 70.0), None, False, False),
+                  (2, "ElPrimoJorge", "ElPrimoJorge", 60, arena(50, 20, 100, 100, 5.0), None, False, False)],
+        "span": (D(2015, 10, 27), D(2022, 12, 3), 900), "group_span": (D(2015, 11, 2), D(2022, 1, 1), 120),
+        "years": [], "since": [(1, D(2018, 11, 24), 300), (2, D(2016, 11, 24), 4)],
+        "maps": [], "modes": [], "scan": (2, 2),
+        "tree": [(1, D(2021, 6, 24), "Halo 5", "calculated"), (2, D(2023, 4, 8), "Infinite", "manual")],
+    }
+    by = {t["gamertag"]: t for t in halo5.build(raw)["trees"]}
+    assert by["Hidan MX"]["tree_since"] == "2021-06-24" and by["Hidan MX"]["tree_era"] == "Halo 5"
+    assert by["Hidan MX"]["since"] == "2018-11-24" and not by["Hidan MX"]["tree_since_manual"]
+    assert by["ElPrimoJorge"]["tree_era"] == "Infinite" and by["ElPrimoJorge"]["tree_since_manual"]
 
 
 # ---------- fakes ----------
@@ -172,6 +188,28 @@ def test_sync_history_and_page(database, png):
     assert web.get("/halo5/img/2/emblem.png").status_code == 200
     assert web.get("/halo5/img/1/other.png").status_code == 404
     assert web.get("/halo5/img/999/spartan.png").status_code == 404
+
+
+def test_tree_since_saved_and_shown(database, png, monkeypatch):
+    import sheets
+    import tree_since
+    seed_players(database)
+    api = FakeApi(history_for())
+    halo5.sync(api, database.h5_members())
+    halo5.history(api, database.h5_members(), minutes=10)
+    monkeypatch.setattr(sheets, "tree_since_overrides", lambda: {"Lone Wolf": "2019-05"})
+    assert tree_since.refresh() is True
+    info = database.tree_since_of(1)
+    assert info == {"tree_since": "2016-01-01", "tree_era": "Halo 5", "source": "calculated",
+                    "first_h5": "2016-01-01", "first_inf": None}
+    assert database.tree_since_of(4)["source"] == "manual"
+    by = {t["gamertag"]: t for t in database.get_snapshot("halo5")["trees"]}
+    assert by["Hidan MX"]["tree_since"] == "2016-01-01" and by["Hidan MX"]["tree_era"] == "Halo 5"
+    assert by["Lone Wolf"]["tree_since"] == "2019-05-01" and by["Lone Wolf"]["tree_since_manual"]
+
+    monkeypatch.setattr(sheets, "tree_since_overrides", lambda: (_ for _ in ()).throw(OSError("Sheets down")))
+    assert tree_since.refresh() is False                    # nothing saved: the manual date stays
+    assert database.tree_since_of(4)["tree_since"] == "2019-05-01"
 
 
 def test_history_resumes_where_it_stopped(database):

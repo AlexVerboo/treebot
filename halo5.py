@@ -188,6 +188,7 @@ def _total(rec, key):
 def build(raw):
     """raw: db.h5_archive() -> the page JSON (pure, tested without a database)."""
     since = {int(x): (d, n) for x, d, n in raw["since"]}
+    tree = {int(r[0]): tuple(r[1:]) + (None,) * (4 - len(r)) for r in raw.get("tree") or []}
     trees = []
     for xuid, gt, h5gt, sr, arena, warzone, has_sp, has_em in raw["trees"]:
         arena, warzone = arena or {}, warzone or {}
@@ -195,6 +196,7 @@ def build(raw):
         weapon = (arena.get("top_weapon") or {})
         medal = (arena.get("top_medals") or [{}])[0] if arena.get("top_medals") else {}
         day, together = since.get(int(xuid), (None, 0))
+        tree_day, tree_era, tree_src = tree.get(int(xuid), (None, None, None))
         games = _total(rec, "games")
         kills, deaths = arena.get("kills") or 0, arena.get("deaths") or 0
         trees.append({
@@ -207,6 +209,9 @@ def build(raw):
             "weapon": _name("weapons", weapon.get("id"), "—"),
             "medal": _name("medals", medal.get("id"), "—"),
             "since": day.isoformat() if day else None, "games_together": together,
+            # when they joined (tree_since.py) vs. "since" = their first Halo 5 game with a Tree
+            "tree_since": tree_day.isoformat() if tree_day else None, "tree_era": tree_era,
+            "tree_since_manual": tree_src == "manual",
             "spartan": f"/halo5/img/{xuid}/spartan.png" if has_sp else None,
             "emblem": f"/halo5/img/{xuid}/emblem.png" if has_em else None,
             "player_url": "/player/" + quote(gt),
@@ -331,6 +336,9 @@ def main(argv):
                 f"{out['left']} left, {len(out['errors'])} errors")
             failed = bool(out["errors"])
         log(f"{api.calls} API calls ({api.throttled} throttled)")
+    if args.step == "history":
+        import tree_since
+        tree_since.refresh(rebuild_halo5=False)     # new matches can move the join dates
     rebuild()
     if failed:
         sys.exit(1)

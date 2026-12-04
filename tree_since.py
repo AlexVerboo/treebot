@@ -1,7 +1,11 @@
 """
-"Tree since": roughly when each member joined the group (read-only report for now).
+"Tree since": roughly when each member joined the group.
 
-    python tree_since.py report          # Database workflow, task "tree-since-report"
+    python tree_since.py report          # Database workflow, task "tree-since-report" (read only)
+    python tree_since.py save            # Database workflow, task "tree-since" (stores rule B)
+
+refresh() runs the same save at the end of halo5-history, member-history and every full-history
+block, so new members and newly read matches move the dates without anyone touching them.
 
 Why: /halo5's "since" is the first day someone shared a match with another Tree. One game is
 enough, so people who met a Tree once in Halo 5 but joined in Infinite (ElPrimoJorge) look
@@ -17,14 +21,19 @@ The rule (one per preset below), on Halo 5 and Infinite together, by day:
     group days with Trees and played with `min_trees` different Trees.
 Era = Halo 5 before Halo Infinite's launch (15 Nov 2021), else Infinite.
 
+Nobody joins before their own first group game: founders get the group's start or their first
+game with a Tree, whichever is later.
+
 The report prints, per member, the first game with a Tree (Halo 5 and Infinite) and the date
-and era each preset gives, with the evidence of the default one. Nothing is written: after the
-review, the chosen rule will be stored in players and shown on the site.
+and era each preset gives, with the evidence of the default one. "save" stores the default
+(B, chosen 4 Dec 2026 after the report) in players (migration 014). The optional
+"Tree since (override)" column of the Members sheet, empty by default, wins over the rule.
 """
 
 import argparse
 import datetime as dt
 import os
+import re
 import sys
 from bisect import bisect_left
 
@@ -120,7 +129,8 @@ def tree_since(gdays, window, min_days, min_trees):
                                    founder=True)
             ev = dict(ev, founder=True)
         since[x], evidence[x] = s, ev
-    return {x: (since[x], evidence[x]) for x in since}
+    # nobody joins before their own first group game (founders get the start of the group)
+    return {x: (max(since[x], min(gdays[x])), evidence[x]) for x in since}
 
 
 def era(day):
@@ -178,6 +188,72 @@ def report(members, h5_events, inf_events, presets=None, default=DEFAULT):
     return "\n".join(lines), rows
 
 
+MONTHS = {m: i for i, m in enumerate(
+    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def parse_override(text):
+    """A date from the "Tree since (override)" column, or None (empty or unreadable).
+    2018-11-24 · 2018-11 (day 1) · 2018 (1 Jan) · Nov 2018 · 24/11/2018 (day first, like the
+    sheet; 11/24/2018 also works because 24 cannot be a month) · a Sheets serial number."""
+    s = (text or "").strip().lower()
+    if not s:
+        return None
+    try:
+        if s.isdigit() and 30000 < int(s) < 60000:
+            return dt.date(1899, 12, 30) + dt.timedelta(days=int(s))
+        if m := re.fullmatch(r"(\d{4})(?:[-/.](\d{1,2})(?:[-/.](\d{1,2}))?)?", s):
+            y, mo, d = m.groups()
+            return dt.date(int(y), int(mo or 1), int(d or 1))
+        if m := re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", s):
+            a, b, y = (int(v) for v in m.groups())
+            d, mo = (b, a) if b > 12 else (a, b)
+            return dt.date(y, mo, d)
+        if m := re.fullmatch(r"([a-z]{3})[a-z]*\.?\s+(\d{4})", s):
+            return dt.date(int(m.group(2)), MONTHS[m.group(1)], 1)
+    except (ValueError, KeyError):
+        return None
+    return None
+
+
+def compute(members, h5_events, inf_events, overrides=None, preset=DEFAULT):
+    """What "save" stores, per member: {xuid: {tree_since, tree_era, source, calc, first_h5,
+    first_inf, evidence}}. overrides: {xuid: date} from the Members sheet."""
+    overrides = overrides or {}
+    gdays = group_days(list(h5_events) + list(inf_events))
+    h5_only, inf_only = group_days(h5_events), group_days(inf_events)
+    calc = tree_since(gdays, *PRESETS[preset])
+    out = {}
+    for x in members:
+        c, ev = calc.get(x, (None, None))
+        manual = overrides.get(x)
+        final = manual or c
+        out[x] = {"tree_since": final, "tree_era": era(final),
+                  "source": "manual" if manual else ("calculated" if c else None),
+                  "calc": c, "first_h5": first_game(h5_only, x),
+                  "first_inf": first_game(inf_only, x), "evidence": ev}
+    return out
+
+
+def sheet_overrides(members):
+    """{xuid: date} from the optional column. Raises if Sheets fails (then nothing is saved,
+    so a manual date is never lost to an outage). Unreadable cells are logged and ignored."""
+    import sheets
+    key = lambda g: "".join((g or "").lower().split())
+    by_gt = {key(gt): x for x, gt in members.items()}
+    out = {}
+    for gt, raw in sheets.tree_since_overrides().items():
+        d = parse_override(raw)
+        x = by_gt.get(key(gt))
+        if d is None:
+            log(f"  Tree since (override) for {gt}: '{raw}' is not a date, ignored")
+        elif x is None:
+            log(f"  Tree since (override) for {gt}: not an active member, ignored")
+        else:
+            out[x] = d
+    return out
+
+
 # ==============================
 # Database
 # ==============================
@@ -200,24 +276,83 @@ def load_events():
     return members, h5_events, inf_events
 
 
+def save():
+    """Computes rule B (+ the sheet's overrides) and stores it in players.
+    Returns (rows, members)."""
+    members, h5, inf = load_events()
+    log(f"Tree since: {len(members)} members, {len(h5):,} Halo 5 group matches, "
+        f"{len(inf):,} Infinite group teams")
+    rows = compute(members, h5, inf, sheet_overrides(members))
+    db.save_tree_since(rows)
+    manual = sum(1 for r in rows.values() if r["source"] == "manual")
+    eras = {}
+    for r in rows.values():
+        eras[r["tree_era"] or "no date"] = eras.get(r["tree_era"] or "no date", 0) + 1
+    log("Tree since saved: " + "; ".join(f"{k} {v}" for k, v in sorted(eras.items()))
+        + f" ({manual} manual)")
+    return rows, members
+
+
+def refresh(rebuild_halo5=True):
+    """save() for the end of other jobs: never raises (logs and alerts instead)."""
+    try:
+        save()
+    except Exception as e:
+        log(f"Tree since refresh failed: {e!r}")
+        try:
+            import alerts
+            alerts.send(f"Tree since refresh failed: {e!r}", key="tree-since")
+        except Exception:
+            pass
+        return False
+    if rebuild_halo5:
+        try:
+            import halo5
+            halo5.rebuild()
+        except Exception as e:
+            log(f"Halo 5 snapshot after Tree since failed: {e!r}")
+    return True
+
+
+def summary_table(rows, members):
+    fmt = lambda d: f"{d:%Y-%m-%d}" if d else "-"
+    lines = ["| Member | Tree since | era | source | rule B | first game with a Tree (H5 · Infinite) |",
+             "|---|---|---|---|---|---|"]
+    order = sorted(rows, key=lambda x: (rows[x]["tree_since"] or dt.date.max,
+                                        members[x].lower()))
+    for x in order:
+        r = rows[x]
+        lines.append(f"| {members[x]} | {fmt(r['tree_since'])} | {r['tree_era'] or '-'} | "
+                     f"{r['source'] or '-'} | {fmt(r['calc'])} | "
+                     f"{fmt(r['first_h5'])} · {fmt(r['first_inf'])} |")
+    return "\n".join(lines)
+
+
 def main(argv):
-    p = argparse.ArgumentParser(description="Tree since (read-only report)")
-    p.add_argument("step", choices=["report"])
-    p.parse_args(argv)
+    p = argparse.ArgumentParser(description="Tree since")
+    p.add_argument("step", choices=["report", "save"])
+    args = p.parse_args(argv)
     if not db.enabled():
         sys.exit("DATABASE_URL is not set")
     try:
-        members, h5, inf = load_events()
-        log(f"{len(members)} members, {len(h5):,} Halo 5 group matches, "
-            f"{len(inf):,} Infinite group teams")
-        text, _ = report(members, h5, inf)
+        if args.step == "save":
+            rows, members = save()
+            title, text = "Tree since (saved, rule B)", summary_table(rows, members)
+            import halo5
+            halo5.rebuild()
+        else:
+            members, h5, inf = load_events()
+            log(f"{len(members)} members, {len(h5):,} Halo 5 group matches, "
+                f"{len(inf):,} Infinite group teams")
+            title = "Tree since (report, nothing saved)"
+            text, _ = report(members, h5, inf)
     finally:
         db.close()
     log(text)
     path = os.getenv("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as f:
-            f.write(f"### Tree since (report, nothing saved)\n\n{text}\n")
+            f.write(f"### {title}\n\n{text}\n")
 
 
 if __name__ == "__main__":

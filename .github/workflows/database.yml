@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync]
         default: status
       target:
         description: "Rama de Neon"
@@ -94,6 +94,9 @@ jobs:
       - name: Tree since report (read only; compares the join-date rules, saves nothing)
         if: inputs.task == 'tree-since-report'
         run: python tree_since.py report
+      - name: Tree since (rule B + the optional override column; also runs after the history jobs)
+        if: inputs.task == 'tree-since'
+        run: python tree_since.py save
       - name: Full history probe (read only, does not touch the database)
         if: inputs.task == 'history-probe'
         run: python history_probe.py --gamertag "$GAMERTAG"
