@@ -225,3 +225,9 @@ def test_unconfirmed_and_images_are_never_uploaded(database, yt_env):
                      "'awaiting_confirm', 'm1', 0), ('image', 'groupme', "
                      "'https://i.groupme.com/x', 'approved', 'm2', 0)")
     assert yt_upload.run(http=FakeYouTube())["waiting"] == 0
+
+
+def test_links_never_become_the_title():
+    url = "https://m.groupme.com/uploads/8ace6032873a4af0beaf20ff9255a2b1/1920x1080.original.mp4"
+    assert yt_upload.video_title({"title": url}) == "Trees in Space clip"
+    assert yt_upload.video_title({"title": f"Killtacular {url}"}) == "Killtacular"

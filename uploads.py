@@ -56,6 +56,7 @@ DEFAULT_ADMINS = "Hidan MX,Man Of War,Vinndicationn,Hmmvvee98"
 DEFAULT_GAME = "halo-infinite"
 GAME_NAMES = {"halo-infinite": "Halo Infinite", "halo-mcc": "Halo MCC", "halo-5": "Halo 5"}
 MAX_TITLE = 120
+URL_RE = re.compile(r"^(?:https?://|www\.)\S+$", re.I)
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 
 
@@ -131,6 +132,12 @@ def _is_tag(word):
     return bool(clips.HASHTAG.match(word)) and word.startswith("#")
 
 
+def _is_url(word):
+    """GroupMe puts the attachment's own link (v.groupme.com / i.groupme.com) in the text of a
+    photo or video message; links are never part of a title."""
+    return bool(URL_RE.match(word.strip("<>()[]")))
+
+
 def parse_fields(text, now, lang, games):
     """What the text of an upload (or of a correction) says:
     {title_words, title, night, game, tags [(slug, name)], at [words after @], error (key, text)}."""
@@ -179,7 +186,8 @@ def parse_fields(text, now, lang, games):
             for x in rest:
                 if dates.fold(x).rstrip(":") in KEYWORDS or _is_tag(x):
                     break
-                span.append(x)
+                if not _is_url(x):
+                    span.append(x)
             if span:
                 out["title"] = _clean_title(" ".join(span))
                 i += 1 + len(span)
@@ -188,7 +196,7 @@ def parse_fields(text, now, lang, games):
             out["at"].append(w[1:].strip(".,;:!?"))
             i += 1
             continue
-        if _is_tag(w):
+        if _is_tag(w) or _is_url(w):
             i += 1
             continue
         out["title_words"].append(w)
