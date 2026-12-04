@@ -16,8 +16,8 @@ just confirm! / ok / sí confirms it. Unconfirmed uploads expire after UPLOAD_CO
 and are never published.
 
 On confirm!, photos are copied from GroupMe to Cloudflare R2 as WebP (r2.py, 1920 px + 480 px
-thumbnail, no original kept); videos stay on GroupMe's servers until the YouTube upload (PR C)
-copies them to the channel.
+thumbnail, no original kept); videos stay on GroupMe's servers until yt_upload.py (workflow "Upload to
+YouTube", when YOUTUBE_AUTO_UPLOAD=1) copies them to the channel.
 
 The bot is stateless between messages: what is waiting lives in the media table
 (status 'awaiting_confirm', migration 013).
