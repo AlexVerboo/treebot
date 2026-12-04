@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock]
         default: status
       target:
         description: "Rama de Neon"
@@ -201,6 +201,20 @@ jobs:
         run: python clips.py sync && python clips.py show
         env:
           YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID || '' }}
+      - name: YouTube upload status (lock, settings, videos waiting; uploads nothing)
+        if: inputs.task == 'youtube-status'
+        run: python yt_upload.py status
+        env:
+          YOUTUBE_AUTO_UPLOAD: ${{ vars.YOUTUBE_AUTO_UPLOAD || '' }}
+          YT_PRIVACY: ${{ vars.YT_PRIVACY || '' }}
+          YT_MAX_PER_RUN: ${{ vars.YT_MAX_PER_RUN || '' }}
+          YT_MAX_ATTEMPTS: ${{ vars.YT_MAX_ATTEMPTS || '' }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_UPLOAD_REFRESH_TOKEN: ${{ secrets.YT_UPLOAD_REFRESH_TOKEN }}
+      - name: YouTube upload unlock (after the audit; the next run uploads again)
+        if: inputs.task == 'youtube-unlock'
+        run: python yt_upload.py unlock
       - name: Night awards preview (does not post)
         if: inputs.task == 'awards-preview'
         run: python awards.py --dry-run ${NIGHT:+--night "$NIGHT"}

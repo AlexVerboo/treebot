@@ -2071,3 +2071,48 @@ def member_history_state(xuid):
     return {"scan_pages": scan[0] if scan else 0, "scan_done": bool(scan and scan[1]),
             "queued_pending": pending, "h5_matches": h5[0] if h5 else 0,
             "h5_done": bool(h5 and h5[1])}
+
+
+# ==============================
+# YouTube upload (migration 015; yt_upload.py): confirmed GroupMe videos -> the channel.
+# ==============================
+def yt_pending(max_attempts, limit):
+    """Confirmed GroupMe videos not on YouTube yet, oldest first, with their players' gamertags."""
+    with connection() as conn:
+        cur = conn.execute(
+            "SELECT m.id, m.source_url, m.title, m.description, m.notes, m.notes_public, "
+            "m.night_date, m.game, m.yt_attempts, "
+            "coalesce(array_agg(p.gamertag ORDER BY p.gamertag) "
+            "FILTER (WHERE p.gamertag IS NOT NULL), '{}') AS gamertags, "
+            "coalesce(array_agg(t.name ORDER BY t.name) FILTER (WHERE t.name IS NOT NULL), "
+            "'{}') AS tags "
+            "FROM media m "
+            "LEFT JOIN media_players mp ON mp.media_id = m.id "
+            "LEFT JOIN players p ON p.xuid = mp.xuid "
+            "LEFT JOIN media_tags mt ON mt.media_id = m.id "
+            "LEFT JOIN tags t ON t.id = mt.tag_id "
+            "WHERE m.kind = 'video' AND m.status = 'approved' AND m.video_id IS NULL "
+            "AND m.source_url IS NOT NULL AND m.yt_attempts < %s "
+            "GROUP BY m.id ORDER BY m.id LIMIT %s", (max_attempts, limit))
+        cols = [c.name for c in cur.description]
+        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    for r in rows:  # the two joins multiply each other: keep each name once
+        r["gamertags"] = sorted(set(r["gamertags"]))
+        r["tags"] = sorted(set(r["tags"]))
+    return rows
+
+
+def yt_failed(media_id, error):
+    with connection() as conn, conn.transaction():
+        conn.execute("UPDATE media SET yt_attempts = yt_attempts + 1, yt_error = %s, "
+                     "updated_at = now() WHERE id = %s", ((error or "")[:300], media_id))
+
+
+def yt_done(media_id, video_id, thumbnail_url):
+    """The video is on the channel: the row becomes a YouTube video (night and game locked, so
+    the feed relink never moves it; the GroupMe link stays in source_url)."""
+    with connection() as conn, conn.transaction():
+        conn.execute("UPDATE media SET kind = 'youtube', video_id = %s, thumbnail_url = %s, "
+                     "yt_attempts = yt_attempts + 1, yt_error = NULL, yt_uploaded_at = now(), "
+                     "night_locked = true, game_locked = true, updated_at = now() WHERE id = %s",
+                     (video_id, thumbnail_url, media_id))

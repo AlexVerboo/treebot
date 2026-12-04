@@ -2,6 +2,14 @@
 
 ## 2.0.0 (in development)
 
+### Gallery videos to YouTube, behind a switch (4 Dec 2026)
+- **[`yt_upload.py`](yt_upload.py)** copies the confirmed `upload!` / `subir!` videos from GroupMe to the **Trees In Space channel** (YouTube Data API v3, `videos.insert`, resumable upload in 8 MB chunks that resumes after a 5xx; only the `youtube.upload` scope). Title from the gallery, description with the Trees, the game, `#night YYYY-MM-DD`, the night page link and the #tags; Gaming category, not made for kids, embeddable, `YT_PRIVACY` (public). The row then becomes a YouTube video (night and game locked; the GroupMe link kept), so the channel feed finds it already stored: no duplicate, no second announcement.
+- **Off by default:** workflow **Upload to YouTube** (4 runs a day + by hand, with a dry run) only runs with the repository variable `YOUTUBE_AUTO_UPLOAD=1` and the secrets `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_UPLOAD_REFRESH_TOKEN`. `YT_MAX_PER_RUN` (3) keeps it inside the daily quota (1600 units per upload of 10,000).
+- **Audit guard:** if YouTube forces a video to private (API project not audited), the job stores a lock, alerts #bot-alerts and uploads nothing more until **Database** → `youtube-unlock` (that clip is tried again then). Failed uploads are retried up to `YT_MAX_ATTEMPTS` (3); the last failure alerts. **Database** → `youtube-status` shows the lock and the queue.
+- **[`get_youtube_token.py`](get_youtube_token.py)** (standard library only, loopback + PKCE): run once with the OAuth client JSON to get the refresh token.
+- **[`docs/youtube-audit.md`](docs/youtube-audit.md)**: what to set up by hand and suggested answers for Google's OAuth verification and the YouTube API Services audit form.
+- Migration **`015_youtube_upload`**: `media.yt_attempts`, `yt_error`, `yt_uploaded_at`.
+
 ### Trees Roots: one combined story (4 Dec 2026)
 - `/roots` is one timeline from Halo 5 (2015) to today instead of two chapters, color-coded by game: **Halo 5 blue, Infinite green**.
 - **Top:** years together, days played (Halo 5 days + Infinite nights), group games, win %, Trees and infiltrations, plus a bar splitting all group games by game.

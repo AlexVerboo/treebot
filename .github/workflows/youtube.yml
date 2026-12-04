@@ -1,0 +1,57 @@
+name: Upload to YouTube
+
+# Copies the confirmed GroupMe videos of the gallery (upload! / subir! + confirm!) to the
+# Trees In Space channel (yt_upload.py). Off unless the repository variable
+# YOUTUBE_AUTO_UPLOAD is 1. Secrets: YT_CLIENT_ID, YT_CLIENT_SECRET, YT_UPLOAD_REFRESH_TOKEN
+# (get_youtube_token.py). Each upload costs 1600 of the 10,000 daily quota units: a few per
+# run (YT_MAX_PER_RUN, default 3), four runs a day.
+# If YouTube forces a video to private (API project not audited) it stops, alerts #bot-alerts
+# and uploads nothing more until the Database task "youtube-unlock". Guide: docs/youtube-audit.md
+on:
+  schedule:
+    - cron: "23 3,9,15,21 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Solo listar lo que se subiría (no sube nada)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: youtube-upload
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: vars.YOUTUBE_AUTO_UPLOAD == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.NEON_PROD_POOLER }}
+      DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+      PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
+      YOUTUBE_AUTO_UPLOAD: ${{ vars.YOUTUBE_AUTO_UPLOAD || '' }}
+      YT_PRIVACY: ${{ vars.YT_PRIVACY || '' }}
+      YT_MAX_PER_RUN: ${{ vars.YT_MAX_PER_RUN || '' }}
+      YT_MAX_ATTEMPTS: ${{ vars.YT_MAX_ATTEMPTS || '' }}
+      YT_MAX_MB: ${{ vars.YT_MAX_MB || '' }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_UPLOAD_REFRESH_TOKEN: ${{ secrets.YT_UPLOAD_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-updater.txt
+      - run: pip install -r requirements-updater.txt
+      - run: python migrate.py
+      - name: Upload confirmed videos
+        run: python yt_upload.py ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: Alert on failure
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python alerts.py "Workflow **$GITHUB_WORKFLOW** failed ($GITHUB_EVENT_NAME). Logs: $RUN_URL"
