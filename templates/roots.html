@@ -167,6 +167,58 @@ footer { color: var(--muted); font-size: 13px; }
 .bridge li a { color: var(--text); text-decoration: none; font-weight: 600; }
 .bridge li a:hover { color: var(--leaf); }
 .bridge li small { color: var(--muted); }
+/* Combined story: Halo 5 blue, Infinite green */
+.split { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--line); }
+.split span { display: block; height: 100%; }
+.split .s-h5 { background: var(--h5); } .split .s-inf { background: var(--leaf); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.c-h5 { color: var(--h5); } .c-inf { color: var(--leaf); }
+.years2 { display: grid; gap: 8px; }
+.years2 details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.years2 details[open] { border-color: color-mix(in srgb, var(--text) 25%, var(--line)); }
+.years2 summary { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto 14px; gap: 12px; align-items: center;
+  padding: 12px 14px; cursor: pointer; list-style: none; }
+.years2 summary::-webkit-details-marker { display: none; }
+.years2 .y { font: 700 20px var(--font-display); }
+.years2 .d { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 72px; text-align: right; }
+.years2 .chev { color: var(--muted); transition: transform .15s; }
+.years2 details[open] .chev { transform: rotate(180deg); }
+.years2 .body { padding: 0 14px 14px; display: grid; gap: 10px; }
+.years2 .nums { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.years2 .nums b { color: var(--text); font-weight: 600; }
+.m2 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+.m2 a, .m2 span { height: 26px; border-radius: 5px; border: 1px solid var(--line); display: grid; place-items: center;
+  font: 600 10px var(--font-display); color: var(--muted); text-decoration: none; }
+.m2 a:hover { border-color: var(--text); }
+.m2 .on { color: #06121a; }
+.m2 .future { opacity: .3; }
+.tl2 { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--line); display: grid; gap: 10px; }
+.tl2 > li { position: relative; }
+.tl2 > li::before { content: ""; position: absolute; left: -25px; top: 14px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--sky); border: 2px solid var(--dot, var(--h5)); }
+.tl2 > li.mark::before { border-color: var(--muted); background: var(--muted); width: 8px; height: 8px; left: -23px; top: 6px; }
+.tl2 > li.mark { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.tl2 > li.ret::before { width: 8px; height: 8px; left: -23px; top: 7px; background: var(--h5); }
+.tl2 > li.ret { font-size: 13px; color: var(--muted); }
+.tl2 > li.ret a { color: var(--h5); }
+.tl2 details { background: color-mix(in srgb, var(--panel) 60%, transparent); border: 1px solid var(--line); border-radius: 10px; }
+.tl2 summary, .tl2 .row { display: flex; align-items: center; gap: 12px; padding: 6px 10px; list-style: none; cursor: pointer; }
+.tl2 .row { cursor: default; border: 1px solid var(--line); border-radius: 10px; }
+.tl2 summary::-webkit-details-marker { display: none; }
+.tl2 .when { font: 600 13px var(--font-display); color: var(--muted); min-width: 92px; font-variant-numeric: tabular-nums; }
+.tl2 .who { display: grid; font-weight: 600; flex: 1; min-width: 0; }
+.tl2 .who a { color: inherit; text-decoration: none; }
+.tl2 .who a:hover { color: var(--leaf); }
+.tl2 .who small { color: var(--muted); font-weight: 400; }
+.tl2 .chev { margin-left: auto; color: var(--muted); transition: transform .15s; }
+.tl2 details[open] .chev { transform: rotate(180deg); }
+@media (max-width: 560px) {
+  .tl2 summary, .tl2 .row { flex-wrap: wrap; row-gap: 2px; }
+  .tl2 .when { min-width: 0; width: 100%; font-size: 12px; }
+}
+td.h5n { color: var(--h5); } td.infn { color: var(--leaf); }
+td .both { display: grid; line-height: 1.2; }
 </style>
 </head>
 <body>
@@ -177,57 +229,24 @@ footer { color: var(--muted); font-size: 13px; }
     <p class="sub" id="sub">The story of Trees in Space, from Halo 5 to Halo Infinite.</p>
     <p class="note" id="note" hidden></p>
     <div class="tiles" id="tiles"></div>
+    <div id="mix" hidden style="margin-top:10px">
+      <div class="split" id="mix-bar"></div>
+      <div class="legend" id="mix-legend"></div>
+    </div>
   </header>
   {% if error %}
   <div class="error"><p>{{ error }}</p></div>
   {% else %}
-  <div id="h5" hidden>
-  <header class="chapter"><small>Chapter 1</small><h2>Halo 5 era</h2><span class="game-tag h5">Halo 5: Guardians</span>
-    <p class="sub" id="h5-sub">Where Trees in Space began.</p>
-    <div class="tiles" id="h5-tiles"></div>
-  </header>
-  <section style="margin-top:28px">
-    <h2>Year by year</h2>
-    <p class="sub">Days with group games (2+ Halo 5 Trees in the same match), the record and each month shaded by days played. <span class="x">🕵️ Infiltrations</span> = Trees on both teams: some of us sneaked onto the enemy side; they stay out of the record. Click a month to open its first day.</p>
-    <div class="years" id="h5-years"></div>
-  </section>
-  <section style="margin-top:28px">
-    <h2>When each Tree arrived</h2>
-    <p class="sub">Approximately: the first stretch of sustained play with the Trees already there (~ = calculated). Open one to see the games of that day.</p>
-    <div class="panel"><ol class="arrivals" id="h5-arrivals"></ol></div>
-  </section>
-  <section style="margin-top:28px">
-    <h2>Into Infinite</h2>
-    <div class="bridge">
-      <div class="panel"><h3 id="h5-from-title">Came from Halo 5</h3><p id="h5-from"></p></div>
-      <div class="panel"><h3>Joined in Infinite</h3><ul id="h5-joined"></ul></div>
-    </div>
-    <div class="panel" id="h5-returns-box" style="margin-top:12px" hidden>
-      <h3>Back to Halo 5</h3>
-      <p class="sub" style="margin:0">Group days in Halo 5 after Infinite came out. Not part of the era above.</p>
-      <div class="returns" id="h5-returns"></div>
-    </div>
-  </section>
-  </div>
-
-  <header class="chapter" id="inf-chapter"><small id="inf-kicker">Chapter 2</small><h2>Halo Infinite era</h2><span class="game-tag inf">Halo Infinite</span></header>
   <section>
     <h2>Year by year</h2>
-    <p class="sub">Nights with group games, the record and each month shaded by nights played. Click a month to open it in the calendar.</p>
-    <div class="years" id="years"></div>
+    <p class="sub">Each bar splits the year's group games by game. Open a year for its months, record and infiltrations. <span class="c-h5">Halo 5</span> counts days (the game only gives the date), <span class="c-inf">Infinite</span> counts game nights.</p>
+    <div class="years2" id="years"></div>
   </section>
 
   <section>
     <h2>When each Tree joined</h2>
-    <p class="sub">Their first group night in Halo Infinite. Only current Trees count.</p>
-    <div class="panel" id="crew-box">
-      <h3 id="crew-title">Since launch</h3>
-      <div class="crew" id="crew"></div>
-    </div>
-    <div class="panel" id="later-box" style="margin-top:12px">
-      <h3>Joined in Infinite</h3>
-      <ol class="timeline" id="timeline"></ol>
-    </div>
+    <p class="sub">Roughly when each Tree became part of the group (~ = calculated). <span class="c-h5">Blue: Halo 5</span> · <span class="c-inf">green: Infinite</span>. Open a Halo 5 entry for the games of that day.</p>
+    <div class="panel"><ol class="tl2" id="timeline"></ol></div>
   </section>
 
   <section>
@@ -236,8 +255,8 @@ footer { color: var(--muted); font-size: 13px; }
   </section>
 
   <section>
-    <h2>Nights per Tree</h2>
-    <p class="sub">Group nights each Tree played, per year.</p>
+    <h2>Days per Tree</h2>
+    <p class="sub">Group days each Tree played per year: <span class="c-h5">Halo 5 days</span> and <span class="c-inf">Infinite nights</span>.</p>
     <div class="table-box"><table id="per-year"></table></div>
   </section>
   {% endif %}
@@ -251,139 +270,171 @@ const num = n => Number(n || 0).toLocaleString("en-US");
 const player = gt => "/player/" + encodeURIComponent(gt);
 const day = iso => new Date(iso + "T12:00:00");
 const fmt = iso => day(iso).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"});
+const mon = iso => day(iso).toLocaleDateString("en-US", {month: "short", year: "numeric"});
 const MON = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const H5C = "#5fd8ff", INFC = "#5fd08a";
 const initials = gt => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
+const keyOf = gt => String(gt).toLowerCase().replace(/\s+/g, "");
 function pic(gt, url) {
   const ini = esc(initials(gt));
   if (!url) return `<span class="pic initials" aria-hidden="true">${ini}</span>`;
   return `<img class="pic" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${ini}"
     onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'pic initials', textContent: this.dataset.i}))">`;
 }
-const rec = r => `<span class="w">${r.wins}W</span>-<span class="l">${r.losses}L</span>` + (r.ties ? `-<span class="t">${r.ties}T</span>` : "");
-
 const RES = {W: ["W", "w"], L: ["L", "l"], T: ["T", "t"], X: ["🕵️", "x"]};
-const recX = r => rec(r) + (r.infiltrations ? ` · <span class="x">🕵️ ${num(r.infiltrations)}</span>` : "");
 function gamesList(games, more, dayIso) {
   return `<ul class="games">${games.map(g => {
     const [txt, cls] = RES[g.result] || ["–", "t"];
     return `<li><span>${esc(g.map)} · ${esc(g.mode)}</span><span class="res ${cls}" title="${g.result === "X" ? "Infiltration: Trees on both teams" : ""}">${txt}</span><small>${g.trees.map(esc).join(", ")}</small></li>`;
   }).join("")}<li class="more"><a href="/roots/h5/${dayIso}">${more > games.length ? `All ${num(more)} games of the day →` : "The whole day →"}</a></li></ul>`;
 }
-
-function halo5Chapter(H) {
-  $("h5").hidden = false;
-  $("sub").textContent = `The story of Trees in Space, from Halo 5 (${fmt(H.first_day)}) to Halo Infinite.`;
-  $("h5-sub").textContent = `Where Trees in Space began: ${fmt(H.first_day)} → ${fmt(H.last_day)}.`;
-  $("h5-tiles").innerHTML = [
-    [num(H.years_played), "years played"], [num(H.days), "days with group games"],
-    [num(H.games), "group games"], [H.win_pct == null ? "—" : H.win_pct + "%", "games won"],
-    [num(H.infiltrations), "🕵️ infiltrations"],
-  ].map(([b, s]) => `<div class="tile"><b>${b}</b><small>${s}</small></div>`).join("");
-
-  $("h5-years").innerHTML = H.years.slice().reverse().map(y => `
-    <div class="yr">
-      <div class="y">${y.year}</div>
-      <div class="nums"><b>${num(y.days)}</b> days · <b>${num(y.games)}</b> games<br>${y.games ? recX(y) + (y.win_pct == null ? "" : ` · ${y.win_pct}% won`) : "No group games"}</div>
-      <div class="strip">${y.months.map((m, i) => {
-        const label = `${m.month}: ${m.days} day${m.days === 1 ? "" : "s"} with group games`;
-        return m.days ? `<a class="b${m.level}" href="/roots/h5/${m.first_day}" title="${label}" aria-label="${label}">${MON[i]}</a>`
-                      : `<span title="${label}">${MON[i]}</span>`;
-      }).join("")}</div>
-    </div>`).join("");
-
-  const groups = [];
-  for (const a of H.arrivals) {
-    const last = groups[groups.length - 1];
-    if (last && last.day === a.tree_since) last.people.push(a); else groups.push({day: a.tree_since, people: [a]});
-  }
-  $("h5-arrivals").innerHTML = groups.map(g => {
-    const a0 = g.people[0];
-    const when = a0.since_launch ? "Launch" : (a0.approx ? "~" : "") + day(g.day).toLocaleDateString("en-US", {month: "short", year: "numeric"});
-    const who = g.people.map(a => `<a href="${player(a.gamertag)}" style="color:inherit">${esc(a.gamertag)}</a>`).join(", ");
-    const shown = g.people.reduce((best, a) => a.games.length > best.games.length ? a : best, a0);
-    return `<li><details><summary><span class="when">${esc(when)}</span>${g.people.length === 1 ? pic(a0.gamertag, a0.gamerpic) : ""}
-      <span class="who"><span>${who}</span><small>${fmt(g.day)}${a0.since_launch ? ' · <span class="badge">since launch</span>' : ""} · ${num(shown.day_games)} group game${shown.day_games === 1 ? "" : "s"} that day</small></span>
-      <span class="chev" aria-hidden="true">▾</span></summary>
-      ${shown.games.length ? gamesList(shown.games, shown.day_games, g.day) : `<p class="empty" style="padding:0 12px 10px">No group games stored for that day.</p>`}
-    </details></li>`;
-  }).join("") || `<li class="empty">No Halo 5 Trees yet.</li>`;
-
-  const B = H.bridge;
-  $("h5-from-title").textContent = `Came from Halo 5 · ${B.from_h5.length} Trees`;
-  $("h5-from").innerHTML = B.from_h5.map(g => `<a href="${player(g)}" style="color:var(--text);text-decoration:none">${esc(g)}</a>`).join(" · ");
-  $("h5-joined").innerHTML = B.joined_infinite.map(j => `<li><a href="${player(j.gamertag)}">${esc(j.gamertag)}</a>
-    <small>· ${j.approx ? "~" : ""}${day(j.tree_since).toLocaleDateString("en-US", {month: "short", year: "numeric"})}${j.had_h5 ? ` · had played with Trees in Halo 5 (${j.first_h5.slice(0, 4)})` : ""}</small></li>`).join("")
-    || `<li class="empty">Everyone came from Halo 5.</li>`;
-  const R = H.returns || [];
-  if (R.length) {
-    $("h5-returns-box").hidden = false;
-    $("h5-returns").innerHTML = R.map(r => `<a href="/roots/h5/${r.day}">${fmt(r.day)} <small>· ${num(r.games)} game${r.games === 1 ? "" : "s"}</small></a>`).join("");
-  }
-}
+// month shade by days played (same steps as the server's month_level)
+const level = n => n <= 0 ? 0 : n <= 3 ? 1 : n <= 8 ? 2 : n <= 14 ? 3 : 4;
+const ALPHA = [0, 22, 40, 62, 100];
+const tint = (c, lv) => `color-mix(in srgb, ${c} ${ALPHA[lv]}%, var(--panel))`;
 
 if (DATA) {
-  const D = DATA;
-  if (D.first_night) $("sub").textContent = `The story of Trees in Space in Halo Infinite, since ${fmt(D.first_night)}. We came from Halo 5; this is everything since.`;
-  if (D.halo5 && D.halo5.games) {
-    halo5Chapter(D.halo5);
-    $("inf-chapter").append($("note"), $("tiles"));   // the hero tiles are Infinite's: chapter 2
-  }
-  else $("inf-chapter").hidden = true;
+  const D = DATA, H = (D.halo5 && D.halo5.games) ? D.halo5 : null;
   const P = D.progress || {};
   if (P.complete === false) {
-    $("note").textContent = `⏳ Still digging: history loaded back to ${P.loaded_from ? fmt(P.loaded_from) : "—"}` +
+    $("note").textContent = `⏳ Still digging the Infinite history: loaded back to ${P.loaded_from ? fmt(P.loaded_from) : "—"}` +
       (P.pending ? ` · ${num(P.pending)} games to go` : "");
     $("note").hidden = false;
   }
-  $("tiles").innerHTML = [
-    [num(D.nights), "game nights"], [num(D.games), "group games"],
-    [D.win_pct == null ? "—" : D.win_pct + "%", "games won"],
-    [num(D.joined.length), "Trees"], [num(D.since_launch), "since launch"],
-  ].map(([b, s]) => `<div class="tile"><b>${b}</b><small>${s}</small></div>`).join("");
 
-  // Years (newest first)
-  $("years").innerHTML = D.years.length ? D.years.slice().reverse().map(y => `
-    <div class="yr">
-      <div class="y">${y.year}</div>
-      <div class="nums"><b>${num(y.nights)}</b> nights · <b>${num(y.games)}</b> games<br>${y.games ? rec(y) + ` · ${y.win_pct}% won` : "No group games stored yet"}</div>
-      <div class="strip">${y.months.map((m, i) => {
-        const cls = [m.level ? "l" + m.level : "", m.future ? "future" : ""].join(" ");
-        const label = `${m.month}: ${m.nights} night${m.nights === 1 ? "" : "s"}, ${m.games} games`;
-        return m.nights ? `<a class="${cls}" href="/calendar?month=${m.month}" title="${label}" aria-label="${label}">${MON[i]}</a>`
-                        : `<span class="${cls}" title="${label}">${MON[i]}</span>`;
-      }).join("")}</div>
-    </div>`).join("") : `<p class="empty">No game nights stored yet.</p>`;
-
-  // Joined
-  const launch = D.joined.filter(m => m.since_launch), later = D.joined.filter(m => !m.since_launch);
-  if (launch.length) {
-    $("crew-title").textContent = `Since launch · ${launch.length} Tree${launch.length === 1 ? "" : "s"} there in the first week (Nov 15–22, 2021)`;
-    $("crew").innerHTML = launch.map(m => `<a href="${player(m.gamertag)}">${pic(m.gamertag, m.gamerpic)}<span>${esc(m.gamertag)}<br><small>${num(m.nights)} nights</small></span></a>`).join("");
-  } else {
-    $("crew-box").hidden = true;
+  // ---- one list of years: {year, h5: {...}|null, inf: {...}|null}
+  const Y = {};
+  const slot = y => (Y[y] = Y[y] || {year: y, h5: null, inf: null, h5m: Array(12).fill(0), infm: Array(12).fill(0), h5first: Array(12).fill(null)});
+  for (const y of D.years || []) {
+    const o = slot(y.year); o.inf = y;
+    y.months.forEach((m, i) => { o.infm[i] = m.nights; o.future = o.future || []; o.future[i] = m.future; });
   }
-  $("timeline").innerHTML = later.length ? later.map(m => `
-    <li><span class="when">${fmt(m.first_night)}</span>${pic(m.gamertag, m.gamerpic)}
-      <span><a href="${player(m.gamertag)}">${esc(m.gamertag)}</a><small>first night <a href="/night/${m.first_night}" style="color:var(--leaf);font-weight:400">→</a> · ${num(m.nights)} nights since</small></span></li>`).join("")
-    : `<li class="empty">Everyone has been here since launch.</li>`;
-  if (!later.length && !launch.length) $("later-box").hidden = true;
+  if (H) {
+    for (const y of H.years) {
+      if (!y.games) continue;
+      const o = slot(y.year); o.h5 = y;
+      y.months.forEach((m, i) => { o.h5m[i] = m.days; o.h5first[i] = m.first_day; });
+    }
+    for (const r of H.returns || []) {                       // later Halo 5 days count in their year
+      const d = day(r.day), o = slot(d.getFullYear()), i = d.getMonth();
+      o.h5m[i] += 1; o.h5first[i] = o.h5first[i] || r.day;
+      o.h5r = o.h5r || {days: 0, games: 0, wins: 0, losses: 0, ties: 0, infiltrations: 0};
+      for (const k of ["games", "wins", "losses", "ties", "infiltrations"]) o.h5r[k] += r[k];
+      o.h5r.days += 1;
+    }
+  }
+  const years = Object.values(Y).sort((a, b) => b.year - a.year);
+  const stat = o => {
+    const h = o.h5 || o.h5r || {}, f = o.inf || {};
+    const g5 = h.games || 0, gi = f.games || 0;
+    return {g5, gi, games: g5 + gi, d5: h.days || 0, di: f.nights || 0, days: (h.days || 0) + (f.nights || 0),
+            wins: (h.wins || 0) + (f.wins || 0), losses: (h.losses || 0) + (f.losses || 0),
+            ties: (h.ties || 0) + (f.ties || 0), x: h.infiltrations || 0};
+  };
+  const all = years.reduce((t, o) => { const s = stat(o); for (const k in s) t[k] = (t[k] || 0) + s[k]; return t; }, {});
+  const decided = all.wins + all.losses + all.ties;
+  const first = H ? H.first_day : D.first_night;
+  if (first) $("sub").textContent = `The story of Trees in Space since ${fmt(first)}` + (H ? ", from Halo 5 to Halo Infinite." : " in Halo Infinite.");
+  const treesN = H ? H.arrivals.length + H.bridge.joined_infinite.length : D.joined.length;
+  $("tiles").innerHTML = [
+    [num(years.length ? new Date().getFullYear() - Math.min(...years.map(o => o.year)) + 1 : 0), "years together"],
+    [num(all.days), "days played"], [num(all.games), "group games"],
+    [decided ? Math.round(100 * all.wins / decided) + "%" : "—", "games won"],
+    [num(treesN), "Trees"], ...(H ? [[num(all.x), "🕵️ infiltrations"]] : []),
+  ].map(([b, s]) => `<div class="tile"><b>${b}</b><small>${s}</small></div>`).join("");
+  if (H && all.games) {
+    const p5 = Math.round(100 * all.g5 / all.games);
+    $("mix").hidden = false;
+    $("mix-bar").innerHTML = `<span class="s-h5" style="width:${p5}%"></span><span class="s-inf" style="width:${100 - p5}%"></span>`;
+    $("mix-legend").innerHTML = `<span><i style="background:${H5C}"></i>Halo 5 · ${num(all.g5)} games · ${num(all.d5)} days</span>` +
+      `<span><i style="background:${INFC}"></i>Infinite · ${num(all.gi)} games · ${num(all.di)} nights</span>`;
+  }
 
-  // Milestones
-  const M = D.milestones, ms = [];
+  // ---- years: collapsed rows, months on demand
+  const rec = s => `<span class="w">${s.wins}W</span>-<span class="l">${s.losses}L</span>` + (s.ties ? `-<span class="t">${s.ties}T</span>` : "");
+  $("years").innerHTML = years.length ? years.map(o => {
+    const s = stat(o), p5 = s.games ? 100 * s.g5 / s.games : 0, dec = s.wins + s.losses + s.ties;
+    const months = MON.map((M, i) => {
+      const a = o.h5m[i], b = o.infm[i], lv = level(a + b);
+      const fut = o.future && o.future[i] ? " future" : "";
+      const label = `${o.year}-${String(i + 1).padStart(2, "0")}: ` + [a ? `${a} Halo 5 day${a === 1 ? "" : "s"}` : "", b ? `${b} Infinite night${b === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+      if (!a && !b) return `<span class="${fut}" title="no group games">${M}</span>`;
+      const bg = a && b ? `linear-gradient(90deg, ${tint(H5C, lv)} 50%, ${tint(INFC, lv)} 50%)` : tint(a ? H5C : INFC, lv);
+      const href = b ? `/calendar?month=${o.year}-${String(i + 1).padStart(2, "0")}` : `/roots/h5/${o.h5first[i]}`;
+      return `<a class="${lv >= 3 ? "on" : ""}${fut}" style="background:${bg};border-color:${a && b ? "var(--line)" : tint(a ? H5C : INFC, Math.max(lv, 2))}" href="${href}" title="${label}" aria-label="${label}">${M}</a>`;
+    }).join("");
+    const parts = [s.g5 ? `<span class="c-h5">Halo 5</span>: <b>${num(s.d5)}</b> days · <b>${num(s.g5)}</b> games` : "",
+                   s.gi ? `<span class="c-inf">Infinite</span>: <b>${num(s.di)}</b> nights · <b>${num(s.gi)}</b> games` : ""].filter(Boolean).join("<br>");
+    return `<details><summary><span class="y">${o.year}</span>
+        <span class="split" aria-hidden="true"><span class="s-h5" style="width:${p5}%"></span><span class="s-inf" style="width:${s.games ? 100 - p5 : 0}%"></span></span>
+        <span class="d">${num(s.days)} days</span><span class="chev" aria-hidden="true">▾</span></summary>
+      <div class="body"><div class="nums">${parts || "No group games stored"}${dec ? `<br>${rec(s)} · ${Math.round(100 * s.wins / dec)}% won` : ""}${s.x ? ` · <span class="x">🕵️ ${num(s.x)} infiltration${s.x === 1 ? "" : "s"}</span>` : ""}</div>
+        <div class="m2">${months}</div></div></details>`;
+  }).join("") : `<p class="empty">No group games stored yet.</p>`;
+
+  // ---- one timeline: Halo 5 arrivals, the Infinite launch, Infinite joins, later Halo 5 days
+  const pics = {};
+  for (const m of D.joined || []) pics[keyOf(m.gamertag)] = m.gamerpic;
+  const items = [];
+  if (H) {
+    const groups = [];
+    for (const a of H.arrivals) {
+      const g = groups[groups.length - 1];
+      if (g && g.day === a.tree_since) g.people.push(a); else groups.push({day: a.tree_since, people: [a]});
+    }
+    for (const g of groups) items.push({day: g.day, kind: "h5", g});
+    items.push({day: D.launch || "2021-11-15", kind: "mark"});
+    for (const j of H.bridge.joined_infinite) items.push({day: j.tree_since, kind: "inf", j});
+    for (const r of H.returns || []) items.push({day: r.day, kind: "ret", r});
+  } else {
+    for (const m of D.joined || []) items.push({day: m.first_night, kind: "inf", j: {...m, tree_since: m.first_night, approx: false}});
+  }
+  items.sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : (a.kind === "mark" ? -1 : 1));
+  $("timeline").innerHTML = items.map(it => {
+    if (it.kind === "mark") return `<li class="mark">Halo Infinite launches · ${fmt(it.day)}</li>`;
+    if (it.kind === "ret") return `<li class="ret"><a href="/roots/h5/${it.r.day}">${fmt(it.r.day)}</a> · back to Halo 5 for ${num(it.r.games)} game${it.r.games === 1 ? "" : "s"}</li>`;
+    if (it.kind === "inf") {
+      const j = it.j, pic1 = pic(j.gamertag, j.gamerpic || pics[keyOf(j.gamertag)]);
+      return `<li style="--dot:${INFC}"><div class="row"><span class="when">${j.approx ? "~" : ""}${esc(mon(j.tree_since))}</span>${pic1}
+        <span class="who"><a href="${player(j.gamertag)}">${esc(j.gamertag)}</a><small>Infinite · <a href="/night/${j.tree_since}" style="color:var(--leaf);font-weight:400">${fmt(j.tree_since)} →</a>${j.had_h5 ? ` · played Halo 5 with Trees in ${j.first_h5.slice(0, 4)}` : ""}</small></span></div></li>`;
+    }
+    const g = it.g, a0 = g.people[0];
+    const when = a0.since_launch ? "Launch" : (a0.approx ? "~" : "") + mon(g.day);
+    const who = g.people.map(a => `<a href="${player(a.gamertag)}">${esc(a.gamertag)}</a>`).join(", ");
+    const shown = g.people.reduce((best, a) => a.games.length > best.games.length ? a : best, a0);
+    return `<li style="--dot:${H5C}"><details><summary><span class="when">${esc(when)}</span>${g.people.length === 1 ? pic(a0.gamertag, a0.gamerpic) : ""}
+      <span class="who"><span>${who}</span><small>Halo 5 · ${fmt(g.day)}${a0.since_launch ? ' · <span class="badge">since launch</span>' : ""} · ${num(shown.day_games)} group game${shown.day_games === 1 ? "" : "s"} that day</small></span>
+      <span class="chev" aria-hidden="true">▾</span></summary>
+      ${shown.games.length ? gamesList(shown.games, shown.day_games, g.day) : `<p class="empty" style="padding:0 12px 10px">No group games stored for that day.</p>`}
+    </details></li>`;
+  }).join("") || `<li class="empty">No Trees yet.</li>`;
+
+  // ---- milestones (Infinite nights)
+  const M = D.milestones || {}, ms = [];
+  if (H) ms.push(`<a href="/roots/h5/${H.first_day}"><span class="k">First day together</span><b>${fmt(H.first_day)}</b><small>Halo 5: Guardians launch week</small></a>`);
+  if (H && H.returns && H.returns.length) { const r = H.returns[H.returns.length - 1]; ms.push(`<a href="/roots/h5/${r.day}"><span class="k">Last Halo 5 day</span><b>${fmt(r.day)}</b><small>${num(r.games)} games, for old times' sake</small></a>`); }
+  if (D.first_night) ms.push(`<a href="/night/${D.first_night}"><span class="k">First Infinite night</span><b>${fmt(D.first_night)}</b><small>${P.complete === false ? "goes further back as the history fills" : "launch day"}</small></a>`);
   if (M.biggest) ms.push(`<a href="/night/${M.biggest.date}"><span class="k">Biggest night</span><b>${num(M.biggest.games)} games</b><small>${fmt(M.biggest.date)} · ${M.biggest.wins}W-${M.biggest.losses}L${M.biggest.ties ? "-" + M.biggest.ties + "T" : ""}</small></a>`);
   if (M.run && M.run.nights > 1) ms.push(`<a href="/calendar?month=${M.run.from.slice(0, 7)}"><span class="k">Longest run</span><b>${M.run.nights} nights in a row</b><small>${fmt(M.run.from)} → ${fmt(M.run.to)}</small></a>`);
-  for (const m of M.numbered) ms.push(`<a href="/night/${m.date}"><span class="k">Night #${num(m.n)}</span><b>${fmt(m.date)}</b><small>${day(m.date).toLocaleDateString("en-US", {weekday: "long"})}</small></a>`);
-  if (D.first_night) ms.unshift(`<a href="/night/${D.first_night}"><span class="k">First night stored</span><b>${fmt(D.first_night)}</b><small>${P.complete === false ? "goes further back as the history fills" : "where it all started in Infinite"}</small></a>`);
+  for (const m of M.numbered || []) ms.push(`<a href="/night/${m.date}"><span class="k">Infinite night #${num(m.n)}</span><b>${fmt(m.date)}</b><small>${day(m.date).toLocaleDateString("en-US", {weekday: "long"})}</small></a>`);
   $("ms").innerHTML = ms.join("") || `<p class="empty">No milestones yet.</p>`;
 
-  // Nights per Tree per year (most nights first)
-  const ys = D.year_list.slice().reverse();
-  const rows = D.by_year.map(r => ({...r, total: Object.values(r.years).reduce((a, b) => a + b, 0)}))
-    .sort((a, b) => b.total - a.total || a.gamertag.localeCompare(b.gamertag));
+  // ---- days per Tree per year, both games
+  const T = {};
+  for (const r of D.by_year || []) T[r.gamertag] = {inf: r.years, h5: {}};
+  for (const [gt, ys] of Object.entries((H && H.days_by_tree) || {})) (T[gt] = T[gt] || {inf: {}, h5: {}}).h5 = ys;
+  const ys2 = years.map(o => String(o.year));
+  const rows = Object.entries(T).map(([gt, r]) => ({gt, r, total: ys2.reduce((t, y) => t + (r.h5[y] || 0) + (r.inf[y] || 0), 0)}))
+    .sort((a, b) => b.total - a.total || a.gt.localeCompare(b.gt));
   $("per-year").innerHTML = rows.length
-    ? `<thead><tr><th scope="col">Tree</th>${ys.map(y => `<th scope="col">${y}</th>`).join("")}<th scope="col">Total</th></tr></thead><tbody>` +
-      rows.map(r => `<tr><td><a href="${player(r.gamertag)}">${esc(r.gamertag)}</a></td>${ys.map(y => { const n = r.years[y] || 0; return `<td class="n ${n ? "" : "n0"}">${n ? num(n) : "·"}</td>`; }).join("")}<td class="n">${num(r.total)}</td></tr>`).join("") + "</tbody>"
-    : `<tbody><tr><td class="empty">No nights stored yet.</td></tr></tbody>`;
+    ? `<thead><tr><th scope="col">Tree</th>${ys2.map(y => `<th scope="col">${y}</th>`).join("")}<th scope="col">Total</th></tr></thead><tbody>` +
+      rows.map(({gt, r, total}) => `<tr><td><a href="${player(gt)}">${esc(gt)}</a></td>${ys2.map(y => {
+        const a = r.h5[y] || 0, b = r.inf[y] || 0;
+        if (!a && !b) return `<td class="n n0">·</td>`;
+        if (a && b) return `<td class="n"><span class="both"><span class="c-h5">${num(a)}</span><span class="c-inf">${num(b)}</span></span></td>`;
+        return `<td class="n ${a ? "h5n" : "infn"}">${num(a || b)}</td>`;
+      }).join("")}<td class="n">${num(total)}</td></tr>`).join("") + "</tbody>"
+    : `<tbody><tr><td class="empty">No group days stored yet.</td></tr></tbody>`;
   $("foot").textContent = `Updated ${D.updated} · only current Trees count`;
 }
 </script>

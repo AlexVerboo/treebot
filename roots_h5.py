@@ -171,12 +171,19 @@ def build(games, trees, pics):
     joined_inf = [{**person(t), "had_h5": bool(t["first_h5"]),
                    "first_h5": _iso(t["first_h5"])}
                   for t in sorted(inf, key=lambda t: (t["tree_since"], t["gamertag"].lower()))]
+    per_tree = defaultdict(lambda: defaultdict(set))       # gamertag -> year -> days
+    for g in games:
+        for x, _ in g["players"]:
+            if x in names:
+                per_tree[names[x]][g["day"].year].add(g["day"])
     span_years = (last.year - first.year + 1) if games else 0
     return {
         "first_day": _iso(first), "last_day": _iso(last), "years_played": span_years,
         "days": len(by_day), "games": total["games"], **_record(total),
         "years": years(games, INFINITE.year),
         "returns": returns(later),
+        "days_by_tree": {gt: {str(y): len(ds) for y, ds in ys.items()}
+                         for gt, ys in sorted(per_tree.items())},
         "arrivals": arrivals,
         "since_launch": sum(1 for a in arrivals if a["since_launch"]),
         "bridge": {"from_h5": [person(t)["gamertag"] for t in
