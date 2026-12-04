@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync]
+        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, xbox-clips-probe]
         default: status
       target:
         description: "Rama de Neon"
@@ -20,7 +20,7 @@ on:
         default: "30"
         type: string
       gamertag:
-        description: "backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear; halo5-probe: gamertags separados por coma (vacío = tabla players)"
+        description: "backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear; halo5-probe / xbox-clips-probe: gamertags separados por coma (vacío = tabla players)"
         default: ""
         type: string
       night:
@@ -66,7 +66,7 @@ jobs:
         if: inputs.task == 'status'
         run: python migrate.py --status
       - name: Migrate
-        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe'
+        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe' && inputs.task != 'xbox-clips-probe'
         run: python migrate.py
       - name: Import from Google Sheets
         if: inputs.task == 'import-sheets'
@@ -88,6 +88,18 @@ jobs:
         env:
           HALO5_API_KEY: ${{ secrets.HALO5_API_KEY }}
           GAMERTAG: ${{ inputs.gamertag }}
+      - name: Xbox captures probe (read only; lists the Trees' clips/screenshots, never writes or downloads)
+        if: inputs.task == 'xbox-clips-probe'
+        run: python xbox_clips_probe.py ${GAMERTAG:+--gamertags "$GAMERTAG"}
+        env:
+          GAMERTAG: ${{ inputs.gamertag }}
+      - name: Keep the Xbox captures probe report (no tokens, no download URLs)
+        if: always() && inputs.task == 'xbox-clips-probe'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xbox-clips-probe
+          path: xbox_clips_probe.json
+          if-no-files-found: ignore
       - name: Shenanigans probe (read only; SELECTs on the stored matches, never asks Halo)
         if: inputs.task == 'shenanigans-probe'
         run: python shenanigans_probe.py
