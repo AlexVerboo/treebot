@@ -1,4 +1,5 @@
-"""Trees Roots (/roots): the story of Trees in Space in Halo Infinite.
+"""Trees Roots (/roots): the story of Trees in Space. Chapter 1, the Halo 5 era, is roots_h5.py
+(stored snapshot, under "halo5" in the JSON); this module is the Infinite era:
 
   - All-time: first night together, nights, group games, W-L-T.
   - Year by year: nights, games, record and win %, plus a strip of the 12 months shaded by nights.
@@ -197,8 +198,11 @@ def _pics():
 
 
 def load(today=None):
+    import roots_h5
     today = today or dt.datetime.now(db.CDMX).date()
-    return build(db.roots_nights(), db.attendance_history(), _pics(), _status(), today)
+    data = build(db.roots_nights(), db.attendance_history(), _pics(), _status(), today)
+    data["halo5"] = roots_h5.chapter()       # None until the first Tree since run
+    return data
 
 
 def page_data(today=None):

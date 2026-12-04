@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>{{ day }} · Halo 5 · Trees Roots</title>
+<meta name="description" content="A day of Halo 5 group games of Trees in Space.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* One Halo 5 day of Trees Roots: tiles, who played, the group games. Same theme as /roots. */
+  --sky: #0c1424;
+  --panel: #131e33;
+  --line: #24324f;
+  --text: #e6ecf5;
+  --muted: #8d9bb5;
+  --leaf: #5fd08a;
+  --gold: #f0b94a;
+  --red: #e86a5f;
+  --bark: #b5875a;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--sky);
+  background-image: radial-gradient(1px 1px at 20% 30%, #ffffff55 50%, transparent 51%),
+                    radial-gradient(1px 1px at 70% 10%, #ffffff44 50%, transparent 51%),
+                    radial-gradient(1px 1px at 85% 60%, #ffffff33 50%, transparent 51%),
+                    radial-gradient(1px 1px at 40% 80%, #ffffff33 50%, transparent 51%);
+  background-size: 260px 260px;
+  color: var(--text);
+  font: 15px/1.5 var(--font-body);
+}
+a { color: var(--leaf); }
+a:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 28px; }
+.wrap > * { min-width: 0; }
+.hero { display: grid; gap: 6px; }
+h1 { font: 700 clamp(32px, 6vw, 48px)/1.05 var(--font-display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h1 span { color: var(--bark); }
+.sub { color: var(--muted); margin: 0; text-wrap: pretty; max-width: 70ch; }
+h2 { font: 700 22px/1.2 var(--font-display); margin: 0 0 4px; }
+h2 + .sub { margin-bottom: 14px; }
+.note { display: inline-flex; gap: 8px; align-items: center; color: var(--gold); font-size: 14px;
+  border: 1px dashed color-mix(in srgb, var(--gold) 50%, var(--line)); border-radius: 99px; padding: 4px 12px; width: fit-content; max-width: 100%; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.tile b { display: block; font: 700 26px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.tile small { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+
+.w { color: var(--leaf); } .l { color: var(--red); } .t { color: var(--muted); } .x { color: var(--gold); }
+h3 { font: 700 13px var(--font-display); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 10px; }
+.crew { display: flex; flex-wrap: wrap; gap: 8px; }
+.crew a { text-decoration: none; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; }
+.crew a:hover { border-color: var(--leaf); }
+.crew small { color: var(--muted); }
+.games { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.games li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.games .i { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.games .res { font: 700 14px var(--font-display); }
+.games small { grid-column: 2 / -1; color: var(--muted); }
+.arrived { color: var(--gold); }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+.nav { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+</style>
+</head>
+<body>
+{% set active = "roots" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <header class="hero">
+    <p class="nav"><a href="/roots">← Trees Roots</a><a href="/halo5">Halo 5 archive</a></p>
+    <h1 id="title">Halo 5 · <span>{{ day }}</span></h1>
+    <p class="sub" id="sub">Group games of the day: 2+ Halo 5 Trees in the same match.</p>
+    <p class="sub arrived" id="arrived" hidden></p>
+    <div class="tiles" id="tiles"></div>
+  </header>
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <section>
+    <h3>Who played</h3>
+    <div class="crew" id="crew"></div>
+  </section>
+  <section>
+    <h3>The games</h3>
+    <ul class="games" id="games"></ul>
+  </section>
+  {% endif %}
+  <footer id="foot">Halo 5 only gives the day of each match, not the time · only current Trees count</footer>
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => Number(n || 0).toLocaleString("en-US");
+const player = gt => "/player/" + encodeURIComponent(gt);
+const RES = {W: ["W", "w", "Won"], L: ["L", "l", "Lost"], T: ["T", "t", "Tied"], X: ["🕵️", "x", "Infiltration: Trees on both teams"]};
+if (DATA) {
+  const D = DATA;
+  const pretty = new Date(D.day + "T12:00:00").toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", year: "numeric"});
+  $("title").innerHTML = `Halo 5 · <span>${esc(pretty)}</span>`;
+  document.title = `${pretty} · Halo 5 · Trees Roots`;
+  if (D.arrived.length) {
+    $("arrived").textContent = `🌳 ${D.arrived.join(", ")} became a Tree around this day.`;
+    $("arrived").hidden = false;
+  }
+  $("tiles").innerHTML = [
+    [num(D.games), "group games"],
+    [`<span class="w">${D.wins}W</span>-<span class="l">${D.losses}L</span>` + (D.ties ? `-<span class="t">${D.ties}T</span>` : ""), "record"],
+    [num(D.infiltrations), "🕵️ infiltrations"], [num(D.trees.length), "Trees"],
+  ].map(([b, s]) => `<div class="tile"><b>${b}</b><small>${s}</small></div>`).join("");
+  $("crew").innerHTML = D.trees.map(t => `<a href="${player(t.gamertag)}">${esc(t.gamertag)} <small>${num(t.games)}</small></a>`).join("");
+  $("games").innerHTML = D.matches.map((g, i) => {
+    const [txt, cls, title] = RES[g.result] || ["–", "t", ""];
+    return `<li><span class="i">${i + 1}</span><span>${esc(g.map)} · ${esc(g.mode)}</span><span class="res ${cls}" title="${title}">${txt}</span><small>${g.trees.map(esc).join(", ")}</small></li>`;
+  }).join("");
+}
+</script>
+{% include "_sitefoot.html" %}
+</body>
+</html>

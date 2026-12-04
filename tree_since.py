@@ -311,6 +311,11 @@ def refresh(rebuild_halo5=True):
             halo5.rebuild()
         except Exception as e:
             log(f"Halo 5 snapshot after Tree since failed: {e!r}")
+    try:
+        import roots_h5
+        roots_h5.rebuild()                    # the Halo 5 chapter of /roots reads the dates
+    except Exception as e:
+        log(f"Roots Halo 5 chapter after Tree since failed: {e!r}")
     return True
 
 
@@ -339,7 +344,9 @@ def main(argv):
             rows, members = save()
             title, text = "Tree since (saved, rule B)", summary_table(rows, members)
             import halo5
+            import roots_h5
             halo5.rebuild()
+            roots_h5.rebuild()
         else:
             members, h5, inf = load_events()
             log(f"{len(members)} members, {len(h5):,} Halo 5 group matches, "
