@@ -266,6 +266,12 @@ def sync(fetch=fetch_feed):
         oldest = None if len(entries) < FEED_SIZE else min(e["published_at"] for e in entries)
         hidden = db.hide_clips_missing([e["video_id"] for e in entries], oldest)
     changed = relink()
+    try:
+        expired = db.expire_uploads()
+        if expired:
+            log(f"Uploads: {expired} file(s) expired without confirm!")
+    except Exception as e:
+        log(f"Could not expire the uploads: {e!r}")
     clear_cache()
     log(f"Clips: {len(entries)} in the feed, {len(new)} new, {hidden} hidden, "
         f"{changed} relinked")
@@ -295,9 +301,9 @@ def _iso(v):
 
 
 def media_url(key):
-    """Public URL of an object in the R2 bucket (R2_PUBLIC_BASE, e.g. https://media.treesinspace.net)."""
-    base = (os.getenv("R2_PUBLIC_BASE") or "").rstrip("/")
-    return f"{base}/{key}" if base and key else None
+    """Where an object of the R2 bucket is shown: R2_PUBLIC_BASE/<key>, else the site's /m/<key>."""
+    import r2
+    return r2.url_for(key)
 
 
 def item(c):
@@ -421,29 +427,35 @@ def count():
 # ==============================
 def recap_lines(_night_date=None):
     """The gallery line of the recap: the items not announced yet ([] if none; never raises)."""
+    import uploads
+    waiting = uploads.recap_line()
+    tail = [waiting] if waiting else []
     try:
         pending = db.clips_pending() if db.enabled() else []
     except Exception as e:
         log(f"Clips recap line failed: {e!r}")
-        return []
+        return tail
     if not pending:
-        return []
+        return tail
     url = f"{nights.public_url()}/media"
     shots = sum(1 for p in pending if len(p) > 2 and p[2] == "image")
     vids = len(pending) - shots
     if len(pending) == 1:
         what = "capture" if shots else "clip"
-        return [f"{'📸' if shots else '🎬'} New {what}: {pending[0][1]} → {url}"]
+        return [f"{'📸' if shots else '🎬'} New {what}: {pending[0][1]} → {url}"] + tail
     parts = []
     if vids:
         parts.append(f"🎬 {vids} new clip{'s' if vids != 1 else ''}")
     if shots:
         parts.append(f"📸 {shots} new capture{'s' if shots != 1 else ''}")
-    return [f"{' · '.join(parts)} → {url}"]
+    return [f"{' · '.join(parts)} → {url}"] + tail
 
 
 def after_post(message, built_before):
-    """Marks the pending clips as announced if the posted message carried the clips line."""
+    """Marks the pending clips as announced if the posted message carried the clips line (and the
+    uploads waiting for confirm! as reminded if it carried the ⏳ line)."""
+    import uploads
+    uploads.after_recap(message)
     if not message or f"{nights.public_url()}/media" not in message or not db.enabled():
         return 0
     try:

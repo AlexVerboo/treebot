@@ -5,3 +5,4 @@ gspread==6.1.4
 requests==2.32.5
 psycopg[binary]==3.3.9
 psycopg-pool==3.3.3
+Pillow==11.3.0

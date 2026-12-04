@@ -34,6 +34,8 @@ import search
 import shenanigans
 import snakemagic
 import soundboard
+import r2
+import uploads
 
 # ==============================
 # CONFIGURACIÓN DEL BOT
@@ -132,6 +134,9 @@ def show_help():
         "- iam! <gamertag> → Tell me your Xbox gamertag (links your stats; new here? it makes you a Tree)\n"
         "- ggs → Tonight's recap (or the last night played), with a link to its page\n"
         "- wanted! → Top 5 Most Wanted rivals (by bounty)\n"
+        "- upload! [title] [@Trees] [night <date>] [game <infinite|mcc|halo 5>] [#tags] → "
+        "send it WITH a photo or video to add it to the gallery (then confirm!)\n"
+        "- subir! … → lo mismo en español (luego confirmar!)\n"
         "- menu! / help → This list"
     )
 
@@ -684,6 +689,24 @@ def api_clips():
     return jsonify(data)
 
 
+@app.route("/m/<path:key>", methods=['GET'])
+def media_file(key):
+    """Gallery images kept in the private R2 bucket (when R2_PUBLIC_BASE is not set). Keys never
+    change (a new upload gets a new key), so browsers keep them for a year."""
+    if not key.startswith("img/") or ".." in key or not r2.configured():
+        return "", 404
+    try:
+        got = r2.get(key)
+    except Exception as e:
+        log(f"R2 read failed for {key}: {e!r}")
+        return "", 503
+    if got is None:
+        return "", 404
+    body, ctype = got
+    return Response(body, mimetype=ctype,
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 # ===== Privacy policy and terms (needed for the YouTube API audit) =====
 LEGAL_UPDATED = "December 4, 2026"
 
@@ -831,6 +854,9 @@ def webhook():
 
     # ===== Ignorar respuestas del propio bot =====
     if data.get('sender_type') == 'bot' or data.get('name', '') == BOT_NAME:
+        # ...except to remember the id of an upload summary (a reply to it confirms or fixes it)
+        if uploads.PROMPT_RE.search(data.get('text') or ''):
+            _side_executor.submit(uploads.remember_prompt, data.get('text'), data.get('id'))
         return "ok", 200
 
     # Answer GroupMe right away; the command runs in the background.
@@ -937,6 +963,10 @@ def handle_message(data):
         "squadrecords!": "squad",
         "records!": "btb",
     }
+
+    # Gallery uploads: upload!/subir!, confirm!/cancel! and replies to the bot's summaries
+    if not (name == "GroupMe" or data.get("system")) and uploads.handle(data, send_message):
+        return
 
     # Mensaje del sistema de GroupMe cuando alguien cambia su nombre
     if name == "GroupMe" and "changed name to" in originaldata:

@@ -2,6 +2,15 @@
 
 ## 2.0.0 (in development)
 
+### Gallery uploads from GroupMe: upload! / subir! (4 Dec 2026)
+- **`upload!`** (English) / **`subir!`** (Spanish) in the same message as a photo or video adds it to the gallery. Optional: a title, @mentions, `night <date>` / `noche <fecha>`, `game <infinite|mcc|halo 5>` / `juego …`, `#tags`. With nothing else the bot fills it in: who sent it, the night from the message time, the Infinite match the sender was playing then (and its Trees), Halo Infinite as the game and a title like "Breaker · Capture the Flag · Fri Nov 27".
+- **Nothing is published without confirm!** The bot answers with a summary and a code (`[K7]`); `confirm!` / `confirmar!` publishes, `cancel!` / `cancelar!` drops it. Replying to the summary with `night …`, `game …`, `title …`, @mentions or #tags fixes it; a reply with `ok` / `sí` confirms. Only the author or a `MEDIA_ADMINS` admin (default: Hidan MX, Man Of War, Vinndicationn, Hmmvvee98) decides. Unconfirmed uploads expire after `UPLOAD_CONFIRM_HOURS` (24) and are never published; the next ggs / 6 am recap mentions what is still waiting, once.
+- **Bilingual:** the command word decides the language of every answer about that upload and how plain numbers in dates read (`upload!` month/day, `subir!` day/month). Texts in [`i18n.py`](i18n.py).
+- **Flexible dates** ([`dates.py`](dates.py)): tonight / hoy, yesterday / anoche, antier, 2 days ago, monday / lunes, last friday / el viernes pasado, dec 1 / 1 de diciembre / diciembre 1, 12/01, 2026-12-01. Future dates are refused; anything unclear gets examples instead of a guess.
+- **Images → Cloudflare R2** ([`r2.py`](r2.py), signed by hand with AWS Signature V4, no boto3): on confirm the photo is copied from GroupMe as a **WebP of at most 1920 px wide (quality 80) + a 480 px thumbnail, without EXIF/GPS**; the original is not kept. With a private bucket the site serves them from **`/m/<key>`** (cached for a year); set `R2_PUBLIC_BASE` to use a public bucket domain instead. Videos stay on GroupMe's servers until the YouTube upload (next PRs).
+- Settings on Render: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (bucket `treesinspace-media`), optional `R2_PUBLIC_BASE`, `MEDIA_ADMINS`, `UPLOAD_CONFIRM_HOURS`. New dependency: Pillow.
+- `menu!` lists both commands.
+
 ### Tree since report (3 Dec 2026)
 - Database workflow: **`tree-since-report`** (read only, [`tree_since.py`](tree_since.py)). Roughly when each member joined the group, from Halo 5 and Infinite together, by day: the group grows in time order and a member joins on the first day that starts a window with enough group days with people who were already Trees. Three presets side by side (window / group days / different Trees: A 30/3/1, B 30/3/2, C 60/5/2) plus the first game with a Tree in each game, and the evidence of the default. Era = Halo 5 before 15 Nov 2021. Nothing is saved yet: the chosen rule will be stored and shown after the review. Why: /halo5's "since" counts one shared game, so people who met a Tree once in Halo 5 but joined in Infinite look like Halo 5 Trees.
 
