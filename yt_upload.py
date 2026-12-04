@@ -29,6 +29,7 @@ Guide for the audit form: docs/youtube-audit.md.
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -96,7 +97,8 @@ def _alert(text):
 # ==============================
 def video_title(row):
     raw = (row.get("title") or "").replace("<", "").replace(">", "")  # YouTube refuses them
-    title = " ".join(raw.split()) or "Trees in Space clip"
+    raw = " ".join(w for w in raw.split() if not re.match(r"(?i)^(?:https?://|www\.)", w))
+    title = raw or "Trees in Space clip"
     if len(title) > MAX_TITLE:
         title = title[:MAX_TITLE - 1].rstrip() + "…"
     return title

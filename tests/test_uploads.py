@@ -320,3 +320,12 @@ def test_same_message_twice_is_stored_once(chat):
     code = _code(chat.posted[-1]["text"])
     assert len(db.upload_group(code=code)) == 2
     assert "🎬📸 Ready to add 2 files" in chat.posted[-1]["text"]
+
+
+def test_groupme_attachment_link_is_not_a_title():
+    url = "https://v.groupme.com/123/2026-12-04T18:40:00Z/abc.1920x1080r90.mp4"
+    f = uploads.parse_fields(url, NOW, "en", GAMES)
+    assert f["title_words"] == [] and f["title"] is None
+    f = uploads.parse_fields(f"Killtacular {url} #clutch", NOW, "en", GAMES)
+    assert f["title_words"] == ["Killtacular"]
+    assert uploads.parse_fields(f"title La jugada {url}", NOW, "es", GAMES)["title"] == "La jugada"
