@@ -45,7 +45,7 @@ app = Flask(__name__)
 
 # ===== Logo: a different tree on every page load (static/logos, built by make_logos.py) =====
 _LOGO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "logos")
-LOGO_TREES = sorted(f[:-4] for f in os.listdir(_LOGO_DIR) if f.endswith(".svg")) \
+LOGO_TREES = sorted(f[:-4] for f in os.listdir(_LOGO_DIR) if f.endswith(".png")) \
     if os.path.isdir(_LOGO_DIR) else []
 
 
@@ -53,8 +53,8 @@ LOGO_TREES = sorted(f[:-4] for f in os.listdir(_LOGO_DIR) if f.endswith(".svg"))
 def _logo():
     """logo_url: the same tree everywhere on one page, a random one on the next load."""
     tree = random.choice(LOGO_TREES) if LOGO_TREES else None
-    return {"logo_url": f"/static/logos/{tree}.svg" if tree else "/static/logo.svg",
-            "logo_tree": tree or "palm"}
+    return {"logo_url": f"/static/logos/{tree}.png" if tree else "/static/logo.png",
+            "logo_tree": tree or "pine"}
 
 
 @app.context_processor

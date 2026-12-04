@@ -19,7 +19,7 @@ def test_manifest():
 
 
 def test_icons_exist():
-    for name in ("logo.svg", "favicon.ico", "apple-touch-icon.png", "icon-192.png", "icon-512.png",
+    for name in ("logo.png", "favicon.ico", "apple-touch-icon.png", "icon-192.png", "icon-512.png",
                  "icon-maskable-512.png"):
         assert os.path.exists(os.path.join(STATIC, name)), name
 
@@ -49,14 +49,15 @@ def test_records_page_lost_the_old_promo(monkeypatch):
 
 def test_random_logo(monkeypatch):
     import random
-    assert set(bot.LOGO_TREES) >= {"palm", "pine", "oak", "cherry", "baobab", "maple"}
+    assert set(bot.LOGO_TREES) == {"pine", "oak", "palm", "willow", "cypress",
+                                   "baobab", "cherry", "maple", "saguaro", "acacia"}
     for tree in bot.LOGO_TREES:
-        assert os.path.exists(os.path.join(STATIC, "logos", f"{tree}.svg"))
+        assert os.path.exists(os.path.join(STATIC, "logos", f"{tree}.png"))
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr(random, "choice", lambda seq: "oak")
     html = bot.app.test_client().get("/").get_data(as_text=True)
-    assert html.count('src="/static/logos/oak.svg"') == 2      # top bar + hero, same tree
-    assert '<link rel="icon" href="/static/logos/oak.svg" type="image/svg+xml">' in html   # tab icon too
+    assert html.count('src="/static/logos/oak.png"') == 2      # top bar + hero, same tree
+    assert '<link rel="icon" href="/static/logos/oak.png" type="image/png">' in html   # tab icon too
 
 
 def test_app_tile_opens_the_guide_and_the_guide_has_the_install_button():
