@@ -2,6 +2,9 @@
 
 ## 2.0.0 (in development)
 
+### Tree since report (3 Dec 2026)
+- Database workflow: **`tree-since-report`** (read only, [`tree_since.py`](tree_since.py)). Roughly when each member joined the group, from Halo 5 and Infinite together, by day: the group grows in time order and a member joins on the first day that starts a window with enough group days with people who were already Trees. Three presets side by side (window / group days / different Trees: A 30/3/1, B 30/3/2, C 60/5/2) plus the first game with a Tree in each game, and the evidence of the default. Era = Halo 5 before 15 Nov 2021. Nothing is saved yet: the chosen rule will be stored and shown after the review. Why: /halo5's "since" counts one shared game, so people who met a Tree once in Halo 5 but joined in Infinite look like Halo 5 Trees.
+
 ### Members audit and full history for new members (3 Dec 2026)
 - **Why:** a member written wrong in the sheet ("cam608" for **cam 680**) resolved to someone else's Xbox account. The bot stored a stranger's games, the real Cam showed up in `/wingmen` as an ally and had no "Tree since" in `/halo5`.
 - Database workflow: **`members-audit`** (read only, [`members_audit.py`](members_audit.py)). Per member: sheet gamertags Xbox does not find, the gamertag Xbox has now for the stored XUID (renamed?), Infinite games and group games (2+ members on the same team), Halo 5 games and group games, whether each full history is complete. Members with no or very few Infinite group games (`AUDIT_FEW_GROUP_GAMES`, default 5) are marked to check, with the allies from Wingmen whose name is similar (same letters or a close spelling): the likely real account. The report is in the job summary; nothing is changed.
