@@ -11,7 +11,7 @@ the site (so "hidan mx" and "Hidan MX" are the same Tree).
 
 CALLOUTS = {
     "Andrew Says Ni": "andrew-says-ni.mp3",
-    "cam608": "cam.mp3",
+    "cam 680": "cam.mp3",
     "ChrisRtoocool": "chrisrtoocool.mp3",
     "Corpses Ashes": "corpses-ashes.mp3",
     "Dark Samurai112": "dark-samurai.mp3",
