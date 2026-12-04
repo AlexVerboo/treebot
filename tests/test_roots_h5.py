@@ -66,6 +66,18 @@ def test_build_chapter():
     assert jorge["gamertag"] == "ElPrimoJorge" and jorge["had_h5"] and jorge["first_h5"] == "2016-11-24"
 
 
+def test_era_ends_with_infinite_and_returns_apart():
+    games = [g(D(2015, 10, 27), [(A, W), (B, W)]), g(D(2021, 11, 14), [(A, L), (B, L)]),
+             g(D(2024, 5, 1), [(A, W), (B, W)]), g(D(2024, 5, 1), [(A, W), (B, L)]),
+             g(D(2026, 3, 14), [(A, L), (C, L)])]
+    d = rh.build(games, TREES, {})
+    assert (d["last_day"], d["years_played"], d["games"]) == ("2021-11-14", 7, 2)
+    assert [y["year"] for y in d["years"]][-1] == 2021
+    assert d["returns"] == [
+        {"day": "2024-05-01", "games": 2, "wins": 1, "losses": 0, "ties": 0, "infiltrations": 1, "win_pct": 100},
+        {"day": "2026-03-14", "games": 1, "wins": 0, "losses": 1, "ties": 0, "infiltrations": 0, "win_pct": 0}]
+
+
 def test_build_empty():
     d = rh.build([], TREES, {})
     assert d["games"] == 0 and d["first_day"] is None and d["arrivals"][0]["games"] == []

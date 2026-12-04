@@ -2,6 +2,10 @@
 
 ## 2.0.0 (in development)
 
+### Trees Roots: Halo 5 era ends at Infinite, game colors (4 Dec 2026)
+- The Halo 5 chapter now stops at Halo Infinite's launch (15 Nov 2021): 7 years, 2015–2021. The few group days in Halo 5 after that (2022, 2023, 2024, Mar 2026 in production) no longer stretch it to 2026 with near-empty years; they are listed apart under "Back to Halo 5" in "Into Infinite", each linking to its day page (`returns` in the chapter JSON).
+- Each game keeps its color on `/roots`: **Halo 5 in blue** (the `/halo5` cyan: month strip, arrival dots, a "Halo 5: Guardians" tag on chapter 1) and **Halo Infinite in green** (chapter 2, "Halo Infinite" tag).
+
 ### Trees Roots: the Halo 5 era (4 Dec 2026)
 - **`/roots` starts in Halo 5.** Chapter 1, "Halo 5 era", comes before Infinite (now chapter 2, with the all-time tiles moved under it): first day, years played, days with group games, group games, win % and infiltrations; year by year 2015–2022 with the 12-month strip shaded by days played (a month opens its first day).
 - **Group game** = 2+ current Trees of the Halo 5 era (`tree_era = 'Halo 5'`) in the same match, by day (Halo 5 gives no time). Halo 5 gives no teams, so the result comes from the Trees; **🕵️ infiltration** = Trees won and lost the same match (some of us on the enemy team, on purpose): counted on its own, kept out of the W-L record.

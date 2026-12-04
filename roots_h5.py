@@ -8,7 +8,9 @@ players.tree_since / tree_era from tree_since.py); the site never calls the Halo
     Trees won AND lost = an infiltration: some of us sneaked onto the enemy team. It is counted
     on its own and kept out of the W-L record. DNF rows are ignored for the result.
   - By day (the Halo 5 history has no time of day), not by night.
-  - Year by year 2015-2022 with the 12-month strip (shaded by days with group games).
+  - The era ends with Halo Infinite's launch (15 Nov 2021): year by year 2015-2021 with the
+    12-month strip (shaded by days with group games, in Halo 5 blue on the page). The odd group
+    day in Halo 5 after that is listed apart as a "back to Halo 5" day, not part of the era.
   - When each Tree arrived: only Halo 5-era Trees, at their (approximate) tree_since; each one
     with the group games of that day. The launch week (27 Oct - 3 Nov 2015) is "since launch".
   - Into Infinite: who came from Halo 5 and who joined in Infinite (with "had played with Trees
@@ -123,11 +125,25 @@ def years(games, last_year):
     return out
 
 
+def returns(games):
+    """Group days in Halo 5 after Infinite's launch: [{day, games, wins, ...}] oldest first."""
+    by_day = defaultdict(Counter)
+    for g in games:
+        by_day[g["day"]]["games"] += 1
+        res = outcome(r for _, r in g["players"])
+        if res:
+            by_day[g["day"]][res] += 1
+    return [{"day": d.isoformat(), "games": c["games"], **_record(c)}
+            for d, c in sorted(by_day.items())]
+
+
 def build(games, trees, pics):
     """games: db.roots_h5_games() (oldest first); trees: db.roots_trees(); pics: db.gamerpics().
     Returns the chapter JSON."""
     key = lambda gt: "".join(gt.lower().split())
     names = {t["xuid"]: t["gamertag"] for t in trees}
+    later = [g for g in games if g["day"] >= INFINITE]
+    games = [g for g in games if g["day"] < INFINITE]
     h5 = [t for t in trees if t["tree_era"] == "Halo 5" and t["tree_since"]]
     inf = [t for t in trees if t["tree_era"] == "Infinite" and t["tree_since"]]
     total = Counter()
@@ -159,7 +175,8 @@ def build(games, trees, pics):
     return {
         "first_day": _iso(first), "last_day": _iso(last), "years_played": span_years,
         "days": len(by_day), "games": total["games"], **_record(total),
-        "years": years(games, max(last.year, INFINITE.year) if last else INFINITE.year),
+        "years": years(games, INFINITE.year),
+        "returns": returns(later),
         "arrivals": arrivals,
         "since_launch": sum(1 for a in arrivals if a["since_launch"]),
         "bridge": {"from_h5": [person(t)["gamertag"] for t in
