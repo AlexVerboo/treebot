@@ -1747,6 +1747,209 @@ def mark_clips_announced(added_before):
 
 
 # ==============================
+# Uploads from GroupMe: upload! / subir! (uploads.py)
+# A message's files share one confirm code; they wait as 'awaiting_confirm' until their author
+# says confirm! (-> 'approved') or cancel! (-> 'cancelled'), or expire (-> 'expired').
+# ==============================
+_UPLOAD_COLS = ("id", "kind", "status", "uploaded_by", "lang", "title", "game", "night_date",
+                "match_id", "source_url", "preview_url", "confirm_code", "confirm_prompt_id",
+                "confirm_expires_at", "groupme_message_id", "groupme_attachment", "published_at",
+                "r2_key")
+
+
+def upload_codes_in_use():
+    with connection() as conn:
+        return {r[0] for r in conn.execute(
+            "SELECT DISTINCT confirm_code FROM media WHERE status = 'awaiting_confirm' "
+            "AND confirm_code IS NOT NULL").fetchall()}
+
+
+def create_upload(items, common, players=(), tags=()):
+    """items: [{kind, source_url, preview_url, attachment}] of one GroupMe message; common: the
+    shared fields (title, game, night_date, match_id, captured_at, published_at, uploaded_by,
+    lang, confirm_code, confirm_expires_at, groupme_message_id). players: [(xuid, origin)];
+    tags: [(slug, name)] added by the uploader. Returns the new ids ([] if the message was
+    already stored)."""
+    ids = []
+    with connection() as conn, conn.transaction():
+        tag_ids = _tag_ids(conn, tags) if tags else {}
+        for it in items:
+            row = conn.execute(
+                "INSERT INTO media (kind, source, source_url, preview_url, thumbnail_url, "
+                "groupme_message_id, groupme_attachment, title, game, game_locked, night_date, "
+                "match_id, captured_at, published_at, status, uploaded_by, lang, confirm_code, "
+                "confirm_expires_at) VALUES (%s, 'groupme', %s, %s, %s, %s, %s, %s, %s, true, %s, "
+                "%s, %s, %s, 'awaiting_confirm', %s, %s, %s, %s) "
+                "ON CONFLICT (groupme_message_id, groupme_attachment) DO NOTHING RETURNING id",
+                (it["kind"], it["source_url"], it.get("preview_url"), it.get("preview_url"),
+                 str(common["groupme_message_id"]), it["attachment"], common["title"],
+                 common["game"], common["night_date"], _uuid(common.get("match_id")),
+                 common.get("captured_at"), common.get("published_at"), common["uploaded_by"],
+                 common["lang"], common["confirm_code"], common["confirm_expires_at"])).fetchone()
+            if not row:
+                continue
+            mid = row[0]
+            ids.append(mid)
+            for xuid, origin in players:
+                conn.execute("INSERT INTO media_players (media_id, xuid, origin) VALUES (%s, %s, %s) "
+                             "ON CONFLICT DO NOTHING", (mid, int(xuid), origin))
+            for tid in tag_ids.values():
+                conn.execute("INSERT INTO media_tags (media_id, tag_id, added_by) VALUES (%s, %s, %s) "
+                             "ON CONFLICT DO NOTHING", (mid, tid, common["uploaded_by"]))
+    return ids
+
+
+def _upload_rows(conn, where, params):
+    rows = conn.execute(f"SELECT {', '.join('m.' + c for c in _UPLOAD_COLS)} FROM media m "
+                        f"WHERE m.source = 'groupme' AND {where} ORDER BY m.groupme_attachment",
+                        params).fetchall()
+    out = []
+    for r in rows:
+        d = dict(zip(_UPLOAD_COLS, r))
+        d["players"] = [(x, o) for x, o in conn.execute(
+            "SELECT xuid, origin FROM media_players WHERE media_id = %s ORDER BY xuid",
+            (d["id"],)).fetchall()]
+        d["tags"] = [s for (s,) in conn.execute(
+            "SELECT t.slug FROM media_tags mt JOIN tags t ON t.id = mt.tag_id "
+            "WHERE mt.media_id = %s ORDER BY t.slug", (d["id"],)).fetchall()]
+        out.append(d)
+    return out
+
+
+def upload_group(code=None, message_id=None):
+    """The files of one upload (a list of dicts, [] if none): by confirm code (the latest
+    message that used it) or by the id of the bot's prompt / the original GroupMe message."""
+    with connection() as conn:
+        if message_id is not None:
+            row = conn.execute("SELECT groupme_message_id FROM media WHERE source = 'groupme' AND "
+                               "(confirm_prompt_id = %s OR groupme_message_id = %s) "
+                               "ORDER BY added_at DESC LIMIT 1",
+                               (str(message_id), str(message_id))).fetchone()
+        else:
+            row = conn.execute("SELECT groupme_message_id FROM media WHERE source = 'groupme' AND "
+                               "confirm_code = %s ORDER BY (status = 'awaiting_confirm') DESC, "
+                               "added_at DESC LIMIT 1", (code,)).fetchone()
+        if not row:
+            return []
+        return _upload_rows(conn, "m.groupme_message_id = %s", (row[0],))
+
+
+def pending_upload_codes(xuid):
+    """Codes of the uploads still waiting for this member's confirm!, oldest first."""
+    with connection() as conn:
+        return [r[0] for r in conn.execute(
+            "SELECT confirm_code FROM media WHERE status = 'awaiting_confirm' AND uploaded_by = %s "
+            "GROUP BY confirm_code ORDER BY min(added_at)", (int(xuid),)).fetchall()]
+
+
+def set_upload_prompt(code, message_id):
+    """Remembers the id of the bot's confirmation message (so a reply to it finds the upload)."""
+    with connection() as conn, conn.transaction():
+        return conn.execute("UPDATE media SET confirm_prompt_id = %s WHERE confirm_code = %s "
+                            "AND status = 'awaiting_confirm'", (str(message_id), code)).rowcount
+
+
+def update_upload(message_id, title=None, game=None, night=None, match_id=False, players=None,
+                  tags=None, by=None):
+    """Applies corrections to every file of one upload (identified by its GroupMe message id).
+    players replaces the people (as [(xuid, origin)]); tags adds tags."""
+    with connection() as conn, conn.transaction():
+        ids = [r[0] for r in conn.execute("SELECT id FROM media WHERE groupme_message_id = %s "
+                                          "AND status = 'awaiting_confirm'",
+                                          (str(message_id),)).fetchall()]
+        for mid in ids:
+            if title is not None:
+                conn.execute("UPDATE media SET title = %s WHERE id = %s", (title, mid))
+            if game is not None:
+                conn.execute("UPDATE media SET game = %s WHERE id = %s", (game, mid))
+            if night is not None:
+                conn.execute("UPDATE media SET night_date = %s WHERE id = %s", (night, mid))
+            if match_id is not False:
+                conn.execute("UPDATE media SET match_id = %s WHERE id = %s", (_uuid(match_id), mid))
+            if players is not None:
+                conn.execute("DELETE FROM media_players WHERE media_id = %s", (mid,))
+                for xuid, origin in players:
+                    conn.execute("INSERT INTO media_players (media_id, xuid, origin) "
+                                 "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (mid, int(xuid), origin))
+            if tags:
+                for tid in _tag_ids(conn, tags).values():
+                    conn.execute("INSERT INTO media_tags (media_id, tag_id, added_by) "
+                                 "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (mid, tid, by))
+            conn.execute("UPDATE media SET updated_at = now(), updated_by = %s WHERE id = %s",
+                         (by, mid))
+        return len(ids)
+
+
+def save_upload_image(media_id, r2_key, thumb_key, width, height):
+    with connection() as conn, conn.transaction():
+        conn.execute("UPDATE media SET r2_key = %s, thumb_key = %s, thumbnail_url = NULL, "
+                     "width = %s, height = %s, updated_at = now() WHERE id = %s",
+                     (r2_key, thumb_key, width, height, media_id))
+
+
+def finish_upload(message_id, status, by=None):
+    """awaiting_confirm -> approved | cancelled for every file of one upload. Returns the count.
+    Approving locks the night and the game (the relink never changes what a person chose)."""
+    extra = ", night_locked = true, game_locked = true" if status == "approved" else ""
+    with connection() as conn, conn.transaction():
+        return conn.execute(f"UPDATE media SET status = %s, updated_at = now(), updated_by = %s"
+                            f"{extra} WHERE groupme_message_id = %s AND status = 'awaiting_confirm'",
+                            (status, by, str(message_id))).rowcount
+
+
+def expire_uploads(now=None):
+    """Uploads nobody confirmed in time -> 'expired'. Returns how many files."""
+    with connection() as conn, conn.transaction():
+        return conn.execute("UPDATE media SET status = 'expired', updated_at = now() "
+                            "WHERE status = 'awaiting_confirm' AND confirm_expires_at < %s",
+                            (now or dt.datetime.now(dt.timezone.utc),)).rowcount
+
+
+def uploads_to_remind():
+    """Codes of the uploads still waiting that no recap has mentioned yet."""
+    with connection() as conn:
+        return [r[0] for r in conn.execute(
+            "SELECT confirm_code FROM media WHERE status = 'awaiting_confirm' "
+            "AND reminded_at IS NULL AND confirm_expires_at > now() "
+            "GROUP BY confirm_code ORDER BY min(added_at)").fetchall()]
+
+
+def mark_uploads_reminded(codes):
+    if not codes:
+        return 0
+    with connection() as conn, conn.transaction():
+        return conn.execute("UPDATE media SET reminded_at = now() WHERE status = 'awaiting_confirm' "
+                            "AND confirm_code = ANY(%s)", (list(codes),)).rowcount
+
+
+def upload_match(at, xuid, before_s=60, after_s=300):
+    """The Infinite match this member was playing when `at` happened (a clip is saved during the
+    game or right after it): {match_id, map, mode, xuids, score} or None."""
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT m.match_id, m.map_name, m.mode, mp.team_id FROM matches m "
+            "JOIN match_players mp ON mp.match_id = m.match_id AND mp.xuid = %s "
+            "WHERE m.start_time - make_interval(secs => %s) <= %s "
+            "AND coalesce(m.end_time, m.start_time + interval '15 minutes') "
+            "    + make_interval(secs => %s) >= %s "
+            "ORDER BY m.start_time DESC LIMIT 1",
+            (int(xuid), before_s, at, after_s, at)).fetchone()
+        if not row:
+            return None
+        match_id, map_name, mode, team = row
+        xuids = [r[0] for r in conn.execute(
+            "SELECT xuid FROM match_players WHERE match_id = %s AND team_id IS NOT DISTINCT FROM %s "
+            "ORDER BY xuid", (match_id, team)).fetchall()]
+        teams = conn.execute("SELECT team_id, score FROM match_teams WHERE match_id = %s",
+                             (match_id,)).fetchall()
+    ours = next((s for t, s in teams if t == team), None)
+    theirs = max((s for t, s in teams if t != team and s is not None), default=None)
+    score = f"{ours}–{theirs}" if ours is not None and theirs is not None else None
+    return {"match_id": str(match_id), "map": map_name, "mode": mode, "xuids": xuids,
+            "score": score}
+
+
+# ==============================
 # Members audit and one member's full history (members_audit.py, member_history.py)
 # ==============================
 def members_audit_stats():

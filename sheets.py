@@ -181,6 +181,12 @@ def member_rows(rows):
     return out
 
 
+def groupme_gamertags():
+    """{GroupMe user id: gamertag} of the members linked with iam! (5-minute cache)."""
+    return {m["groupme_id"]: m["gamertag"] for m in member_rows(_values(MEMBERS_SHEET))
+            if m["groupme_id"]}
+
+
 def member_gamertags(use_cache=True):
     """Gamertags de la hoja de miembros, en orden."""
     return [m["gamertag"] for m in member_rows(_values(MEMBERS_SHEET, use_cache=use_cache))]
