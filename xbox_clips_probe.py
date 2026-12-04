@@ -35,6 +35,7 @@ SHOTS_URL = "https://screenshotsmetadata.xboxlive.com/users/xuid({xuid})/screens
 MEDIAHUB = "https://mediahub.xboxlive.com/{kind}/search"
 MAX_ITEMS = 100
 _URIS = {}  # clip id -> (download uri, expiration); memory only, never written
+_TYPES = {}  # clip id -> uriType values seen (no URLs)
 
 
 def log(msg):
@@ -145,6 +146,8 @@ async def captures_for(session, auth, xuid):
             uri, exp = download_uri(item)
             if uri and kind == "clip":
                 _URIS.setdefault(c["id"], (uri, exp))
+                _TYPES.setdefault(c["id"], [str(u.get("uriType")) for u in item.get("gameClipUris") or []
+                                            if isinstance(u, dict)])
     items = sorted(found.values(), key=lambda c: c["recorded"] or "", reverse=True)
     return items, statuses
 
@@ -152,7 +155,7 @@ async def captures_for(session, auth, xuid):
 # ==============================
 # Download test (only the bot account's own clips)
 # ==============================
-async def download_test(session, clip, path="clip_test.mp4"):
+async def download_test(session, clip, auth=None, path="clip_test.mp4"):
     """Downloads one clip to the runner, inspects it with ffprobe and deletes it."""
     import shutil
     import subprocess
@@ -162,17 +165,37 @@ async def download_test(session, clip, path="clip_test.mp4"):
     if not uri:
         out["error"] = "no download URI in the listing"
         return out
+    from urllib.parse import urlsplit
+    from yarl import URL
+    parts = urlsplit(uri)
+    out["uri_host"] = parts.netloc
+    out["uri_path_tail"] = parts.path.rsplit("/", 1)[-1][:40]
+    out["uri_types_seen"] = _TYPES.get(clip["id"])
+    out["attempts"] = []
     try:
-        async with session.get(uri) as r:
-            out["http"] = r.status
-            out["content_type"] = r.headers.get("Content-Type")
-            if r.status != 200:
-                return out
-            size = 0
-            with open(path, "wb") as fh:
-                async for chunk in r.content.iter_chunked(1 << 16):
-                    fh.write(chunk)
-                    size += len(chunk)
+        r = None
+        # 1) exact URL (no re-quoting: SAS signatures break if re-encoded); 2) + Xbox auth header
+        tries = [("plain", {})]
+        host = parts.netloc.lower()
+        if auth and (host.endswith(".xboxlive.com") or host.endswith(".xbox.com")):
+            tries.append(("xbl-auth", {"Authorization": auth}))  # never sent to other hosts
+        for label, headers in tries:
+            r = await session.get(URL(uri, encoded=True), headers=headers)
+            out["attempts"].append({"how": label, "http": r.status,
+                                    "content_type": r.headers.get("Content-Type")})
+            if r.status == 200:
+                break
+            r.release()
+        out["http"] = r.status
+        out["content_type"] = r.headers.get("Content-Type")
+        if r.status != 200:
+            return out
+        size = 0
+        with open(path, "wb") as fh:
+            async for chunk in r.content.iter_chunked(1 << 16):
+                fh.write(chunk)
+                size += len(chunk)
+        r.release()
         out["downloaded_bytes"] = size
         if shutil.which("ffprobe"):
             res = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
@@ -292,7 +315,7 @@ async def main(args):
                 log(f"{gamertag}: {len(items)} captures · {statuses}")
                 if args.download_test and gamertag.lower() == (player.gamertag or "").lower():
                     clip = next((c for c in items if c["kind"] == "clip" and c["id"] in _URIS), None)
-                    rep["download_test"] = (await download_test(session, clip) if clip
+                    rep["download_test"] = (await download_test(session, clip, auth) if clip
                                             else {"ok": False, "error": "no own clip with a download URI"})
                     log(f"download test: {rep['download_test']}")
                 await asyncio.sleep(0.5)
