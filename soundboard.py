@@ -31,7 +31,7 @@ SOUNDS = [
     ("Do You Like New Shoes?", "new-shoes.mp3"),
     ("Don't Hold the Flag", "dont-hold-the-flag.mp3"),
     ("Ducks in a Bucket", "ducks-in-a-bucket.mp3"),
-    ("Flies Water", "flies-water.mp3"),
+    ("Flyswatter", "flyswatter.mp3"),
     ("Golf Clap", "golf-clap.mp3"),
     ("Hold the Flag", "hold-the-flag.mp3"),
     ("Kevin James", "kevin-james.mp3"),
