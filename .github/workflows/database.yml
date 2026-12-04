@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, xbox-clips-probe]
+        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, xbox-clips-probe, xbox-clip-download-test]
         default: status
       target:
         description: "Rama de Neon"
@@ -66,7 +66,7 @@ jobs:
         if: inputs.task == 'status'
         run: python migrate.py --status
       - name: Migrate
-        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe' && inputs.task != 'xbox-clips-probe'
+        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe' && inputs.task != 'xbox-clips-probe' && inputs.task != 'xbox-clip-download-test'
         run: python migrate.py
       - name: Import from Google Sheets
         if: inputs.task == 'import-sheets'
@@ -93,8 +93,11 @@ jobs:
         run: python xbox_clips_probe.py ${GAMERTAG:+--gamertags "$GAMERTAG"}
         env:
           GAMERTAG: ${{ inputs.gamertag }}
+      - name: Xbox clip download test (ONE clip of the bot's own account; deleted after ffprobe)
+        if: inputs.task == 'xbox-clip-download-test'
+        run: python xbox_clips_probe.py --gamertags "Hidan MX" --download-test
       - name: Keep the Xbox captures probe report (no tokens, no download URLs)
-        if: always() && inputs.task == 'xbox-clips-probe'
+        if: always() && (inputs.task == 'xbox-clips-probe' || inputs.task == 'xbox-clip-download-test')
         uses: actions/upload-artifact@v4
         with:
           name: xbox-clips-probe

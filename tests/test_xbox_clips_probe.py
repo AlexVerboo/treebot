@@ -25,3 +25,13 @@ def test_items_from_known_shapes():
     assert probe.items_from({"screenshots": [2]}) == [2]
     assert probe.items_from({"values": [3]}) == [3]
     assert probe.items_from(None) == []
+
+
+def test_download_uri_shapes():
+    raw = {"gameClipUris": [{"uri": "https://x/manifest", "uriType": "SmoothStreaming"},
+                            {"uri": "https://x/clip.mp4", "uriType": "Download", "expiration": "E"}]}
+    assert probe.download_uri(raw) == ("https://x/clip.mp4", "E")
+    raw = {"contentLocators": [{"locatorType": "Thumbnail_Small", "uri": "t"},
+                               {"locatorType": "Download", "uri": "d", "expiration": "E2"}]}
+    assert probe.download_uri(raw) == ("d", "E2")
+    assert probe.download_uri({}) == (None, None)

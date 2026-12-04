@@ -34,6 +34,7 @@ CLIPS_URL = "https://gameclipsmetadata.xboxlive.com/users/xuid({xuid})/clips"
 SHOTS_URL = "https://screenshotsmetadata.xboxlive.com/users/xuid({xuid})/screenshots"
 MEDIAHUB = "https://mediahub.xboxlive.com/{kind}/search"
 MAX_ITEMS = 100
+_URIS = {}  # clip id -> (download uri, expiration); memory only, never written
 
 
 def log(msg):
@@ -74,7 +75,19 @@ def capture_item(raw, kind):
         "state": raw.get("state"),
         "has_download": bool(raw.get("gameClipUris") or raw.get("screenshotUris")
                              or raw.get("contentLocators")),
+        "size": raw.get("fileSize") or None,
     }
+
+
+def download_uri(raw):
+    """(uri, expiration) of the clip's mp4 in any response shape, or (None, None)."""
+    for u in raw.get("gameClipUris") or []:
+        if (u.get("uriType") or "").lower() == "download" or str(u.get("uri", "")).endswith(".mp4"):
+            return u.get("uri"), u.get("expiration")
+    for loc in raw.get("contentLocators") or []:
+        if (loc.get("locatorType") or "").lower() == "download":
+            return loc.get("uri"), loc.get("expiration")
+    return None, None
 
 
 def items_from(payload):
@@ -125,8 +138,50 @@ async def captures_for(session, auth, xuid):
             c = capture_item(item, kind)
             key = (kind, c["id"] or f"{c['recorded']}-{c['title']}")
             found.setdefault(key, c)  # the same capture can come from two endpoints
+            uri, exp = download_uri(item)
+            if uri and kind == "clip":
+                _URIS.setdefault(c["id"], (uri, exp))
     items = sorted(found.values(), key=lambda c: c["recorded"] or "", reverse=True)
     return items, statuses
+
+
+# ==============================
+# Download test (only the bot account's own clips)
+# ==============================
+async def download_test(session, clip, path="clip_test.mp4"):
+    """Downloads one clip to the runner, inspects it with ffprobe and deletes it."""
+    import shutil
+    import subprocess
+    uri, exp = _URIS.get(clip["id"], (None, None))
+    out = {"clip_id": clip["id"], "recorded": clip["recorded"], "title": clip["title"],
+           "listed_size": clip.get("size"), "uri_expiration": exp, "ok": False}
+    if not uri:
+        out["error"] = "no download URI in the listing"
+        return out
+    try:
+        async with session.get(uri) as r:
+            out["http"] = r.status
+            out["content_type"] = r.headers.get("Content-Type")
+            if r.status != 200:
+                return out
+            size = 0
+            with open(path, "wb") as fh:
+                async for chunk in r.content.iter_chunked(1 << 16):
+                    fh.write(chunk)
+                    size += len(chunk)
+        out["downloaded_bytes"] = size
+        if shutil.which("ffprobe"):
+            res = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                                  "format=duration,format_name:stream=codec_name,width,height",
+                                  "-of", "json", path], capture_output=True, text=True, timeout=60)
+            out["ffprobe"] = json.loads(res.stdout or "{}")
+        out["ok"] = size > 0
+    except Exception as e:  # noqa: BLE001
+        out["error"] = f"{type(e).__name__}: {e}"[:200]
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+    return out
 
 
 # ==============================
@@ -199,6 +254,9 @@ def md_report(rep):
             m = c["where"]["match"]
             lines.append(f"| {gt} | {c['kind']} | {c['recorded'][:19]} | {c['title']} | "
                          f"{c['where']['night']} | {m['map']} · {m['mode']} | {', '.join(m['trees'])} |")
+    if rep.get("download_test"):
+        lines += ["", "## Download test (bot account's own clip, deleted after the check)", "",
+                  "```json", json.dumps(rep["download_test"], indent=1, default=str), "```"]
     return "\n".join(lines) + "\n"
 
 
@@ -228,6 +286,11 @@ async def main(args):
                 rep["players"].append({"gamertag": gamertag, "xuid": str(xuid),
                                        "endpoints": statuses, "captures": items})
                 log(f"{gamertag}: {len(items)} captures · {statuses}")
+                if args.download_test and gamertag.lower() == (player.gamertag or "").lower():
+                    clip = next((c for c in items if c["kind"] == "clip" and c["id"] in _URIS), None)
+                    rep["download_test"] = (await download_test(session, clip) if clip
+                                            else {"ok": False, "error": "no own clip with a download URI"})
+                    log(f"download test: {rep['download_test']}")
                 await asyncio.sleep(0.5)
 
     allc = [c for p in rep["players"] for c in p["captures"]]
@@ -255,6 +318,9 @@ def parse_args(argv):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--gamertags", default="", help="comma separated; empty = every active Tree")
     p.add_argument("--out", default="xbox_clips_probe.json")
+    p.add_argument("--download-test", action="store_true",
+                   help="download ONE clip of the bot's own account (never other Trees'), "
+                        "check it with ffprobe and delete it; the file is never kept")
     return p.parse_args(argv)
 
 
