@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% include "_head.html" %}
 <title>Trees Roots · Trees in Space</title>
-<meta name="description" content="The story of Trees in Space in Halo Infinite: every year, when each Tree joined and our milestones.">
+<meta name="description" content="The story of Trees in Space, from Halo 5 to Halo Infinite: every year, when each Tree joined and our milestones.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -116,6 +116,43 @@ td a:hover { color: var(--leaf); }
 .error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
 .empty { color: var(--muted); margin: 0; }
 footer { color: var(--muted); font-size: 13px; }
+/* Chapters (Halo 5 era, then Infinite) */
+.chapter { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 18px; }
+.chapter > small { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: .12em; color: var(--bark); }
+.chapter h2 { font-size: 28px; }
+.x { color: var(--gold); }
+.arrivals { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--bark); display: grid; gap: 10px; }
+.arrivals > li { position: relative; }
+.arrivals > li::before { content: ""; position: absolute; left: -25px; top: 14px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--sky); border: 2px solid var(--gold); }
+.arrivals details { background: color-mix(in srgb, var(--panel) 60%, transparent); border: 1px solid var(--line); border-radius: 10px; }
+.arrivals summary { display: flex; align-items: center; gap: 12px; padding: 6px 10px; cursor: pointer; list-style: none; }
+.arrivals summary::-webkit-details-marker { display: none; }
+.arrivals summary:hover { border-color: var(--gold); }
+.arrivals .when { font: 600 13px var(--font-display); color: var(--muted); min-width: 92px; font-variant-numeric: tabular-nums; }
+.arrivals .who { display: grid; font-weight: 600; flex: 1; min-width: 0; }
+.arrivals .who small { color: var(--muted); font-weight: 400; }
+.arrivals .who a { text-decoration: none; }
+.arrivals .who a:hover { color: var(--leaf) !important; }
+@media (max-width: 560px) {
+  .arrivals summary { flex-wrap: wrap; row-gap: 2px; }
+  .arrivals .when { min-width: 0; width: 100%; font-size: 12px; }
+}
+.arrivals .chev { margin-left: auto; color: var(--muted); transition: transform .15s; }
+.arrivals details[open] .chev { transform: rotate(180deg); }
+.games { list-style: none; margin: 0; padding: 4px 12px 10px; display: grid; gap: 4px; font-size: 14px; }
+.games li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+.games .res { font: 700 13px var(--font-display); }
+.games small { grid-column: 1 / -1; color: var(--muted); }
+.games .more { display: block; border: 0; color: var(--muted); }
+.badge { font: 600 11px var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--gold);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); border-radius: 99px; padding: 1px 8px; white-space: nowrap; }
+.bridge { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.bridge p { margin: 0; color: var(--muted); }
+.bridge ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bridge li a { color: var(--text); text-decoration: none; font-weight: 600; }
+.bridge li a:hover { color: var(--leaf); }
+.bridge li small { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -123,13 +160,38 @@ footer { color: var(--muted); font-size: 13px; }
 <main class="wrap">
   <header class="hero">
     <h1>Trees <span>Roots</span></h1>
-    <p class="sub" id="sub">The story of Trees in Space in Halo Infinite. We came from Halo 5; this is everything since.</p>
+    <p class="sub" id="sub">The story of Trees in Space, from Halo 5 to Halo Infinite.</p>
     <p class="note" id="note" hidden></p>
     <div class="tiles" id="tiles"></div>
   </header>
   {% if error %}
   <div class="error"><p>{{ error }}</p></div>
   {% else %}
+  <div id="h5" hidden>
+  <header class="chapter"><small>Chapter 1</small><h2>Halo 5 era</h2>
+    <p class="sub" id="h5-sub">Where Trees in Space began.</p>
+    <div class="tiles" id="h5-tiles"></div>
+  </header>
+  <section style="margin-top:28px">
+    <h2>Year by year</h2>
+    <p class="sub">Days with group games (2+ Halo 5 Trees in the same match), the record and each month shaded by days played. <span class="x">🕵️ Infiltrations</span> = Trees on both teams: some of us sneaked onto the enemy side; they stay out of the record. Click a month to open its first day.</p>
+    <div class="years" id="h5-years"></div>
+  </section>
+  <section style="margin-top:28px">
+    <h2>When each Tree arrived</h2>
+    <p class="sub">Approximately: the first stretch of sustained play with the Trees already there (~ = calculated). Open one to see the games of that day.</p>
+    <div class="panel"><ol class="arrivals" id="h5-arrivals"></ol></div>
+  </section>
+  <section style="margin-top:28px">
+    <h2>Into Infinite</h2>
+    <div class="bridge">
+      <div class="panel"><h3 id="h5-from-title">Came from Halo 5</h3><p id="h5-from"></p></div>
+      <div class="panel"><h3>Joined in Infinite</h3><ul id="h5-joined"></ul></div>
+    </div>
+  </section>
+  </div>
+
+  <header class="chapter" id="inf-chapter"><small id="inf-kicker">Chapter 2</small><h2>Halo Infinite era</h2></header>
   <section>
     <h2>Year by year</h2>
     <p class="sub">Nights with group games, the record and each month shaded by nights played. Click a month to open it in the calendar.</p>
@@ -180,9 +242,69 @@ function pic(gt, url) {
 }
 const rec = r => `<span class="w">${r.wins}W</span>-<span class="l">${r.losses}L</span>` + (r.ties ? `-<span class="t">${r.ties}T</span>` : "");
 
+const RES = {W: ["W", "w"], L: ["L", "l"], T: ["T", "t"], X: ["🕵️", "x"]};
+const recX = r => rec(r) + (r.infiltrations ? ` · <span class="x">🕵️ ${num(r.infiltrations)}</span>` : "");
+function gamesList(games, more, dayIso) {
+  return `<ul class="games">${games.map(g => {
+    const [txt, cls] = RES[g.result] || ["–", "t"];
+    return `<li><span>${esc(g.map)} · ${esc(g.mode)}</span><span class="res ${cls}" title="${g.result === "X" ? "Infiltration: Trees on both teams" : ""}">${txt}</span><small>${g.trees.map(esc).join(", ")}</small></li>`;
+  }).join("")}<li class="more"><a href="/roots/h5/${dayIso}">${more > games.length ? `All ${num(more)} games of the day →` : "The whole day →"}</a></li></ul>`;
+}
+
+function halo5Chapter(H) {
+  $("h5").hidden = false;
+  $("sub").textContent = `The story of Trees in Space, from Halo 5 (${fmt(H.first_day)}) to Halo Infinite.`;
+  $("h5-sub").textContent = `Where Trees in Space began: ${fmt(H.first_day)} → ${fmt(H.last_day)}.`;
+  $("h5-tiles").innerHTML = [
+    [num(H.years_played), "years played"], [num(H.days), "days with group games"],
+    [num(H.games), "group games"], [H.win_pct == null ? "—" : H.win_pct + "%", "games won"],
+    [num(H.infiltrations), "🕵️ infiltrations"],
+  ].map(([b, s]) => `<div class="tile"><b>${b}</b><small>${s}</small></div>`).join("");
+
+  $("h5-years").innerHTML = H.years.slice().reverse().map(y => `
+    <div class="yr">
+      <div class="y">${y.year}</div>
+      <div class="nums"><b>${num(y.days)}</b> days · <b>${num(y.games)}</b> games<br>${y.games ? recX(y) + (y.win_pct == null ? "" : ` · ${y.win_pct}% won`) : "No group games"}</div>
+      <div class="strip">${y.months.map((m, i) => {
+        const label = `${m.month}: ${m.days} day${m.days === 1 ? "" : "s"} with group games`;
+        return m.days ? `<a class="l${m.level}" href="/roots/h5/${m.first_day}" title="${label}" aria-label="${label}">${MON[i]}</a>`
+                      : `<span title="${label}">${MON[i]}</span>`;
+      }).join("")}</div>
+    </div>`).join("");
+
+  const groups = [];
+  for (const a of H.arrivals) {
+    const last = groups[groups.length - 1];
+    if (last && last.day === a.tree_since) last.people.push(a); else groups.push({day: a.tree_since, people: [a]});
+  }
+  $("h5-arrivals").innerHTML = groups.map(g => {
+    const a0 = g.people[0];
+    const when = a0.since_launch ? "Launch" : (a0.approx ? "~" : "") + day(g.day).toLocaleDateString("en-US", {month: "short", year: "numeric"});
+    const who = g.people.map(a => `<a href="${player(a.gamertag)}" style="color:inherit">${esc(a.gamertag)}</a>`).join(", ");
+    const shown = g.people.reduce((best, a) => a.games.length > best.games.length ? a : best, a0);
+    return `<li><details><summary><span class="when">${esc(when)}</span>${g.people.length === 1 ? pic(a0.gamertag, a0.gamerpic) : ""}
+      <span class="who"><span>${who}</span><small>${fmt(g.day)}${a0.since_launch ? ' · <span class="badge">since launch</span>' : ""} · ${num(shown.day_games)} group game${shown.day_games === 1 ? "" : "s"} that day</small></span>
+      <span class="chev" aria-hidden="true">▾</span></summary>
+      ${shown.games.length ? gamesList(shown.games, shown.day_games, g.day) : `<p class="empty" style="padding:0 12px 10px">No group games stored for that day.</p>`}
+    </details></li>`;
+  }).join("") || `<li class="empty">No Halo 5 Trees yet.</li>`;
+
+  const B = H.bridge;
+  $("h5-from-title").textContent = `Came from Halo 5 · ${B.from_h5.length} Trees`;
+  $("h5-from").innerHTML = B.from_h5.map(g => `<a href="${player(g)}" style="color:var(--text);text-decoration:none">${esc(g)}</a>`).join(" · ");
+  $("h5-joined").innerHTML = B.joined_infinite.map(j => `<li><a href="${player(j.gamertag)}">${esc(j.gamertag)}</a>
+    <small>· ${j.approx ? "~" : ""}${day(j.tree_since).toLocaleDateString("en-US", {month: "short", year: "numeric"})}${j.had_h5 ? ` · had played with Trees in Halo 5 (${j.first_h5.slice(0, 4)})` : ""}</small></li>`).join("")
+    || `<li class="empty">Everyone came from Halo 5.</li>`;
+}
+
 if (DATA) {
   const D = DATA;
   if (D.first_night) $("sub").textContent = `The story of Trees in Space in Halo Infinite, since ${fmt(D.first_night)}. We came from Halo 5; this is everything since.`;
+  if (D.halo5 && D.halo5.games) {
+    halo5Chapter(D.halo5);
+    $("inf-chapter").append($("note"), $("tiles"));   // the hero tiles are Infinite's: chapter 2
+  }
+  else $("inf-chapter").hidden = true;
   const P = D.progress || {};
   if (P.complete === false) {
     $("note").textContent = `⏳ Still digging: history loaded back to ${P.loaded_from ? fmt(P.loaded_from) : "—"}` +

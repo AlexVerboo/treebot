@@ -1439,6 +1439,39 @@ def tree_since_of(xuid):
             "first_h5": iso(row[3]), "first_inf": iso(row[4])}
 
 
+def roots_trees():
+    """Active members for Trees Roots: [{xuid, gamertag, tree_since, tree_era, source, first_h5}]
+    (xuid as str). Before migration 014 the tree_* fields are None."""
+    with connection() as conn:
+        try:
+            with conn.transaction():
+                rows = conn.execute(
+                    "SELECT xuid, gamertag, tree_since, tree_era, tree_since_source, "
+                    "first_h5_with_tree FROM players WHERE active").fetchall()
+        except Exception:
+            rows = [(x, gt, None, None, None, None) for x, gt in conn.execute(
+                "SELECT xuid, gamertag FROM players WHERE active").fetchall()]
+    return [{"xuid": str(r[0]), "gamertag": r[1], "tree_since": r[2], "tree_era": r[3],
+             "source": r[4], "first_h5": r[5]} for r in rows]
+
+
+def roots_h5_games(day=None):
+    """Halo 5 group games: 2+ active Trees of the Halo 5 era in the same match, oldest first
+    (one day with `day`). [{match_id, day, variant, base, mode, players: [(xuid str, result)]}]"""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT m.match_id, m.day, m.map_variant_id, m.map_id, m.mode_id, "
+            "array_agg(mp.xuid ORDER BY mp.xuid), array_agg(mp.result ORDER BY mp.xuid) "
+            "FROM h5_match_players mp "
+            "JOIN players p ON p.xuid = mp.xuid AND p.active AND p.tree_era = 'Halo 5' "
+            "JOIN h5_matches m ON m.match_id = mp.match_id "
+            "WHERE (%s::date IS NULL OR m.day = %s::date) "
+            "GROUP BY m.match_id HAVING count(*) >= 2 ORDER BY m.day, m.match_id",
+            (day, day)).fetchall()
+    return [{"match_id": str(r[0]), "day": r[1], "variant": r[2], "base": r[3], "mode": r[4],
+             "players": list(zip((str(x) for x in r[5]), r[6]))} for r in rows]
+
+
 def h5_image(xuid, kind):
     """The stored PNG bytes ('spartan' or 'emblem') or None."""
     col = {"spartan": "spartan_png", "emblem": "emblem_png"}[kind]

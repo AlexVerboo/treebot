@@ -2,6 +2,14 @@
 
 ## 2.0.0 (in development)
 
+### Trees Roots: the Halo 5 era (4 Dec 2026)
+- **`/roots` starts in Halo 5.** Chapter 1, "Halo 5 era", comes before Infinite (now chapter 2, with the all-time tiles moved under it): first day, years played, days with group games, group games, win % and infiltrations; year by year 2015–2022 with the 12-month strip shaded by days played (a month opens its first day).
+- **Group game** = 2+ current Trees of the Halo 5 era (`tree_era = 'Halo 5'`) in the same match, by day (Halo 5 gives no time). Halo 5 gives no teams, so the result comes from the Trees; **🕵️ infiltration** = Trees won and lost the same match (some of us on the enemy team, on purpose): counted on its own, kept out of the W-L record.
+- **When each Tree arrived:** only Halo 5-era Trees, at their approximate Tree since (`~Jun 2021`; "since launch" for 27 Oct – 3 Nov 2015). Each entry opens the group games of that day (map, mode, result, Trees).
+- **Into Infinite:** who came from Halo 5 and who joined in Infinite, with "had played with Trees in Halo 5 (2016)" when they had.
+- **`/roots/h5/<date>`** (and `/api/roots/h5/<date>`): one Halo 5 day: record, infiltrations, who played and every group game; "X became a Tree around this day".
+- [`roots_h5.py`](roots_h5.py); the chapter is stored in `site_snapshots['roots_h5']` after every Tree since refresh and the `tree-since` task (the site never calls the Halo 5 API); day pages are read live and cached 10 minutes. `db.roots_h5_games()`, `db.roots_trees()`.
+
 ### Tree since, stored and shown (4 Dec 2026)
 - **Rule B** of the report (30-day window, 3 group days, 2 different Trees) is now the group's "Tree since", chosen after the 4 Dec report: ElPrimoJorge joins in Infinite (Apr 2023) and Hidan MX late in Halo 5 (Jun 2021), as expected; 20 Halo 5 Trees and 6 Infinite ones. Fix: nobody joins before their own first group game (founders who arrived a few days after launch, like Kaboose416, get their first game instead of 27 Oct).
 - Migration **`014_tree_since`**: `players.tree_since`, `tree_era` (Halo 5 / Infinite), `tree_since_source` (calculated / manual), `tree_since_calc`, `first_h5_with_tree`, `first_inf_with_tree`, `tree_since_at`.

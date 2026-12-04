@@ -29,6 +29,7 @@ import player_page
 import sheets
 import roles
 import roots
+import roots_h5
 import scheduler
 import search
 import shenanigans
@@ -640,6 +641,21 @@ def api_roots():
     data, status = roots.page_data()
     if data is None:
         return jsonify({"error": _ROOTS_ERRORS[status]}), status
+    return jsonify(data)
+
+
+@app.route("/roots/h5/<day>", methods=['GET'])
+def roots_h5_day_view(day):
+    data, status = roots_h5.day_data(day)
+    return render_template("roots_h5_day.html", data_json=_json_for_page(data), day=day,
+                           error=roots_h5.ERRORS.get(status, "")), status
+
+
+@app.route("/api/roots/h5/<day>", methods=['GET'])
+def api_roots_h5_day(day):
+    data, status = roots_h5.day_data(day)
+    if data is None:
+        return jsonify({"error": roots_h5.ERRORS[status]}), status
     return jsonify(data)
 
 
