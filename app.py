@@ -33,6 +33,7 @@ import scheduler
 import search
 import shenanigans
 import snakemagic
+import soundboard
 
 # ==============================
 # CONFIGURACIÓN DEL BOT
@@ -673,6 +674,27 @@ def api_clips():
     if data is None:
         return jsonify({"error": _CLIPS_ERRORS[status]}), status
     return jsonify(data)
+
+
+# ===== Soundboard: every announcer clip of the group (soundboard.py) =====
+def _soundboard_data():
+    pics = {}
+    if db.enabled():
+        try:
+            pics = db.gamerpics()
+        except Exception as e:   # the board works without pictures
+            log(f"soundboard: gamerpics unavailable: {e}")
+    return soundboard.page_data(url_for, pics)
+
+
+@app.route("/soundboard", methods=['GET'])
+def soundboard_view():
+    return render_template("soundboard.html", data_json=_json_for_page(_soundboard_data()))
+
+
+@app.route("/api/soundboard", methods=['GET'])
+def api_soundboard():
+    return jsonify(_soundboard_data())
 
 
 # ===== Halo 5 archive: where it all began (snapshot only; never calls the Halo 5 API) =====
