@@ -2,6 +2,14 @@
 
 ## 2.0.0 (in development)
 
+### Gallery: clips and captures of the nights (4 Dec 2026)
+- **`/media`** (and `/api/media`) replaces `/clips` (301 redirect with the same filters; `/api/clips` still answers). Filters by **game**, Tree, **tag**, **type** (clips / captures) and month, kept in the URL (`?game=halo-5`, `?tag=clutch`, `?type=image`). Cards show the game badge, `#tags`, public notes and who uploaded it; images open in a full-size viewer and videos hosted outside YouTube play in a `<video>` tag (both ready for the next PRs).
+- Migration **`013_media`**: `media` (one table for YouTube videos, images and videos: kind, source, status, night/game with locks, upload and confirmation fields), `games` (fixed list: Halo Infinite, Halo MCC, Halo 5, with aliases), `tags` / `media_tags`, `media_players` (with origin: text, mention, portal, night) and `moments` (several POVs of the same play). The 012 clips and their players are copied; `clips` / `clip_players` stay untouched and will be dropped later.
+- Feed sync: `#hashtags` in the title or description become tags; "Halo 5" / "MCC" / "colección Jefe Maestro" set the game, otherwise a video linked to a night of group games is Halo Infinite. A night or game set by a person (`night_locked`, `game_locked`) is never changed by the relink.
+- Recap line now points to `/media` and counts captures apart ("🎬 2 new clips · 📸 3 new captures → …/media").
+- **`/privacy`** and **`/terms`** (English and Spanish), linked in the footer of every page: what data the site and bot use, YouTube API Services (links to the YouTube Terms of Service and Google Privacy Policy, how to revoke access), retention, admins as contact. Optional `CONTACT_EMAIL`.
+- Plan and decisions: `treebot-plan-galeria.md` and `treebot-galeria-cero-esfuerzo.md` in the project.
+
 ### Members audit and full history for new members (3 Dec 2026)
 - **Why:** a member written wrong in the sheet ("cam608" for **cam 680**) resolved to someone else's Xbox account. The bot stored a stranger's games, the real Cam showed up in `/wingmen` as an ally and had no "Tree since" in `/halo5`.
 - Database workflow: **`members-audit`** (read only, [`members_audit.py`](members_audit.py)). Per member: sheet gamertags Xbox does not find, the gamertag Xbox has now for the stored XUID (renamed?), Infinite games and group games (2+ members on the same team), Halo 5 games and group games, whether each full history is complete. Members with no or very few Infinite group games (`AUDIT_FEW_GROUP_GAMES`, default 5) are marked to check, with the allies from Wingmen whose name is similar (same letters or a close spelling): the likely real account. The report is in the job summary; nothing is changed.

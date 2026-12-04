@@ -1547,38 +1547,43 @@ def update_shenanigans_fields(match, rivals):
 
 
 # ==============================
-# Clips (/clips; migration 012; clips.py)
+# Gallery (/media; migration 013; clips.py, media.py). YouTube feed videos are rows of kind
+# 'youtube' / source 'feed'; only status 'approved' is public.
 # ==============================
 CLIP_COLS = ("video_id", "title", "description", "published_at", "thumbnail_url")
+_FEED = "kind = 'youtube' AND source = 'feed'"
 
 
 def save_clips(rows):
     """Upserts the videos of the feed (dicts with CLIP_COLS). A video that is back in the feed is
-    shown again (hidden = false). Returns the video ids that were not stored before."""
+    shown again (hidden -> approved). Returns the video ids that were not stored before."""
     if not rows:
         return []
     with connection() as conn, conn.transaction():
-        known = {r[0] for r in conn.execute("SELECT video_id FROM clips WHERE video_id = ANY(%s)",
+        known = {r[0] for r in conn.execute("SELECT video_id FROM media WHERE video_id = ANY(%s)",
                                             ([r["video_id"] for r in rows],)).fetchall()}
         for r in rows:
             conn.execute(
-                f"INSERT INTO clips ({', '.join(CLIP_COLS)}) VALUES (%s, %s, %s, %s, %s) "
+                "INSERT INTO media (kind, source, video_id, title, description, published_at, "
+                "thumbnail_url) VALUES ('youtube', 'feed', %s, %s, %s, %s, %s) "
                 "ON CONFLICT (video_id) DO UPDATE SET title = EXCLUDED.title, "
                 "description = EXCLUDED.description, published_at = EXCLUDED.published_at, "
-                "thumbnail_url = EXCLUDED.thumbnail_url, hidden = false, updated_at = now() "
-                "WHERE (clips.title, clips.description, clips.published_at, clips.thumbnail_url, "
-                "clips.hidden) IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.description, "
+                "thumbnail_url = EXCLUDED.thumbnail_url, "
+                "status = CASE WHEN media.status = 'hidden' THEN 'approved' ELSE media.status END, "
+                "updated_at = now() "
+                "WHERE (media.title, media.description, media.published_at, media.thumbnail_url, "
+                "media.status = 'hidden') IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.description, "
                 "EXCLUDED.published_at, EXCLUDED.thumbnail_url, false)",
                 tuple(r.get(c) for c in CLIP_COLS))
     return [r["video_id"] for r in rows if r["video_id"] not in known]
 
 
 def hide_clips_missing(present_ids, newer_than):
-    """Hides stored clips that are not in the feed although they are at least as new as its oldest
-    entry (made private or deleted on YouTube). newer_than None = the feed is complete (fewer than
-    15 videos): every stored clip missing from it is hidden. Returns how many were hidden."""
-    sql = "UPDATE clips SET hidden = true, updated_at = now() WHERE NOT hidden " \
-          "AND NOT (video_id = ANY(%s))"
+    """Hides stored feed videos that are not in the feed although they are at least as new as its
+    oldest entry (made private or deleted on YouTube). newer_than None = the feed is complete
+    (fewer than 15 videos): every stored feed video missing from it is hidden. Returns how many."""
+    sql = (f"UPDATE media SET status = 'hidden', updated_at = now() WHERE {_FEED} "
+           "AND status = 'approved' AND NOT (video_id = ANY(%s))")
     params = [list(present_ids)]
     if newer_than is not None:
         sql += " AND published_at >= %s"
@@ -1588,14 +1593,20 @@ def hide_clips_missing(present_ids, newer_than):
 
 
 def clip_texts():
-    """[(video_id, title, description, published_at, night_date, [xuid...])] of every clip."""
+    """Feed videos for the relink: [(video_id, title, description, published_at, night_date,
+    [xuid... from the text], night_locked, game, game_locked, [tag slugs from the text])]."""
     with connection() as conn:
         rows = conn.execute(
-            "SELECT c.video_id, c.title, c.description, c.published_at, c.night_date, "
-            "COALESCE(array_agg(cp.xuid) FILTER (WHERE cp.xuid IS NOT NULL), '{}') "
-            "FROM clips c LEFT JOIN clip_players cp USING (video_id) "
-            "GROUP BY c.video_id ORDER BY c.published_at").fetchall()
-    return [(r[0], r[1], r[2], r[3], r[4], sorted(int(x) for x in r[5])) for r in rows]
+            "SELECT m.video_id, m.title, m.description, m.published_at, m.night_date, "
+            "COALESCE((SELECT array_agg(xuid) FROM media_players mp "
+            "          WHERE mp.media_id = m.id AND mp.origin IN ('text', 'night')), '{}'), "
+            "m.night_locked, m.game, m.game_locked, "
+            "COALESCE((SELECT array_agg(t.slug ORDER BY t.slug) FROM media_tags mt "
+            "          JOIN tags t ON t.id = mt.tag_id "
+            "          WHERE mt.media_id = m.id AND mt.added_by IS NULL), '{}') "
+            f"FROM media m WHERE {_FEED} ORDER BY m.published_at").fetchall()
+    return [(r[0], r[1], r[2], r[3], r[4], sorted(int(x) for x in r[5]), r[6], r[7], r[8],
+             list(r[9])) for r in rows]
 
 
 def player_names():
@@ -1605,77 +1616,134 @@ def player_names():
                             "ORDER BY active DESC, length(gamertag) DESC").fetchall()
 
 
-def save_clip_links(links):
-    """links: {video_id: (night_date | None, [xuid...])}: only what changed is passed."""
+def games():
+    """[{slug, name, name_es, short, aliases}] in display order."""
+    with connection() as conn:
+        rows = conn.execute("SELECT slug, name, name_es, short, aliases FROM games "
+                            "ORDER BY position").fetchall()
+    return [{"slug": r[0], "name": r[1], "name_es": r[2], "short": r[3], "aliases": list(r[4])}
+            for r in rows]
+
+
+def _tag_ids(conn, tags):
+    """{slug: id} for [(slug, name)], creating the missing tags."""
+    out = {}
+    for slug, name in tags:
+        row = conn.execute("INSERT INTO tags (slug, name) VALUES (%s, %s) "
+                           "ON CONFLICT (slug) DO UPDATE SET slug = EXCLUDED.slug RETURNING id",
+                           (slug, name)).fetchone()
+        out[slug] = row[0]
+    return out
+
+
+def save_media_links(links):
+    """links: {video_id: {"night": date|None, "players": [xuid], "game": slug|None (optional),
+    "tags": [(slug, name)] (optional)}} for feed videos; only what changed is passed. Never touches
+    a locked night/game, people's @mentions/portal picks, or tags a person added."""
     if not links:
         return
     with connection() as conn, conn.transaction():
-        for vid, (night, xuids) in links.items():
-            conn.execute("UPDATE clips SET night_date = %s, updated_at = now() "
-                         "WHERE video_id = %s AND night_date IS DISTINCT FROM %s",
-                         (night, vid, night))
-            conn.execute("DELETE FROM clip_players WHERE video_id = %s", (vid,))
-            for x in xuids:
-                conn.execute("INSERT INTO clip_players (video_id, xuid) VALUES (%s, %s) "
-                             "ON CONFLICT DO NOTHING", (vid, int(x)))
+        for vid, ch in links.items():
+            row = conn.execute("SELECT id FROM media WHERE video_id = %s", (vid,)).fetchone()
+            if not row:
+                continue
+            mid = row[0]
+            conn.execute("UPDATE media SET night_date = %s, updated_at = now() "
+                         "WHERE id = %s AND NOT night_locked AND night_date IS DISTINCT FROM %s",
+                         (ch.get("night"), mid, ch.get("night")))
+            if "game" in ch:
+                conn.execute("UPDATE media SET game = %s, updated_at = now() "
+                             "WHERE id = %s AND NOT game_locked AND game IS DISTINCT FROM %s",
+                             (ch["game"], mid, ch["game"]))
+            conn.execute("DELETE FROM media_players WHERE media_id = %s AND origin IN ('text', 'night')",
+                         (mid,))
+            for x in ch.get("players", []):
+                conn.execute("INSERT INTO media_players (media_id, xuid, origin) VALUES (%s, %s, 'text') "
+                             "ON CONFLICT DO NOTHING", (mid, int(x)))
+            if "tags" in ch:
+                conn.execute("DELETE FROM media_tags WHERE media_id = %s AND added_by IS NULL", (mid,))
+                for tid in _tag_ids(conn, ch["tags"]).values():
+                    conn.execute("INSERT INTO media_tags (media_id, tag_id) VALUES (%s, %s) "
+                                 "ON CONFLICT DO NOTHING", (mid, tid))
 
 
-_CLIP_SELECT = """
-    SELECT c.video_id, c.title, c.description, c.published_at, c.thumbnail_url, c.night_date,
-           COALESCE(json_agg(json_build_object('gamertag', p.gamertag, 'gamerpic', p.gamerpic)
-                             ORDER BY lower(p.gamertag)) FILTER (WHERE p.xuid IS NOT NULL),
-                    '[]'::json)
-    FROM clips c
-    LEFT JOIN clip_players cp USING (video_id)
-    LEFT JOIN players p ON p.xuid = cp.xuid
+def save_clip_links(links):
+    """links: {video_id: (night_date | None, [xuid...])} (kept for the older callers)."""
+    save_media_links({vid: {"night": n, "players": x} for vid, (n, x) in (links or {}).items()})
+
+
+_MEDIA_SELECT = """
+    SELECT m.id, m.kind, m.source, m.video_id, m.title, m.description, m.published_at,
+           m.captured_at, m.thumbnail_url, m.night_date, m.game, m.r2_key, m.thumb_key,
+           m.source_url, m.preview_url, m.width, m.height, m.duration_s,
+           CASE WHEN m.notes_public THEN m.notes ELSE '' END, m.moment_id, m.pov_xuid, m.is_primary,
+           COALESCE((SELECT json_agg(json_build_object('gamertag', p.gamertag, 'gamerpic', p.gamerpic)
+                                     ORDER BY lower(p.gamertag))
+                     FROM media_players mp JOIN players p ON p.xuid = mp.xuid
+                     WHERE mp.media_id = m.id), '[]'::json),
+           COALESCE((SELECT json_agg(json_build_object('slug', t.slug, 'name', t.name)
+                                     ORDER BY t.slug)
+                     FROM media_tags mt JOIN tags t ON t.id = mt.tag_id
+                     WHERE mt.media_id = m.id), '[]'::json),
+           up.gamertag
+    FROM media m
+    LEFT JOIN players up ON up.xuid = m.uploaded_by
 """
+_MEDIA_KEYS = ("id", "kind", "source", "video_id", "title", "description", "published_at",
+               "captured_at", "thumbnail_url", "night_date", "game", "r2_key", "thumb_key",
+               "source_url", "preview_url", "width", "height", "duration_s", "notes",
+               "moment_id", "pov_xuid", "is_primary", "players", "tags", "uploaded_by")
 
 
-def _clip(r):
-    return {"video_id": r[0], "title": r[1], "description": r[2], "published_at": r[3],
-            "thumbnail_url": r[4], "night_date": r[5], "players": r[6]}
-
-
-def clips(xuid=None, night_date=None, limit=None):
-    """Visible clips, newest first, each with its tagged players [{gamertag, gamerpic}].
-    xuid / night_date filter to one player's / one night's clips."""
-    where, params = ["NOT c.hidden"], []
+def media_items(xuid=None, night_date=None, limit=None, kind=None):
+    """Public gallery items, newest first (by when it happened, else when it was published),
+    each with its players [{gamertag, gamerpic}] and tags [{slug, name}]."""
+    where, params = ["m.status = 'approved'"], []
     if xuid is not None:
-        where.append("c.video_id IN (SELECT video_id FROM clip_players WHERE xuid = %s)")
+        where.append("m.id IN (SELECT media_id FROM media_players WHERE xuid = %s)")
         params.append(int(xuid))
     if night_date is not None:
-        where.append("c.night_date = %s")
+        where.append("m.night_date = %s")
         params.append(night_date)
-    sql = (_CLIP_SELECT + " WHERE " + " AND ".join(where)
-           + " GROUP BY c.video_id ORDER BY c.published_at DESC")
+    if kind is not None:
+        where.append("m.kind = %s")
+        params.append(kind)
+    sql = (_MEDIA_SELECT + " WHERE " + " AND ".join(where)
+           + " ORDER BY coalesce(m.captured_at, m.published_at, m.added_at) DESC, m.id DESC")
     if limit:
         sql += " LIMIT %s"
         params.append(int(limit))
     with connection() as conn:
-        return [_clip(r) for r in conn.execute(sql, params).fetchall()]
+        return [dict(zip(_MEDIA_KEYS, r)) for r in conn.execute(sql, params).fetchall()]
+
+
+def clips(xuid=None, night_date=None, limit=None):
+    """Public gallery items (see media_items); the name stays for the older callers."""
+    return media_items(xuid=xuid, night_date=night_date, limit=limit)
 
 
 def clip_days(first, last):
-    """{night_date: clips} of the visible clips linked to a night in [first, last]."""
+    """{night_date: items} of the public items linked to a night in [first, last]."""
     with connection() as conn:
-        rows = conn.execute("SELECT night_date, count(*) FROM clips WHERE NOT hidden "
+        rows = conn.execute("SELECT night_date, count(*) FROM media WHERE status = 'approved' "
                             "AND night_date BETWEEN %s AND %s GROUP BY night_date",
                             (first, last)).fetchall()
     return {r[0]: r[1] for r in rows}
 
 
 def clips_pending():
-    """Visible clips not yet mentioned in a recap: [(video_id, title)] oldest first."""
+    """Public items not yet mentioned in a recap: [(id, title, kind)] oldest first."""
     with connection() as conn:
-        return conn.execute("SELECT video_id, title FROM clips WHERE NOT hidden "
-                            "AND announced_at IS NULL ORDER BY published_at").fetchall()
+        return conn.execute("SELECT id, title, kind FROM media WHERE status = 'approved' "
+                            "AND announced_at IS NULL "
+                            "ORDER BY coalesce(captured_at, published_at, added_at)").fetchall()
 
 
 def mark_clips_announced(added_before):
-    """Marks as announced the pending clips the bot had seen by `added_before`. Returns the count."""
+    """Marks as announced the pending items the bot had seen by `added_before`. Returns the count."""
     with connection() as conn, conn.transaction():
-        return conn.execute("UPDATE clips SET announced_at = now() WHERE announced_at IS NULL "
-                            "AND NOT hidden AND added_at <= %s", (added_before,)).rowcount
+        return conn.execute("UPDATE media SET announced_at = now() WHERE announced_at IS NULL "
+                            "AND status = 'approved' AND added_at <= %s", (added_before,)).rowcount
 
 
 # ==============================

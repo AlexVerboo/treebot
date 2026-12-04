@@ -131,7 +131,7 @@ footer { color: var(--muted); font-size: 13px; }
   </section>
 
   <section id="clips-sec" hidden>
-    <div class="head"><h2>🎬 Clips</h2><a class="note" id="clips-all" href="/clips">All their clips →</a></div>
+    <div class="head"><h2>🎬 Clips &amp; captures</h2><a class="note" id="clips-all" href="/media">All of them →</a></div>
     <div class="clip-grid" id="clips"></div>
   </section>
 
@@ -235,7 +235,7 @@ function render() {
   renderNights();
   if (DATA.clips && DATA.clips.length) {
     renderClips($("clips"), DATA.clips, {players: false});
-    $("clips-all").href = "/clips?player=" + encodeURIComponent(DATA.gamertag);
+    $("clips-all").href = "/media?player=" + encodeURIComponent(DATA.gamertag);
     $("clips-sec").hidden = false;
   }
 

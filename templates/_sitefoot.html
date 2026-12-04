@@ -6,6 +6,8 @@
     button that opens it. Inside the installed app the tile shares the site instead.
     Not a <footer>: several pages style `footer` themselves. -#}
 <style>
+.sf-legal { margin: 0; padding: 0 12px calc(10px + env(safe-area-inset-bottom)); text-align: center; font: 12px var(--font-body, system-ui, sans-serif); color: var(--muted, #8d9bb5); }
+.sf-legal a { color: inherit; }
 .sitefoot { border-top: 1px solid var(--line, #24324f); background: color-mix(in srgb, var(--panel, #131e33) 55%, transparent); margin-top: 8px; }
 /* Three tiles on one row, on every screen (most visitors are on a phone). */
 .sf-in { max-width: 1040px; margin: 0 auto; padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
@@ -83,6 +85,7 @@
       <span class="sf-tx"><b>Snake Magic</b><small>Comedy videos by a Tree ↗</small></span>
     </a>
   </div>
+  <p class="sf-legal"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs><pattern id="sfLogoPat" patternContentUnits="objectBoundingBox" width="1" height="1"><image href="{{ url_for('static', filename='icon-192.png') }}" width="1" height="1" preserveAspectRatio="none"/></pattern></defs>
