@@ -86,3 +86,54 @@ def test_a_one_off_guest_is_not_a_founder():
     got = ts.tree_since(ts.group_days(events), 30, 3, 1)
     assert got[A][0] == got[B][0] == day(2015, 10, 27)
     assert C not in got
+
+
+def test_founders_never_join_before_their_first_game():
+    """Kaboose416's case: a founder who first played with the group a few days after launch."""
+    events = (series(day(2015, 10, 27), 6, (A, B))
+              + series(day(2015, 11, 2), 4, (A, B, C)))
+    got = ts.tree_since(ts.group_days(events), 30, 3, 1)
+    assert got[A][0] == got[B][0] == day(2015, 10, 27)
+    assert got[C][0] == day(2015, 11, 2)
+    assert got[C][1]["founder"]
+
+
+def test_parse_override():
+    p = ts.parse_override
+    assert p("") is None and p("   ") is None and p(None) is None
+    assert p("2018-11-24") == day(2018, 11, 24)
+    assert p("2018-11") == day(2018, 11, 1) and p("2018") == day(2018, 1, 1)
+    assert p("24/11/2018") == day(2018, 11, 24)       # day first, like the sheet
+    assert p("11/24/2018") == day(2018, 11, 24)       # 24 cannot be a month
+    assert p("05/06/2018") == day(2018, 6, 5)
+    assert p("Nov 2018") == day(2018, 11, 1) and p("november 2018") == day(2018, 11, 1)
+    assert p("43428") == day(2018, 11, 24)            # Sheets serial number
+    assert p("soon") is None and p("2018-13-01") is None and p("Foo 2018") is None
+
+
+def test_compute_rule_b_and_manual_override():
+    events_h5 = (series(day(2015, 10, 27), 5, (A, B))
+                 + [(day(2016, 11, 24), [A, D])])
+    events_inf = series(day(2021, 11, 20), 5, (A, B, D))
+    rows = ts.compute(MEMBERS, events_h5, events_inf, overrides={B: day(2016, 3, 1)})
+    assert rows[A]["tree_since"] == day(2015, 10, 27) and rows[A]["tree_era"] == "Halo 5"
+    assert rows[A]["source"] == "calculated"
+    assert rows[D]["tree_since"] == day(2021, 11, 20) and rows[D]["tree_era"] == "Infinite"
+    assert rows[D]["first_h5"] == day(2016, 11, 24) and rows[D]["first_inf"] == day(2021, 11, 20)
+    assert rows[B]["tree_since"] == day(2016, 3, 1) and rows[B]["source"] == "manual"
+    assert rows[B]["calc"] == day(2015, 10, 27)                  # the rule is kept apart
+    assert rows[C]["tree_since"] is None and rows[C]["source"] is None
+
+
+def test_sheet_overrides(monkeypatch):
+    import sheets
+    monkeypatch.setattr(sheets, "tree_since_overrides",
+                        lambda: {"bravo": "Nov 2018", "Charlie": "someday", "Zulu": "2019"})
+    assert ts.sheet_overrides(MEMBERS) == {B: day(2018, 11, 1)}
+
+
+def test_refresh_never_raises(monkeypatch):
+    def boom():
+        raise RuntimeError("db down")
+    monkeypatch.setattr(ts, "save", boom)
+    assert ts.refresh(rebuild_halo5=False) is False

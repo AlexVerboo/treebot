@@ -1404,8 +1404,39 @@ def h5_archive():
         scan = conn.execute(
             "SELECT count(*), count(s.done_at) FROM players p LEFT JOIN h5_scan s "
             "ON s.xuid = p.xuid WHERE p.active").fetchone()
+        try:                                   # migration 014; before it, no "Tree since"
+            with conn.transaction():
+                tree = conn.execute("SELECT xuid, tree_since, tree_era, tree_since_source FROM players "
+                                    "WHERE active AND tree_since IS NOT NULL").fetchall()
+        except Exception:
+            tree = []
     return {"trees": trees, "span": span, "group_span": gspan, "years": years, "since": since,
-            "maps": maps, "modes": modes, "scan": scan}
+            "maps": maps, "modes": modes, "scan": scan, "tree": tree}
+
+
+def save_tree_since(rows):
+    """rows: tree_since.compute() -> {xuid: {...}}. Members not in rows are left as they are."""
+    with connection() as conn, conn.transaction():
+        for x, r in rows.items():
+            conn.execute(
+                "UPDATE players SET tree_since = %s, tree_era = %s, tree_since_source = %s, "
+                "tree_since_calc = %s, first_h5_with_tree = %s, first_inf_with_tree = %s, "
+                "tree_since_at = now() WHERE xuid = %s",
+                (r["tree_since"], r["tree_era"], r["source"], r["calc"], r["first_h5"],
+                 r["first_inf"], int(x)))
+
+
+def tree_since_of(xuid):
+    """{tree_since, tree_era, source, first_h5, first_inf} (dates as ISO strings or None)."""
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT tree_since, tree_era, tree_since_source, first_h5_with_tree, "
+            "first_inf_with_tree FROM players WHERE xuid = %s", (int(xuid),)).fetchone()
+    if not row:
+        return None
+    iso = lambda d: d.isoformat() if d else None
+    return {"tree_since": iso(row[0]), "tree_era": row[1], "source": row[2],
+            "first_h5": iso(row[3]), "first_inf": iso(row[4])}
 
 
 def h5_image(xuid, kind):

@@ -108,3 +108,15 @@ def test_club_69(database):
 
 def test_club_69_without_database():
     assert bot.club_69() == []
+
+
+def test_tree_since_override_column(monkeypatch):
+    rows = [["Gamertag", "GroupMe ID", "Tree since (override)"],
+            ["Hidan MX", "1", ""], ["Verlock", "2", "Nov 2018"]]
+    got = sheets.member_rows(rows)
+    assert got[0]["tree_since_override"] == "" and got[1]["tree_since_override"] == "Nov 2018"
+    monkeypatch.setattr(sheets, "_values", lambda *a, **k: rows)
+    assert sheets.tree_since_overrides() == {"Verlock": "Nov 2018"}
+    old = [["Gamertag", "GroupMe ID"], ["Hidan MX", "1"]]
+    monkeypatch.setattr(sheets, "_values", lambda *a, **k: old)
+    assert sheets.tree_since_overrides() == {}

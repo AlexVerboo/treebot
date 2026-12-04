@@ -118,6 +118,18 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = n => Number(n || 0).toLocaleString("en-US");
 const day = iso => iso ? new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "—";
+// "Tree since" = when they joined (tree_since.py, approximate unless set by hand); t.since = their
+// first Halo 5 game with another Tree, shown as a fun fact for those who joined in Infinite.
+function sinceLine(t) {
+  const together = t.games_together ? ` · ${num(t.games_together)} together` : "";
+  if (t.tree_since && t.tree_era === "Halo 5") {
+    const when = t.tree_since <= "2015-11-03" ? "launch" : (t.tree_since_manual ? "" : "~") + month(t.tree_since);
+    return `<span class="since">Tree since <b>${esc(when)}</b>${together}</span>`;
+  }
+  if (t.tree_since)
+    return `<span class="since">${t.since ? `Played with Trees since ${esc(t.since.slice(0, 4))} · ` : ""}Tree since <b>Infinite (${esc(t.tree_since.slice(0, 4))})</b>${together}</span>`;
+  return t.since ? `<span class="since">With Trees since <b>${esc(month(t.since))}</b>${together}</span>` : "";
+}
 const month = iso => iso ? new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", year: "numeric", timeZone: "UTC"}) : null;
 const silhouette = `<svg viewBox="0 0 56 100" aria-hidden="true"><path d="M28 6c8 0 13 6 13 14s-5 13-13 13-13-5-13-13S20 6 28 6Zm-17 32h34l6 30-8 2-3 30H16l-3-30-8-2 6-30Z" fill="#2a4c7d" stroke="#5fd8ff" stroke-opacity=".35"/></svg>`;
 
@@ -143,7 +155,7 @@ if (DATA) {
   $("trees").innerHTML = (D.trees || []).map(t => {
     const art = t.spartan ? `<img class="spartan" src="${esc(t.spartan)}" alt="" loading="lazy">` : silhouette;
     const emb = t.emblem ? `<img class="emb" src="${esc(t.emblem)}" alt="" loading="lazy">` : "";
-    const since = t.since ? `<span class="since">Tree since <b>${esc(month(t.since))}</b> · ${num(t.games_together)} together</span>` : "";
+    const since = sinceLine(t);
     return `<a class="card" href="${esc(t.player_url)}" aria-label="${esc(t.gamertag)}: Halo 5 Spartan, see their Infinite page">
       <div class="sp">${art}${emb}</div>
       <div class="info">

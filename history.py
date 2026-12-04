@@ -526,6 +526,8 @@ async def main(args):
                                    args.minutes)
         else:
             _, lines = await auto(client, members, args.minutes)
+    import tree_since
+    tree_since.refresh()            # newly read Infinite matches can move the join dates
     st = db.history_status()
     log(describe(st))
     for line in lines:
