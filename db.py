@@ -1676,3 +1676,63 @@ def mark_clips_announced(added_before):
     with connection() as conn, conn.transaction():
         return conn.execute("UPDATE clips SET announced_at = now() WHERE announced_at IS NULL "
                             "AND NOT hidden AND added_at <= %s", (added_before,)).rowcount
+
+
+# ==============================
+# Members audit and one member's full history (members_audit.py, member_history.py)
+# ==============================
+def members_audit_stats():
+    """One row per active member with what the database knows about them (never asks Halo):
+    Infinite rows and group games (2+ active members on the same team), the history scan,
+    Halo 5 rows and group games (2+ active members in the same match) and its scan.
+    [{xuid, gamertag, inf_games, inf_group, inf_last, scan_pages, scan_done, h5_games,
+      h5_group, h5_first_group, h5_scan_done, h5_scanned}]"""
+    sql = """
+    WITH act AS (SELECT xuid, gamertag FROM players WHERE active),
+    inf AS (SELECT mp.xuid, count(*) AS games, max(mp.start_time) AS last
+            FROM match_players mp JOIN act USING (xuid) GROUP BY mp.xuid),
+    grp AS (SELECT a.xuid, count(DISTINCT a.match_id) AS games
+            FROM match_players a JOIN act pa ON pa.xuid = a.xuid
+            JOIN match_players b ON b.match_id = a.match_id AND b.team_id = a.team_id
+                                AND b.xuid <> a.xuid
+            JOIN act pb ON pb.xuid = b.xuid
+            GROUP BY a.xuid),
+    h5 AS (SELECT mp.xuid, count(*) AS games
+           FROM h5_match_players mp JOIN act USING (xuid) GROUP BY mp.xuid),
+    h5g AS (SELECT a.xuid, count(DISTINCT a.match_id) AS games, min(m.day) AS first_day
+            FROM h5_match_players a JOIN act pa ON pa.xuid = a.xuid
+            JOIN h5_match_players b ON b.match_id = a.match_id AND b.xuid <> a.xuid
+            JOIN act pb ON pb.xuid = b.xuid
+            JOIN h5_matches m ON m.match_id = a.match_id
+            GROUP BY a.xuid)
+    SELECT act.xuid, act.gamertag, COALESCE(inf.games, 0), COALESCE(grp.games, 0), inf.last,
+           COALESCE(hs.pages, 0), hs.done_at IS NOT NULL,
+           COALESCE(h5.games, 0), COALESCE(h5g.games, 0), h5g.first_day,
+           h5s.done_at IS NOT NULL, h5s.xuid IS NOT NULL
+    FROM act
+    LEFT JOIN inf USING (xuid) LEFT JOIN grp USING (xuid)
+    LEFT JOIN h5 USING (xuid) LEFT JOIN h5g USING (xuid)
+    LEFT JOIN history_scan hs ON hs.xuid = act.xuid
+    LEFT JOIN h5_scan h5s ON h5s.xuid = act.xuid
+    ORDER BY lower(act.gamertag)"""
+    keys = ("xuid", "gamertag", "inf_games", "inf_group", "inf_last", "scan_pages", "scan_done",
+            "h5_games", "h5_group", "h5_first_group", "h5_scan_done", "h5_scanned")
+    with connection() as conn:
+        rows = conn.execute(sql).fetchall()
+    return [dict(zip(keys, (str(r[0]),) + tuple(r[1:]))) for r in rows]
+
+
+def member_history_state(xuid):
+    """Where one member's full history stands: {scan_done, scan_pages, queued_pending,
+    h5_done, h5_matches}. Missing scan rows read as not started."""
+    x = int(xuid)
+    with connection() as conn:
+        scan = conn.execute("SELECT pages, done_at IS NOT NULL FROM history_scan WHERE xuid = %s",
+                            (x,)).fetchone()
+        pending = conn.execute("SELECT count(*) FROM history_queue WHERE status = 'pending' "
+                               "AND %s = ANY(xuids)", (x,)).fetchone()[0]
+        h5 = conn.execute("SELECT matches, done_at IS NOT NULL FROM h5_scan WHERE xuid = %s",
+                          (x,)).fetchone()
+    return {"scan_pages": scan[0] if scan else 0, "scan_done": bool(scan and scan[1]),
+            "queued_pending": pending, "h5_matches": h5[0] if h5 else 0,
+            "h5_done": bool(h5 and h5[1])}

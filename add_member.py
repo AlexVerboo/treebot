@@ -94,7 +94,8 @@ def link(members, gamertag, groupme_id, groupme_name):
     sheets.link_groupme(row["row"], groupme_id, groupme_name)
     log(f"GroupMe {groupme_name} ({groupme_id}) ligado a {gamertag}")
     post(f"🌲 {gamertag} is officially a Tree in Space! I'm saving your last 90 days of "
-         "games; try mystats! in a few minutes.")
+         "games now (try mystats! in a few minutes) and the rest of your history, Halo 5 "
+         "included, over the next hour or two.")
 
 
 if __name__ == "__main__":

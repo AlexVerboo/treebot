@@ -23,7 +23,7 @@ on:
 jobs:
   add:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -51,6 +51,18 @@ jobs:
           GAMERTAG: ${{ inputs.gamertag }}
           DAYS: ${{ inputs.backfill_days || '90' }}
           DATABASE_URL: ${{ secrets.NEON_PROD_POOLER }}
+          GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          HALO_REFRESH_TOKEN: ${{ secrets.HALO_REFRESH_TOKEN }}
+          GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
+          DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+      - name: Save their full history (Infinite back to 2021 + Halo 5; resumable)
+        run: python member_history.py --gamertag "$GAMERTAG" --minutes 150
+        env:
+          GAMERTAG: ${{ inputs.gamertag }}
+          DATABASE_URL: ${{ secrets.NEON_PROD_POOLER }}
+          HALO5_API_KEY: ${{ secrets.HALO5_API_KEY }}
           GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
