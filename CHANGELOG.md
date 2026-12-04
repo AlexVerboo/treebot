@@ -2,6 +2,13 @@
 
 ## 2.0.0 (in development)
 
+### Members audit and full history for new members (3 Dec 2026)
+- **Why:** a member written wrong in the sheet ("cam608" for **cam 680**) resolved to someone else's Xbox account. The bot stored a stranger's games, the real Cam showed up in `/wingmen` as an ally and had no "Tree since" in `/halo5`.
+- Database workflow: **`members-audit`** (read only, [`members_audit.py`](members_audit.py)). Per member: sheet gamertags Xbox does not find, the gamertag Xbox has now for the stored XUID (renamed?), Infinite games and group games (2+ members on the same team), Halo 5 games and group games, whether each full history is complete. Members with no or very few Infinite group games (`AUDIT_FEW_GROUP_GAMES`, default 5) are marked to check, with the allies from Wingmen whose name is similar (same letters or a close spelling): the likely real account. The report is in the job summary; nothing is changed.
+- Database workflow: **`member-history`** (gamertag input, [`member_history.py`](member_history.py)): one member's whole history without `HISTORY_BACKFILL` or the scheduler. Infinite: scans only that member (a fixed gamertag is a new XUID, so it starts from scratch) and fills the queue (game nights are recomputed as usual). Halo 5: service record, Spartan images and match history, then the `/halo5` snapshot is rebuilt. Then Wingmen refresh. Resumable: run it again if the summary says it is not finished.
+- **Add member** now runs `member-history` after the 90-day backfill (job timeout 180 minutes; needs the `HALO5_API_KEY` secret for the Halo 5 part). The `iam!` welcome says the rest of the history comes in an hour or two.
+- `db.members_audit_stats()`, `db.member_history_state()`.
+
 ### Clips (3 Dec 2026)
 - **`/clips`** (and `/api/clips`): the whole Trees in Space YouTube channel as a gallery. The YouTube player (youtube-nocookie) loads only when someone taps play, so the page stays light. Filters by Tree and by month, kept in the URL (`?player=<gamertag>`, `?month=YYYY-MM`; `?v=<video id>` opens one clip). "Coming soon" while `YOUTUBE_CHANNEL_ID` is not set. A card on the home page with the count (the top bar stays Members · Calendar · Roles).
 - **Player page:** a "Clips" section with their last 6 and a link to `/clips?player=<gamertag>`. **Night page:** "Clips of the night". **Calendar:** 🎬 on the nights with clips.

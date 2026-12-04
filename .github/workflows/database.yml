@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync]
+        options: [status, migrate, import-sheets, members-audit, member-history, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync]
         default: status
       target:
         description: "Rama de Neon"
@@ -20,7 +20,7 @@ on:
         default: "30"
         type: string
       gamertag:
-        description: "backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear; halo5-probe: gamertags separados por coma (vacío = tabla players)"
+        description: "member-history: el miembro (obligatorio); backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear; halo5-probe: gamertags separados por coma (vacío = tabla players)"
         default: ""
         type: string
       night:
@@ -77,6 +77,20 @@ jobs:
         env:
           DAYS: ${{ inputs.days }}
           GAMERTAG: ${{ inputs.gamertag }}
+      - name: Members audit (read only; lists members that look badly registered)
+        if: inputs.task == 'members-audit'
+        run: python members_audit.py
+      - name: One member's full history (Infinite + Halo 5; resumable, run again if not finished)
+        if: inputs.task == 'member-history'
+        run: |
+          if [ -z "$GAMERTAG" ]; then
+            echo "::error::member-history needs the gamertag input"
+            exit 1
+          fi
+          python member_history.py --gamertag "$GAMERTAG" --minutes 110
+        env:
+          GAMERTAG: ${{ inputs.gamertag }}
+          HALO5_API_KEY: ${{ secrets.HALO5_API_KEY }}
       - name: Full history probe (read only, does not touch the database)
         if: inputs.task == 'history-probe'
         run: python history_probe.py --gamertag "$GAMERTAG"
