@@ -100,7 +100,7 @@ footer { color: var(--muted); font-size: 13px; }
   {% else %}
   <section class="tiles" id="tiles" aria-label="The night in numbers"></section>
 
-  <section>
+  <section id="people-sec">
     <h2>Who came</h2>
     <div class="people" id="people"></div>
   </section>
@@ -112,7 +112,7 @@ footer { color: var(--muted); font-size: 13px; }
     <div class="clip-grid" id="clips"></div>
   </section>
 
-  <section>
+  <section id="games-sec">
     <h2>Games</h2>
     <div class="table-box"><table>
       <thead><tr><th>Time (Mexico City)</th><th>Result</th><th>Mode</th><th>Map</th><th class="num">Score</th></tr></thead>
@@ -148,7 +148,13 @@ function render() {
   $("nav").innerHTML = `<a href="/calendar?month=${DATA.date.slice(0, 7)}">← Calendar</a>` +
     (DATA.prev ? `<a href="/night/${DATA.prev}" rel="prev">‹ Previous night</a>` : `<span class="off">‹ Previous night</span>`) +
     (DATA.next ? `<a href="/night/${DATA.next}" rel="next">Next night ›</a>` : `<span class="off">Next night ›</span>`);
-  $("sub").textContent = `First game ${time(DATA.first_game_at)}, last game ${time(DATA.last_game_at)} (Mexico City)`;
+  if (DATA.media_only) {
+    // no group games that night (Halo 5, MCC, or just a capture): only its clips and captures
+    $("sub").textContent = "No group games recorded that night, just its clips and captures.";
+    ["tiles", "people-sec", "cards", "games-sec"].forEach(id => $(id).hidden = true);
+  } else {
+    $("sub").textContent = `First game ${time(DATA.first_game_at)}, last game ${time(DATA.last_game_at)} (Mexico City)`;
+  }
 
   $("tiles").innerHTML = [
     [DATA.games, "group games"],
@@ -180,7 +186,7 @@ function render() {
       `</ul><p class="note">Among the Trees who played at least half the night's group games.</p></div>`;
   }
   $("cards").innerHTML = cards;
-  $("cards").hidden = !cards;
+  $("cards").hidden = !cards || !!DATA.media_only;
 
   if (DATA.clips && DATA.clips.length) {
     renderClips($("clips"), DATA.clips, {night: false});
