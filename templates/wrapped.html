@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{% include "_head.html" %}
+{% set yr = page.year %}
+<title>{% if page.mode == "tree" %}{{ page.tree.gamertag }} · {% endif %}Trees Wrapped {{ yr }}</title>
+<meta name="description" content="Trees in Space: our {{ yr }} in Halo. Nights, wins, wingmen and a title for every Tree.">
+<meta property="og:title" content="Trees Wrapped {{ yr }}">
+<meta property="og:description" content="Our {{ yr }} in Halo: tap through the year of Trees in Space.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Trees Wrapped: tap-through stories (one screen per slide), made for phones.
+   Tap the right side or press → for the next slide, the left side or ← to go back. */
+:root { --sky: #0c1424; --panel: #131e33; --line: #24324f; --text: #e6ecf5; --muted: #a9b6cc; --leaf: #5fd08a; --gold: #f0b94a; --red: #e86a5f;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif; --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: #05080f; color: var(--text); font: 16px/1.45 var(--font-body); }
+a { color: var(--leaf); }
+.stage { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; }
+.story { position: relative; width: min(100vw, calc(100dvh * 9 / 16)); height: 100dvh; max-height: 100dvh; overflow: hidden;
+  background: var(--sky); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+@media (min-width: 700px) { .story { height: min(100dvh, 900px); border-radius: 18px; box-shadow: 0 20px 80px #000c; } }
+.bars { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 4px; z-index: 5; }
+.bars i { flex: 1; height: 3px; border-radius: 3px; background: #ffffff38; overflow: hidden; }
+.bars i b { display: block; height: 100%; width: 0; background: #fff; }
+.bars i.done b { width: 100%; }
+.bars i.now b { width: 100%; animation: fill .5s ease-out; }
+@keyframes fill { from { width: 0; } }
+.top { position: absolute; top: calc(20px + env(safe-area-inset-top)); left: 14px; right: 10px; z-index: 6; display: flex; align-items: center; gap: 8px;
+  font: 700 12px var(--font-display); letter-spacing: .18em; color: #ffffffd0; }
+.top .sp { flex: 1; }
+.iconbtn { pointer-events: auto; background: #0006; border: 1px solid #ffffff30; color: #fff; border-radius: 99px; height: 34px; min-width: 34px; padding: 0 10px;
+  font: 600 13px var(--font-display); letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; text-decoration: none; }
+.tap { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-columns: 1fr 2fr; }
+.tap button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tap button:focus-visible { outline: none; }
+.slide { position: absolute; inset: 0; padding: calc(70px + env(safe-area-inset-top)) 26px calc(36px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; justify-content: center; gap: 14px; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.slide.on { opacity: 1; z-index: 3; pointer-events: none; }
+.slide.on a, .slide.on button, .slide.on .pickable { pointer-events: auto; }
+.slide > * { animation: none; }
+.slide.on > * { animation: rise .6s both; }
+.slide.on > *:nth-child(2) { animation-delay: .12s; } .slide.on > *:nth-child(3) { animation-delay: .24s; }
+.slide.on > *:nth-child(4) { animation-delay: .36s; } .slide.on > *:nth-child(5) { animation-delay: .48s; }
+.slide.on > *:nth-child(n+6) { animation-delay: .6s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .slide.on > * { animation: none; } .slide { transition: none; } .bars i.now b { animation: none; } }
+.k { font: 700 13px var(--font-display); letter-spacing: .28em; text-transform: uppercase; color: var(--gold); margin: 0; }
+.h { font: 700 clamp(30px, 9vw, 44px)/1.05 var(--font-display); margin: 0; text-wrap: balance; }
+.huge { font: 700 clamp(72px, 26vw, 128px)/.9 var(--font-display); margin: 0; letter-spacing: -.02em; }
+.p { margin: 0; font-size: 17px; color: var(--muted); text-wrap: pretty; }
+.p b { color: var(--text); }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.stat { background: #ffffff10; border: 1px solid #ffffff1c; border-radius: 14px; padding: 12px 14px; }
+.stat b { display: block; font: 700 28px/1.1 var(--font-display); }
+.stat span { font-size: 13px; color: var(--muted); }
+.list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.list li { display: flex; align-items: center; gap: 12px; background: #ffffff10; border: 1px solid #ffffff1c; border-radius: 12px; padding: 10px 12px; }
+.list .n { font: 700 22px var(--font-display); width: 26px; color: var(--gold); }
+.list .t { flex: 1; min-width: 0; } .list .t b { display: block; font: 700 17px var(--font-display); }
+.list .t span { font-size: 13px; color: var(--muted); }
+.pic { width: 112px; height: 112px; border-radius: 26px; object-fit: cover; background: #ffffff14; border: 2px solid #ffffff40; display: grid; place-items: center;
+  font: 700 40px var(--font-display); }
+.medal { font-size: 92px; line-height: 1; filter: drop-shadow(0 8px 24px #0008); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: #ffffff14; border: 1px solid #ffffff26; border-radius: 99px; padding: 4px 11px; font: 600 14px var(--font-display); }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 52dvh; overflow: auto; padding: 2px; }
+.grid a { display: grid; justify-items: center; gap: 4px; text-decoration: none; color: var(--text); background: #ffffff0e; border: 1px solid #ffffff1c;
+  border-radius: 12px; padding: 8px 4px; font: 600 12px/1.2 var(--font-display); text-align: center; word-break: break-word; }
+.grid a.me { border-color: var(--leaf); background: #5fd08a22; }
+.grid .gp { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; background: #ffffff14; display: grid; place-items: center; font-size: 18px; }
+.cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 700 16px var(--font-display); color: #07110c; background: var(--leaf);
+  border-radius: 99px; padding: 12px 20px; text-decoration: none; border: 0; cursor: pointer; }
+.cta.ghost { background: #ffffff14; color: var(--text); border: 1px solid #ffffff30; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.card { background: linear-gradient(160deg, #ffffff18, #ffffff08); border: 1px solid #ffffff26; border-radius: 20px; padding: 18px; display: grid; gap: 10px; }
+.card .who { display: flex; align-items: center; gap: 12px; } .card .who img, .card .who .ini { width: 54px; height: 54px; border-radius: 14px; object-fit: cover; background: #ffffff14; display: grid; place-items: center; }
+.card .who b { font: 700 20px/1.1 var(--font-display); display: block; }
+.card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; }
+.card dt { font-size: 12px; color: var(--muted); } .card dd { margin: 0; font: 700 18px/1.2 var(--font-display); }
+.banner { position: absolute; bottom: calc(10px + env(safe-area-inset-bottom)); left: 12px; right: 12px; z-index: 6; text-align: center; font: 600 12px var(--font-display);
+  background: #f0b94a; color: #1b1405; border-radius: 99px; padding: 5px 10px; }
+.hint { position: absolute; bottom: calc(40px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; font: 600 13px var(--font-display); color: #ffffffa0; z-index: 4; animation: blink 2s infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+/* Backgrounds, one per slide (picked in order). */
+.bg0 { background: radial-gradient(120% 80% at 20% 10%, #1f6b46 0%, transparent 55%), radial-gradient(90% 70% at 90% 90%, #3b2a7a 0%, transparent 60%), #08101c; }
+.bg1 { background: radial-gradient(100% 70% at 80% 0%, #8a4b12 0%, transparent 60%), linear-gradient(180deg, #160f05, #0b0d18); }
+.bg2 { background: radial-gradient(110% 70% at 0% 100%, #135a75 0%, transparent 60%), linear-gradient(160deg, #0a1730, #05080f); }
+.bg3 { background: radial-gradient(100% 80% at 100% 20%, #7a1f3a 0%, transparent 60%), linear-gradient(180deg, #13070d, #0a0b14); }
+.bg4 { background: radial-gradient(120% 80% at 50% 0%, #2c6b1f 0%, transparent 60%), linear-gradient(180deg, #08130a, #070b12); }
+.bg5 { background: radial-gradient(120% 80% at 0% 0%, #3a2f8f 0%, transparent 60%), radial-gradient(80% 60% at 100% 100%, #0f6c66 0%, transparent 60%), #070915; }
+.bg6 { background: radial-gradient(110% 80% at 70% 100%, #8f6a12 0%, transparent 60%), linear-gradient(180deg, #0c0a05, #0b0f1a); }
+.bg7 { background: radial-gradient(120% 90% at 30% 20%, #5fd08a33 0%, transparent 60%), repeating-linear-gradient(135deg, #ffffff06 0 14px, transparent 14px 28px), #0a1220; }
+/* Teaser / plain pages */
+.plain { min-height: 100dvh; display: grid; place-items: center; padding: 24px; text-align: center; }
+.plain .box { max-width: 460px; display: grid; gap: 14px; justify-items: center; }
+.count { display: flex; gap: 10px; } .count div { background: #ffffff10; border: 1px solid #ffffff22; border-radius: 12px; padding: 10px 12px; min-width: 66px; }
+.count b { display: block; font: 700 30px var(--font-display); } .count span { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const P = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n || 0).toLocaleString("en-US");
+const plural = (n, w, ws) => `${fmt(n)} ${n === 1 ? w : (ws || w + "s")}`;
+const wlt = o => `${o.wins}-${o.losses}` + (o.ties ? `-${o.ties}` : "");
+const key = s => String(s || "").toLowerCase().replace(/\s+/g, "");
+const names = gts => gts.length <= 2 ? gts.join(" & ") : gts.slice(0, -1).join(", ") + " & " + gts.at(-1);
+const pic = (t, cls) => t && t.gamerpic ? `<img class="${cls || "pic"}" src="${esc(t.gamerpic)}" alt="" referrerpolicy="no-referrer">`
+  : `<span class="${cls || "pic"} ini">${esc((t && t.gamertag || "?").slice(0, 1).toUpperCase())}</span>`;
+const Y = P.year;
+
+function plainPage(html) { $("app").innerHTML = `<main class="plain bg0">${html}</main>`; }
+
+// ===== Teaser before the reveal =====
+function teaser() {
+  const at = new Date(P.reveal);
+  plainPage(`<div class="box"><p class="k">Trees in Space</p><h1 class="h">Trees Wrapped ${Y}</h1>
+    <p class="p">Our year in Halo, coming at the special games night:<br><b>${at.toLocaleString("en-US", {weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Mexico_City"})}</b> (Mexico City).</p>
+    <div class="count" id="count"></div><p class="p">🎁 Nights, wins, wingmen and a title for every Tree.</p>
+    <a class="cta ghost" href="/">← Back to the site</a></div>`);
+  const tick = () => {
+    let s = Math.max(0, Math.floor((at - Date.now()) / 1000));
+    if (s === 0) { location.reload(); return; }
+    const parts = [[Math.floor(s / 86400), "days"], [Math.floor(s / 3600) % 24, "hours"], [Math.floor(s / 60) % 60, "min"], [s % 60, "sec"]];
+    $("count").innerHTML = parts.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("");
+  };
+  tick(); setInterval(tick, 1000);
+}
+
+// ===== Slides =====
+function groupSlides(W) {
+  const g = W.group, S = [];
+  S.push({ intro: true, html: `<p class="k">Trees in Space</p><p class="huge">${Y}</p><h1 class="h">Trees Wrapped</h1>
+    <p class="p">Our year in Halo, from January to ${esc(W.last_label)}. Turn the sound on 🔊</p>` });
+  S.push({ html: `<p class="k">We showed up</p><p class="huge">${fmt(g.nights)}</p><h2 class="h">game nights</h2>
+    <div class="stats"><div class="stat"><b>${fmt(g.games)}</b><span>group games</span></div><div class="stat"><b>${fmt(g.hours)} h</b><span>in Halo together</span></div>
+    <div class="stat"><b>${fmt(g.trees)}</b><span>Trees played</span></div><div class="stat"><b>${esc(g.busiest_month.label)}</b><span>busiest month (${g.busiest_month.nights} nights)</span></div></div>` });
+  S.push({ html: `<p class="k">The record</p><p class="huge">${g.win_pct}%</p><h2 class="h">of our games were wins</h2>
+    <p class="p"><b>${fmt(g.wins)}</b> wins · <b>${fmt(g.losses)}</b> losses${g.ties ? ` · <b>${g.ties}</b> ties` : ""}.<br>
+    Together: <b>${fmt(g.kills)}</b> kills and <b>${fmt(g.assists)}</b> assists.</p>` });
+  const nights = [];
+  if (g.best_night) nights.push(`<li><span class="n">🏆</span><span class="t"><b>Best night: ${esc(g.best_night.label)}</b><span>${wlt(g.best_night)} in ${g.best_night.games} games</span></span></li>`);
+  nights.push(`<li><span class="n">⏱️</span><span class="t"><b>Longest night: ${esc(g.longest_night.label)}</b><span>${g.longest_night.games} games, ${wlt(g.longest_night)}</span></span></li>`);
+  if (g.best_game) nights.push(`<li><span class="n">💀</span><span class="t"><b>Game of the year: ${esc(g.best_game.gamertag)}</b><span>${g.best_game.kills} kills on ${esc(g.best_game.map || "?")} (${esc(g.best_game.mode || "")}), ${esc(g.best_game.label)}</span></span></li>`);
+  S.push({ html: `<p class="k">Big nights</p><h2 class="h">The ones we still talk about</h2><ul class="list">${nights.join("")}</ul>` });
+  if (g.top_maps.length) S.push({ html: `<p class="k">Home turf</p><h2 class="h">Where we played the most</h2>
+    <ul class="list">${g.top_maps.map((m, i) => `<li><span class="n">${i + 1}</span><span class="t"><b>${esc(m.map)}</b><span>${m.games} games · ${m.win_pct}% wins</span></span></li>`).join("")}</ul>
+    ${g.best_map ? `<p class="p">Our fortress: <b>${esc(g.best_map.map)}</b>, ${g.best_map.win_pct}% wins in ${g.best_map.games} games.</p>` : ""}
+    ${g.top_mode ? `<p class="p">Favorite mode: <b>${esc(g.top_mode.mode)}</b> (${g.top_mode.games} games).</p>` : ""}` });
+  S.push({ html: `<p class="k">Always there</p><div class="medal">🌲</div><h2 class="h">Iron Tree ${Y}: ${esc(names(g.iron_tree.gamertags))}</h2>
+    <p class="p"><b>${g.iron_tree.nights} nights</b> and ${fmt(g.iron_tree.games)} group games.</p>
+    ${g.streak ? `<p class="p">🔥 Longest streak: <b>${esc(names(g.streak.gamertags))}</b>, ${g.streak.nights} group nights in a row.</p>` : ""}
+    ${g.mvp ? `<p class="p">👑 Most Night MVPs: <b>${esc(names(g.mvp.gamertags))}</b> (${g.mvp.count}).</p>` : ""}`, name: g.iron_tree.gamertags[0] });
+  const extra = [];
+  if (g.rival) extra.push(`<li><span class="n">🎯</span><span class="t"><b>Rival of the year: ${esc(g.rival.gamertag)}${g.rival.alias ? ` “${esc(g.rival.alias)}”` : ""}</b><span>${g.rival.encounters} games against them, we went ${wlt(g.rival)}</span></span></li>`);
+  if (g.new_trees.length) extra.push(`<li><span class="n">🌱</span><span class="t"><b>New Trees: ${g.new_trees.length}</b><span>${esc(names(g.new_trees))}</span></span></li>`);
+  if (g.media.clips || g.media.captures) extra.push(`<li><span class="n">🎬</span><span class="t"><b>On TreesTV</b><span>${plural(g.media.clips, "clip")} and ${plural(g.media.captures, "capture")} of our nights</span></span></li>`);
+  if (g.sixty_nine) extra.push(`<li><span class="n">😏</span><span class="t"><b>Nice.</b><span>${plural(g.sixty_nine, "win")} where the other team finished on 69</span></span></li>`);
+  if (extra.length) S.push({ html: `<p class="k">Also this year</p><h2 class="h">The fine print</h2><ul class="list">${extra.join("")}</ul>` });
+  S.push({ pick: true, html: pickHtml(W, `Now, <b>your</b> year`) });
+  return S;
+}
+
+function pickHtml(W, title) {
+  const mine = P.me && W.trees.find(t => t.slug === P.me);
+  return `<p class="k">${W.trees.length} Trees, ${W.trees.length} stories</p><h2 class="h">${title}</h2>
+    ${mine ? `<a class="cta pickable" href="/wrapped/${encodeURIComponent(mine.gamertag)}">▶ See yours, ${esc(mine.gamertag)}</a>` : `<p class="p">Pick your gamertag:</p>`}
+    <div class="grid pickable">${W.trees.map(t => `<a href="/wrapped/${encodeURIComponent(t.gamertag)}" class="${t.slug === P.me ? "me" : ""}">${pic(t, "gp")}${esc(t.gamertag)}</a>`).join("")}</div>
+    ${W.others.length ? `<p class="p" style="font-size:13px">Fewer than 3 nights this year: ${esc(W.others.join(", "))}. See you in ${Y + 1}!</p>` : ""}`;
+}
+
+function treeSlides(W, t) {
+  const S = [], g = W.group;
+  S.push({ intro: true, name: t.gamertag, html: `${pic(t)}<p class="k">Trees Wrapped ${Y}</p><h1 class="h">${esc(t.gamertag)}</h1>
+    <p class="p">${t.new ? "Your first year as a Tree. 🌱 " : ""}Here is your ${Y} with Trees in Space. Sound on 🔊</p>` });
+  S.push({ html: `<p class="k">You showed up</p><p class="huge">${t.nights}</p><h2 class="h">game nights</h2>
+    <p class="p">That's <b>#${t.nights_rank}</b> of the Trees, out of ${g.nights} group nights. Your first one this year: <b>${esc(new Date(t.first_night + "T12:00:00").toLocaleDateString("en-US", {month: "long", day: "numeric"}))}</b>.</p>
+    ${t.longest_streak >= 2 ? `<p class="p">🔥 Best streak: <b>${t.longest_streak} nights in a row</b>.</p>` : ""}` });
+  S.push({ html: `<p class="k">Your record</p><p class="huge">${t.win_pct}%</p><h2 class="h">wins in ${plural(t.games, "group game")}</h2>
+    <p class="p"><b>${t.wins}</b> wins · <b>${t.losses}</b> losses${t.ties ? ` · <b>${t.ties}</b> ties` : ""}. The group overall: ${g.win_pct}%.</p>` });
+  S.push({ html: `<p class="k">Body count</p><div class="stats"><div class="stat"><b>${fmt(t.kills)}</b><span>kills</span></div><div class="stat"><b>${fmt(t.assists)}</b><span>assists</span></div>
+    <div class="stat"><b>${fmt(t.deaths)}</b><span>deaths</span></div><div class="stat"><b>${t.kd}</b><span>K/D</span></div></div>
+    <p class="p">Your best game: <b>${t.best_game.kills} kills</b>, ${t.best_game.deaths} deaths on <b>${esc(t.best_game.map || "?")}</b> (${esc(t.best_game.mode || "")}), ${esc(t.best_game.label)}${t.best_game.outcome === "win" ? " — and a win" : ""}.</p>
+    ${t.mvps ? `<p class="p">👑 Night MVP <b>${plural(t.mvps, "time")}</b>.</p>` : ""}` });
+  if (t.wingman) S.push({ name: t.wingman.gamertag, html: `<p class="k">Your wingman</p><div class="medal">🤝</div><h2 class="h">${esc(t.wingman.gamertag)}</h2>
+    <p class="p"><b>${plural(t.wingman.games, "game")}</b> on the same team, <b>${t.wingman.win_pct}%</b> wins together.</p>
+    <a class="cta ghost" href="/wrapped/${encodeURIComponent(t.wingman.gamertag)}">See their Wrapped →</a>` });
+  if (t.fav_map) S.push({ html: `<p class="k">Your maps</p><h2 class="h">You lived on ${esc(t.fav_map.map)}</h2>
+    <p class="p"><b>${plural(t.fav_map.games, "game")}</b> there, ${t.fav_map.win_pct}% wins.</p>
+    ${t.best_map && t.best_map.map !== t.fav_map.map ? `<p class="p">Where you win the most: <b>${esc(t.best_map.map)}</b> (${t.best_map.win_pct}% in ${t.best_map.games} games).</p>` : ""}
+    ${t.fav_mode ? `<p class="p">Favorite mode: <b>${esc(t.fav_mode.mode)}</b>. ${t.maps_played} different maps in total.</p>` : ""}
+    ${t.media ? `<p class="p">🎬 You're in <b>${plural(t.media, "clip")}</b> on TreesTV.</p>` : ""}` });
+  if (t.title) S.push({ html: `<p class="k">Your ${Y} title</p><div class="medal">${t.title.emoji}</div><p class="huge" style="font-size:clamp(40px,12vw,64px)">${esc(t.title.name)}</p>
+    <p class="p">${esc(t.title.why)}${t.title.rank === 1 ? " — <b>#1 among the Trees</b>" : ` — #${t.title.rank} among the Trees`}.</p>` });
+  S.push({ card: true, html: `<p class="k">Screenshot it 📸</p><div class="card"><div class="who">${pic(t, "ini")}<div><b>${esc(t.gamertag)}</b><span class="p" style="font-size:13px">Trees Wrapped ${Y}</span></div></div>
+    ${t.title ? `<div class="chips"><span class="chip">${t.title.emoji} ${esc(t.title.name)}</span></div>` : ""}
+    <dl><div><dt>Nights</dt><dd>${t.nights}</dd></div><div><dt>Wins</dt><dd>${t.win_pct}%</dd></div><div><dt>Kills</dt><dd>${fmt(t.kills)}</dd></div><div><dt>K/D</dt><dd>${t.kd}</dd></div>
+    <div><dt>Wingman</dt><dd>${esc(t.wingman ? t.wingman.gamertag : "—")}</dd></div><div><dt>Map</dt><dd>${esc(t.fav_map ? t.fav_map.map : "—")}</dd></div></dl></div>
+    <div class="row"><button class="cta pickable" type="button" id="share">Share</button><a class="cta ghost pickable" href="/wrapped">Group's Wrapped</a></div>` });
+  S.push({ pick: true, html: pickHtml(W, `Whose year is next?`) });
+  return S;
+}
+
+// ===== Player =====
+let audio = null, unlocked = false;
+function play(src) {
+  if (!unlocked || !src) return;
+  try { if (audio) audio.pause(); audio = new Audio(src); audio.play().catch(() => {}); } catch (e) {}
+}
+function story(slides, back) {
+  const bgs = slides.map((s, i) => "bg" + (i % 8));
+  $("app").innerHTML = `<div class="stage"><div class="story" id="story">
+    <div class="bars">${slides.map(() => "<i><b></b></i>").join("")}</div>
+    <div class="top"><span>TREES WRAPPED ${Y}</span><span class="sp"></span>
+      <button class="iconbtn" id="mute" type="button" aria-label="Sound">🔊</button><a class="iconbtn" href="${back}" aria-label="Close">✕</a></div>
+    ${slides.map((s, i) => `<section class="slide ${bgs[i]}" aria-hidden="true">${s.html}</section>`).join("")}
+    <div class="tap"><button type="button" id="prev" aria-label="Previous"></button><button type="button" id="next" aria-label="Next"></button></div>
+    <p class="hint" id="hint">Tap to continue →</p>
+    ${P.preview ? `<p class="banner">Preview for admins · hidden until ${new Date(P.reveal).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Mexico_City"})}</p>` : ""}
+  </div></div>`;
+  const els = [...document.querySelectorAll(".slide")], bars = [...document.querySelectorAll(".bars i")];
+  let i = 0;
+  let muted = false;
+  try { muted = localStorage.getItem("wrapped-muted") === "1"; } catch (e) {}
+  $("mute").textContent = muted ? "🔇" : "🔊";
+  const nameSrc = n => n ? (P.callouts || {})[key(n)] : null;
+  const show = (n, sound) => {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    els.forEach((e, k) => { e.classList.toggle("on", k === i); e.setAttribute("aria-hidden", k !== i); });
+    bars.forEach((b, k) => { b.className = k < i ? "done" : k === i ? "now" : ""; });
+    $("hint").hidden = i > 0;
+    if (sound && !muted) play(slides[i].intro && !slides[i].name ? P.intro_sound : nameSrc(slides[i].name));
+    const sh = document.getElementById("share");
+    if (sh) sh.onclick = share;
+  };
+  const next = () => { const first = !unlocked; unlocked = true; if (first && i === 0) { if (!muted) play(slides[0].name ? nameSrc(slides[0].name) || P.intro_sound : P.intro_sound); show(1, true); return; } if (i < slides.length - 1) show(i + 1, true); };
+  $("next").onclick = next;
+  $("prev").onclick = () => { unlocked = true; show(i - 1, false); };
+  $("mute").onclick = e => { e.stopPropagation(); muted = !muted; if (muted && audio) audio.pause(); $("mute").textContent = muted ? "🔇" : "🔊";
+    try { localStorage.setItem("wrapped-muted", muted ? "1" : "0"); } catch (e2) {} };
+  document.addEventListener("keydown", e => { if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); next(); } if (e.key === "ArrowLeft") show(i - 1, false); if (e.key === "Escape") location.href = back; });
+  show(0, false);
+}
+async function share() {
+  const url = location.href.split("?")[0];
+  const text = P.tree ? `My Trees Wrapped ${Y} 🌲` : `Trees Wrapped ${Y} 🌲`;
+  try { if (navigator.share) { await navigator.share({title: text, url}); return; } } catch (e) { return; }
+  try { await navigator.clipboard.writeText(url); const b = document.getElementById("share"); if (b) b.textContent = "Link copied ✓"; } catch (e) {}
+}
+
+// ===== Start =====
+if (P.mode === "teaser") teaser();
+else if (P.mode === "group") story(groupSlides(P.wrapped), "/");
+else if (P.mode === "tree") story(treeSlides(P.wrapped, P.tree), "/wrapped");
+else if (P.mode === "missing") { plainPage(`<div class="box">${pickHtml(P.wrapped, `No Wrapped for “${esc(P.asked)}”`)}</div>`); }
+else if (P.mode === "empty") plainPage(`<div class="box"><h1 class="h">Trees Wrapped ${Y}</h1><p class="p">No group games saved for ${Y} yet.</p><a class="cta ghost" href="/">← Back</a></div>`);
+else plainPage(`<div class="box"><h1 class="h">Trees Wrapped ${Y}</h1><p class="p">The Wrapped is unavailable right now 🛰️ try again in a minute.</p><a class="cta ghost" href="/">← Back</a></div>`);
+</script>
+</body>
+</html>

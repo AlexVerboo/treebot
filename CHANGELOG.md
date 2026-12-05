@@ -2,6 +2,17 @@
 
 ## 2.0.0 (in development)
 
+### Trees Wrapped 2026 (5 Dec 2026)
+- **`/wrapped`**: the group's year in Halo as tap-through stories made for phones (tap right / →, left / ←): nights, games and hours together, the record, best and longest night, game of the year, top maps and favorite mode, Iron Tree, longest streak and most MVPs, rival of the year, new Trees, TreesTV numbers and the 69 wins. Ends with a picker of every Tree.
+- **`/wrapped/<gamertag>`**: one story per Tree with 3+ nights (`WRAPPED_MIN_NIGHTS`): nights (and their rank), record, kills/assists/deaths/K/D and best game, MVPs, **their wingman** (most games on the same team), favorite and best map, clips they're in, a **title of the year** (Iron Tree, The Slayer, Team Player, The Survivor, Lucky Charm, Sharpshooter, Spree Machine, Damage Dealer, Map Explorer, Night Owl, MVP Magnet, Body Count: the stat where they rank best, one Tree per title while titles last) and a summary card to screenshot or share.
+- The narrator plays "Spectacular 2026" on the first tap and each Tree's name callout on their story (muteable).
+- **Reveal:** hidden until `WRAPPED_REVEAL` (default **Dec 18 2026, 8 pm Mexico City**); before that admins logged in at `/manage` see the full preview with a banner and everybody else a countdown. Data: group games of Jan 1 – Dec 17; from 6 am after the reveal night it grows up to Dec 31 (the reveal night is included as the finale).
+- **`wrapped!`** in GroupMe: the sender's story (via `iam!`) once it is out; a home page card and the `menu!` line appear at the reveal.
+- `wrapped.py`, `db.wrapped_rows()` / `wrapped_media()` / `first_nights()`, `tests/test_wrapped.py`. No migration.
+
+### Status page for admins (5 Dec 2026)
+- **`/status`** (admins, login at `/manage`): one light per check with a hint of what to do: `GH_DISPATCH_TOKEN` valid and days until it expires, last run of every workflow (the scheduled ones turn red after 14–26 h without a good run), Neon and the last ingestion (= the Halo login), full history, YouTube queue and forced-private lock, gallery counts, Render variables (names only). `docs/secrets.md`: where every secret lives and how to renew the ones that expire.
+
 ### Upload clips from /manage (4 Dec 2026)
 - **＋ Add** in the gallery manager now takes **video clips** too (MP4, MOV, M4V, WebM, MKV; up to `PORTAL_VIDEO_MAX_MB`, 1024): same picker and assistant as the captures (night, match, Trees, game, #tags). The phone makes a poster frame and sends the clip **straight to R2** with a presigned URL (3 h) with a progress bar: it never passes through Render (little memory, 60 s limit).
 - The item is published at once (playing from R2) and the site starts the **Upload to YouTube** workflow right away (`GH_DISPATCH_TOKEN`; otherwise its next run, within 6 h). The job downloads it with a 7-day signed link, like a GroupMe video; once on YouTube the site deletes the R2 copy and poster (at most every 10 minutes when /manage is open) and renews the link of videos still waiting after 5 days.

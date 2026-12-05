@@ -169,6 +169,7 @@ footer { color: var(--muted); font-size: 13px; }
   </section>
 
   <nav class="sections" aria-label="Sections">
+    {% if wrapped_open %}<a href="/wrapped" style="border-color:var(--gold)"><b>🎁 Trees Wrapped {{ wrapped_year }}</b><small>Our year in Halo, and a story for every Tree</small></a>{% endif %}
     <a href="/calendar"><b>📅 Calendar</b><small>Every game night, who came and the recap</small></a>
     <a href="/most-wanted"><b>🤠 Most Wanted</b><small>Bounties on the rivals we keep meeting</small></a>
     <a href="/wingmen"><b>🤝 Wingmen</b><small>Randoms on our side and the Honorary Trees</small></a>

@@ -13,6 +13,7 @@ import platform
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import requests
+from urllib.parse import quote
 from flask import Flask, Response, request, jsonify, render_template, url_for, redirect
 
 import alerts
@@ -34,6 +35,7 @@ import scheduler
 import search
 import shenanigans
 import status as status_page
+import wrapped
 import snakemagic
 import soundboard
 import portal
@@ -120,6 +122,27 @@ def send_image(msg, imageurl):
     }
     return _post_to_groupme(data)
 
+def cmd_wrapped(sender_id):
+    """wrapped!: the sender's Trees Wrapped once it is out (the group's if they have none)."""
+    base = nights.public_url() + "/wrapped"
+    yr = wrapped.year()
+    if not wrapped.revealed():
+        send_message(f"🎁 Trees Wrapped {yr} is not out yet. Stay tuned 👀")
+        return
+    try:
+        _, gt = uploads._sender(sender_id)
+        data = wrapped.cached()
+        tree = wrapped.find_tree(data, gt) if gt else None
+    except Exception as e:
+        print(f"wrapped!: {e!r}", flush=True)
+        tree = None
+    if tree:
+        send_message(f"🌲 {tree['gamertag']}, your {yr} with Trees in Space: "
+                     f"{base}/{quote(tree['gamertag'])}")
+    else:
+        send_message(f"🌲 Trees Wrapped {yr}: {base}")
+
+
 def show_help():
     return (
         "📖 Available commands:\n"
@@ -145,7 +168,8 @@ def show_help():
         "- autoclips! on | ask | off → your Halo clips from Xbox: added on their own / offered "
         "in the morning post (confirm! <code>) / never (autoclips! sí | preguntar | no)\n"
         "- login! <code> → log in to the gallery manager (treesinspace.net/manage) / entrar! <código>\n"
-        "- menu! / help → This list"
+        + ("- wrapped! → Your Trees Wrapped (the year in Halo)\n" if wrapped.revealed() else "")
+        + "- menu! / help → This list"
     )
 
 def safe(fn):
@@ -351,7 +375,8 @@ def site_data():
 @app.route("/", methods=['GET'])
 def home():
     """Home page: last night, this month, Most Wanted top 3 and the Trees (home.py)."""
-    return render_template("home.html", data_json=_json_for_page(home_page.home_data()))
+    return render_template("home.html", data_json=_json_for_page(home_page.home_data()),
+                           wrapped_open=wrapped.revealed(), wrapped_year=wrapped.year())
 
 
 @app.route("/manifest.webmanifest", methods=['GET'])
@@ -818,6 +843,49 @@ def _check_database():
     return db.health(timeout=DB_HEALTH_TIMEOUT)
 
 
+# ===== Trees Wrapped: the year in Halo (wrapped.py) =====
+def _wrapped_page(gamertag=None):
+    try:
+        user = portal.current_user()
+    except Exception:
+        user = None
+    admin = bool(user and user.get("admin"))
+    is_open = wrapped.revealed()
+    base = {"reveal": wrapped.reveal_at().isoformat(), "year": wrapped.year(),
+            "me": wrapped.slug(user["gamertag"]) if user else None, "preview": admin and not is_open,
+            "intro_sound": url_for("static", filename="sounds/fx/spectacular-2026.mp3"),
+            "callouts": callouts.callout_map(url_for)}
+    if not (is_open or admin):
+        return dict(base, mode="teaser"), 200
+    try:
+        data = wrapped.cached()
+    except Exception as e:
+        print(f"wrapped: {e!r}", flush=True)
+        return dict(base, mode="error"), 503
+    if not data:
+        return dict(base, mode="empty"), 200
+    if gamertag is None:
+        return dict(base, mode="group", wrapped=data), 200
+    tree = wrapped.find_tree(data, gamertag)
+    if not tree:
+        return dict(base, mode="missing", wrapped=data, asked=gamertag), 404
+    return dict(base, mode="tree", wrapped=data, tree=tree), 200
+
+
+@app.route("/wrapped", methods=['GET'])
+@app.route("/wrapped/<path:gamertag>", methods=['GET'])
+def wrapped_view(gamertag=None):
+    page, code = _wrapped_page(gamertag)
+    return render_template("wrapped.html", data_json=_json_for_page(page), page=page), code
+
+
+@app.route("/api/wrapped", methods=['GET'])
+@app.route("/api/wrapped/<path:gamertag>", methods=['GET'])
+def api_wrapped(gamertag=None):
+    page, code = _wrapped_page(gamertag)
+    return jsonify(page), code
+
+
 # ===== Status page for admins (status.py) =====
 def _status_user():
     try:
@@ -1000,6 +1068,7 @@ def handle_message(data):
         "snakemagic!": lambda: cmd_snakemagic(),
         "snake!": lambda: cmd_snakemagic(),
         "mystats!": lambda: cmd_mystats(sender_id),
+        "wrapped!": lambda: cmd_wrapped(sender_id),
         "ggs": lambda: cmd_ggs(),
         "ggs!": lambda: cmd_ggs(),
         "wanted!": lambda: cmd_wanted(),

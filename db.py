@@ -2802,3 +2802,55 @@ def status_overview(max_attempts=None):
     except Exception:
         history = None
     return {"ingest_runs": runs, "media": media, "history": history}
+
+
+# ==============================
+# Trees Wrapped (wrapped.py)
+# ==============================
+def wrapped_rows(first, last):
+    """Every member row on the group's team in the group games of nights [first, last]:
+    [{night_date, match_id, start_time, duration_s, map, mode, outcome, xuid, gamertag,
+      kills, deaths, assists, damage_dealt, accuracy, personal_score, max_killing_spree, active}]
+    oldest first (active = still a member; ex-members count for the games, not as Trees). Same "group game" as ggs (night_games)."""
+    with connection() as conn:
+        cur = conn.execute(
+            "SELECT ng.night_date, ng.match_id::text, ng.start_time, m.duration_s, ng.map, ng.mode, "
+            "ng.outcome, mp.xuid::text, p.gamertag, mp.kills, mp.deaths, mp.assists, "
+            "mp.damage_dealt, mp.accuracy, mp.personal_score, mp.max_killing_spree, p.active "
+            "FROM night_games ng JOIN matches m ON m.match_id = ng.match_id "
+            "JOIN match_players mp ON mp.match_id = ng.match_id AND mp.team_id IS NOT DISTINCT FROM ng.team_id "
+            "JOIN players p ON p.xuid = mp.xuid "
+            "WHERE ng.night_date BETWEEN %s AND %s "
+            "ORDER BY ng.start_time, lower(p.gamertag)", (first, last))
+        cols = [c.name for c in cur.description]
+        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    for r in rows:
+        if r["accuracy"] is not None:
+            r["accuracy"] = float(r["accuracy"])
+    return rows
+
+
+def wrapped_media(first, last):
+    """Gallery items of nights [first, last]: ({kind: count}, {xuid: count of items they are in})."""
+    with connection() as conn:
+        kinds = dict(conn.execute(
+            "SELECT CASE WHEN kind = 'image' THEN 'captures' ELSE 'clips' END, count(*) FROM media "
+            "WHERE status = 'approved' AND night_date BETWEEN %s AND %s GROUP BY 1",
+            (first, last)).fetchall())
+        per = dict(conn.execute(
+            "SELECT mp.xuid::text, count(DISTINCT m.id) FROM media m "
+            "JOIN media_players mp ON mp.media_id = m.id "
+            "WHERE m.status = 'approved' AND m.night_date BETWEEN %s AND %s GROUP BY 1",
+            (first, last)).fetchall())
+    return kinds, per
+
+
+def first_nights():
+    """{xuid: when they became a Tree} to spot the Trees new this year: "Tree since"
+    (tree_since.py, counts Halo 5 too, or the sheet override); without it, their first
+    group night stored."""
+    with connection() as conn:
+        return {str(x): d for x, d in conn.execute(
+            "SELECT p.xuid, COALESCE(p.tree_since, min(a.night_date)) FROM players p "
+            "LEFT JOIN night_attendance a ON a.xuid = p.xuid "
+            "GROUP BY p.xuid, p.tree_since").fetchall() if d}
