@@ -530,8 +530,14 @@ def _decide(data, confirm, word_lang, args, send):
     xuid, gt = _sender(data.get("sender_id"))
     code = next((CODE_RE.match(a).group(1).upper() for a in args if CODE_RE.match(a)), None)
     reply = _attachment(data.get("attachments"), "reply")
+    picks = [a for a in args if not CODE_RE.match(a)]
     if code:
         group = db.upload_group(code=code)
+        xbox = None if group and group[0]["status"] == "awaiting_confirm" else db.xbox_batch(code)
+        if xbox and (xbox[0]["status"] == "awaiting_confirm" or not group):
+            import xbox_clips
+            xbox_clips.decide(xbox, confirm, xuid, gt, picks, word_lang, send)
+            return
         if not group:
             send(i18n.t(word_lang, "unknown_code", code=code))
             return
@@ -546,6 +552,10 @@ def _decide(data, confirm, word_lang, args, send):
             send(i18n.t(word_lang, "which", codes=", ".join(codes)))
             return
         group = db.upload_group(code=codes[0])
+        if not group:   # the only thing waiting is a batch of Xbox clips
+            import xbox_clips
+            xbox_clips.decide(db.xbox_batch(codes[0]), confirm, xuid, gt, picks, word_lang, send)
+            return
     _apply(group, confirm, xuid, gt, send)
 
 

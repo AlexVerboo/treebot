@@ -1974,7 +1974,7 @@ def uploads_to_remind():
     with connection() as conn:
         return [r[0] for r in conn.execute(
             "SELECT confirm_code FROM media WHERE status = 'awaiting_confirm' "
-            "AND reminded_at IS NULL AND confirm_expires_at > now() "
+            "AND source = 'groupme' AND reminded_at IS NULL AND confirm_expires_at > now() "
             "GROUP BY confirm_code ORDER BY min(added_at)").fetchall()]
 
 
@@ -2490,3 +2490,247 @@ def groupme_media(message_id):
                            "FROM groupme_media WHERE message_id = %s", (str(message_id),)).fetchone()
     keys = ("message_id", "sender_id", "sender_name", "created_at", "text", "attachments")
     return dict(zip(keys, row)) if row else None
+
+# Xbox clips (migration 018; xbox_clips.py): the Trees' Halo clips straight from Xbox.
+# Rows: kind 'video', source 'xbox', pov_xuid = uploaded_by = the owner, source_url NULL.
+# ==============================
+AUTOCLIPS_MODES = ("auto", "ask", "off")
+
+
+def autoclips_modes():
+    """{xuid: mode} of the active members."""
+    with connection() as conn:
+        return {int(x): m for x, m in conn.execute(
+            "SELECT xuid, autoclips FROM players WHERE active").fetchall()}
+
+
+def get_autoclips(xuid):
+    with connection() as conn:
+        row = conn.execute("SELECT autoclips FROM players WHERE xuid = %s", (int(xuid),)).fetchone()
+    return row[0] if row else None
+
+
+def set_autoclips(xuid, mode):
+    if mode not in AUTOCLIPS_MODES:
+        raise ValueError(mode)
+    with connection() as conn, conn.transaction():
+        return conn.execute("UPDATE players SET autoclips = %s WHERE xuid = %s",
+                            (mode, int(xuid))).rowcount
+
+
+_XBOX_COLS = ("id", "xbox_clip_id", "status", "xbox_flag", "captured_at", "duration_s", "game",
+              "night_date", "match_id", "confirm_code", "pov_xuid", "video_id", "reminded_at",
+              "lang", "added_at")
+
+
+def _xbox_rows(conn, where, params):
+    rows = conn.execute(f"SELECT {', '.join(_XBOX_COLS)} FROM media WHERE source = 'xbox' "
+                        f"AND {where} ORDER BY captured_at, id", params).fetchall()
+    return [dict(zip(_XBOX_COLS, r)) for r in rows]
+
+
+def xbox_known(clip_ids):
+    """{xbox_clip_id: row} of the clips already stored (any status)."""
+    if not clip_ids:
+        return {}
+    with connection() as conn:
+        return {r["xbox_clip_id"]: r
+                for r in _xbox_rows(conn, "xbox_clip_id = ANY(%s)", (list(clip_ids),))}
+
+
+def xbox_touch(clip_ids, when=None):
+    """The Xbox listing still has these clips."""
+    if not clip_ids:
+        return 0
+    with connection() as conn, conn.transaction():
+        return conn.execute("UPDATE media SET xbox_seen_at = %s WHERE source = 'xbox' "
+                            "AND xbox_clip_id = ANY(%s)",
+                            (when or dt.datetime.now(dt.timezone.utc), list(clip_ids))).rowcount
+
+
+def xbox_near(xuid, start, end, pad_s=15):
+    """This Tree's stored clips whose recording overlaps [start - pad, end + pad] (not the
+    cancelled / hidden / failed ones): the candidates for 'the same moment twice'."""
+    with connection() as conn:
+        return _xbox_rows(
+            conn, "pov_xuid = %s AND status NOT IN ('cancelled', 'hidden', 'failed') "
+                  "AND captured_at <= %s AND captured_at "
+                  "    + make_interval(secs => coalesce(duration_s, 0)::float8) >= %s",
+            (int(xuid), end + dt.timedelta(seconds=pad_s), start - dt.timedelta(seconds=pad_s)))
+
+
+def xbox_owner_rows(xuid, statuses):
+    with connection() as conn:
+        return _xbox_rows(conn, "pov_xuid = %s AND status = ANY(%s)", (int(xuid), list(statuses)))
+
+
+def create_xbox_clip(row, players):
+    """Stores one clip (row: column -> value) and its players [(xuid, origin)].
+    Returns the new id, or None if the clip was already stored."""
+    cols = list(row)
+    with connection() as conn, conn.transaction():
+        got = conn.execute(
+            f"INSERT INTO media (kind, source, {', '.join(cols)}) "
+            f"VALUES ('video', 'xbox', {', '.join(['%s'] * len(cols))}) "
+            "ON CONFLICT (xbox_clip_id) DO NOTHING RETURNING id",
+            [_uuid(row[c]) if c == "match_id" else row[c] for c in cols]).fetchone()
+        if not got:
+            return None
+        for xuid, origin in players:
+            conn.execute("INSERT INTO media_players (media_id, xuid, origin) VALUES (%s, %s, %s) "
+                         "ON CONFLICT DO NOTHING", (got[0], int(xuid), origin))
+        return got[0]
+
+
+def xbox_update(media_id, players=None, **cols):
+    """Sets some columns of one Xbox row (and replaces its 'night' players if given)."""
+    with connection() as conn, conn.transaction():
+        if cols:
+            sets = ", ".join(f"{c} = %s" for c in cols)
+            conn.execute(f"UPDATE media SET {sets}, updated_at = now() WHERE id = %s "
+                         "AND source = 'xbox'",
+                         [_uuid(v) if c == "match_id" else v for c, v in cols.items()] + [media_id])
+        if players is not None:
+            conn.execute("DELETE FROM media_players WHERE media_id = %s AND origin = 'night'",
+                         (media_id,))
+            for xuid, origin in players:
+                conn.execute("INSERT INTO media_players (media_id, xuid, origin) "
+                             "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                             (media_id, int(xuid), origin))
+
+
+def xbox_open_code(xuid, night_date):
+    """The code of this Tree's clips of that night still being offered and not yet in a post."""
+    with connection() as conn:
+        row = conn.execute("SELECT confirm_code FROM media WHERE source = 'xbox' "
+                           "AND status = 'awaiting_confirm' AND pov_xuid = %s "
+                           "AND night_date IS NOT DISTINCT FROM %s AND reminded_at IS NULL "
+                           "ORDER BY added_at DESC LIMIT 1", (int(xuid), night_date)).fetchone()
+    return row[0] if row else None
+
+
+def xbox_batch(code):
+    """The Xbox clips still offered under this code (oldest first). If none is waiting any more,
+    the newest clip that used the code (so the bot can say it was done or expired); [] if the
+    code was never an Xbox one."""
+    with connection() as conn:
+        rows = _xbox_rows(conn, "confirm_code = %s AND status = 'awaiting_confirm'", (code,))
+        if rows:
+            return rows
+        rows = _xbox_rows(conn, "confirm_code = %s", (code,))
+        return rows[-1:]
+
+
+def xbox_decide(media_ids, status, by=None):
+    """awaiting_confirm -> uploading | cancelled. Approving locks the night and the game."""
+    extra = ", night_locked = true, game_locked = true" if status == "uploading" else ""
+    with connection() as conn, conn.transaction():
+        return conn.execute(f"UPDATE media SET status = %s, updated_at = now(), updated_by = %s"
+                            f"{extra} WHERE id = ANY(%s) AND source = 'xbox' "
+                            "AND status = 'awaiting_confirm'",
+                            (status, by, list(media_ids))).rowcount
+
+
+def xbox_to_offer():
+    """[(code, gamertag, clips)] offered and not yet in a recap, oldest first."""
+    with connection() as conn:
+        return conn.execute(
+            "SELECT m.confirm_code, p.gamertag, count(*) FROM media m "
+            "JOIN players p ON p.xuid = m.pov_xuid "
+            "WHERE m.source = 'xbox' AND m.status = 'awaiting_confirm' AND m.reminded_at IS NULL "
+            "AND m.confirm_expires_at > now() "
+            "GROUP BY m.confirm_code, p.gamertag ORDER BY min(m.captured_at)").fetchall()
+
+
+def xbox_mark_offered(codes):
+    if not codes:
+        return 0
+    with connection() as conn, conn.transaction():
+        return conn.execute("UPDATE media SET reminded_at = now() WHERE source = 'xbox' "
+                            "AND status = 'awaiting_confirm' AND confirm_code = ANY(%s)",
+                            (list(codes),)).rowcount
+
+
+def xbox_to_upload(max_attempts, limit):
+    """Approved Xbox clips waiting for the copy to YouTube (oldest first), shaped like
+    yt_pending() plus xbox_clip_id, pov_xuid and the owner's gamertag."""
+    with connection() as conn:
+        cur = conn.execute(
+            "SELECT m.id, m.xbox_clip_id, m.pov_xuid, own.gamertag AS owner, m.title, "
+            "m.description, m.notes, m.notes_public, m.night_date, m.game, m.yt_attempts, "
+            "coalesce(array_agg(p.gamertag ORDER BY p.gamertag) "
+            "FILTER (WHERE p.gamertag IS NOT NULL), '{}') AS gamertags, "
+            "coalesce(array_agg(t.name ORDER BY t.name) FILTER (WHERE t.name IS NOT NULL), "
+            "'{}') AS tags "
+            "FROM media m "
+            "LEFT JOIN players own ON own.xuid = m.pov_xuid "
+            "LEFT JOIN media_players mp ON mp.media_id = m.id "
+            "LEFT JOIN players p ON p.xuid = mp.xuid "
+            "LEFT JOIN media_tags mt ON mt.media_id = m.id "
+            "LEFT JOIN tags t ON t.id = mt.tag_id "
+            "WHERE m.source = 'xbox' AND m.status = 'uploading' AND m.video_id IS NULL "
+            "AND m.yt_attempts < %s "
+            "GROUP BY m.id, own.gamertag ORDER BY m.id LIMIT %s", (max_attempts, limit))
+        cols = [c.name for c in cur.description]
+        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    for r in rows:
+        r["gamertags"] = sorted(set(r["gamertags"]))
+        r["tags"] = sorted(set(r["tags"]))
+    return rows
+
+
+def xbox_uploading_owners():
+    with connection() as conn:
+        return {int(r[0]) for r in conn.execute(
+            "SELECT DISTINCT pov_xuid FROM media WHERE source = 'xbox' AND status = 'uploading' "
+            "AND pov_xuid IS NOT NULL").fetchall()}
+
+
+def xbox_uploaded(media_id, video_id, thumbnail_url):
+    """On the channel: public from now on, and announced in the next recap."""
+    yt_done(media_id, video_id, thumbnail_url)
+    with connection() as conn, conn.transaction():
+        conn.execute("UPDATE media SET status = 'approved', announced_at = NULL, "
+                     "added_at = now() WHERE id = %s", (media_id,))
+
+
+def xbox_give_up(media_id, error):
+    with connection() as conn, conn.transaction():
+        conn.execute("UPDATE media SET status = 'failed', yt_error = %s, updated_at = now() "
+                     "WHERE id = %s", ((error or "")[:300], media_id))
+
+
+def xbox_link_moment(media_id):
+    """Groups this clip with clips of OTHER Trees of the same match whose recording overlaps it
+    (several POVs of one play): they share a moment; the longest view opens first.
+    Returns the moment id or None."""
+    with connection() as conn, conn.transaction():
+        me = conn.execute("SELECT match_id, night_date, captured_at, "
+                          "captured_at + make_interval(secs => coalesce(duration_s, 0)::float8), "
+                          "pov_xuid, moment_id FROM media WHERE id = %s", (media_id,)).fetchone()
+        if not me or not me[0] or not me[2]:
+            return None
+        match_id, night, start, end, pov, moment = me
+        others = conn.execute(
+            "SELECT id, moment_id FROM media WHERE match_id = %s AND id <> %s "
+            "AND pov_xuid IS DISTINCT FROM %s AND captured_at IS NOT NULL "
+            "AND status NOT IN ('cancelled', 'failed') "
+            "AND captured_at <= %s "
+            "AND captured_at + make_interval(secs => coalesce(duration_s, 0)::float8) >= %s",
+            (match_id, media_id, pov, end, start)).fetchall()
+        if not others:
+            return moment
+        moment = moment or next((m for _, m in others if m), None)
+        if not moment:
+            moment = conn.execute("INSERT INTO moments (night_date, match_id, start_at, end_at) "
+                                  "VALUES (%s, %s, %s, %s) RETURNING id",
+                                  (night, match_id, start, end)).fetchone()[0]
+        ids = [media_id] + [i for i, _ in others]
+        conn.execute("UPDATE media SET moment_id = %s WHERE id = ANY(%s)", (moment, ids))
+        conn.execute("UPDATE moments SET start_at = least(start_at, %s), "
+                     "end_at = greatest(end_at, %s) WHERE id = %s", (start, end, moment))
+        conn.execute("UPDATE media SET is_primary = (id = ("
+                     "  SELECT id FROM media WHERE moment_id = %s "
+                     "  ORDER BY coalesce(duration_s, 0) DESC, id LIMIT 1)) "
+                     "WHERE moment_id = %s", (moment, moment))
+        return moment

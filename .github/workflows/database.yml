@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status]
         default: status
       target:
         description: "Rama de Neon"
@@ -215,6 +215,11 @@ jobs:
       - name: YouTube upload unlock (after the audit; the next run uploads again)
         if: inputs.task == 'youtube-unlock'
         run: python yt_upload.py unlock
+      - name: Xbox clips status (modes of each Tree, clips offered and waiting for YouTube)
+        if: inputs.task == 'xbox-status'
+        run: python xbox_clips.py status
+        env:
+          XBOX_CLIPS: ${{ vars.XBOX_CLIPS || '' }}
       - name: Night awards preview (does not post)
         if: inputs.task == 'awards-preview'
         run: python awards.py --dry-run ${NIGHT:+--night "$NIGHT"}

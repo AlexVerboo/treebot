@@ -1,0 +1,244 @@
+"""xbox_clips.py: the Trees' Halo clips straight from Xbox (Xbox and YouTube faked)."""
+
+import datetime as dt
+import io
+
+import pytest
+
+import clips
+import db
+import portal
+import xbox_clips
+import yt_upload
+from test_clips import A, B, T
+from test_uploads import chat  # noqa: F401 (fixture)
+from test_yt_upload import VIDEO, FakeYouTube
+
+HALO = "Halo Infinite"
+
+
+def raw(cid, start, seconds=30, title=HALO, caption="", uri_type=2):
+    return {"gameClipId": cid, "titleName": title, "titleId": 2043073184,
+            "dateRecorded": start.strftime("%Y-%m-%dT%H:%M:%S.1234567Z"),
+            "durationInSeconds": seconds, "state": "Published", "userCaption": caption,
+            "gameClipUris": [{"uriType": "SmoothStreaming", "uri": f"https://x/{cid}/manifest"},
+                             {"uriType": uri_type, "uri": f"https://dl.xbox/{cid}.MP4?sv=a%2Bb",
+                              "expiration": "2026-12-05T00:00:00Z"}],
+            "thumbnails": [{"thumbnailType": "Small", "uri": "https://t/s.png"},
+                           {"thumbnailType": "Large", "uri": f"https://t/{cid}.png"}]}
+
+
+# ==============================
+# Pure
+# ==============================
+def test_only_our_halos():
+    assert xbox_clips.game_of("Halo Infinite") == "halo-infinite"
+    assert xbox_clips.game_of("Halo: The Master Chief Collection") == "halo-mcc"
+    assert xbox_clips.game_of("Halo: la colección Jefe Maestro") == "halo-mcc"
+    assert xbox_clips.game_of("Halo 5: Guardians") == "halo-5"
+    for other in ("HELLDIVERS™ 2", "Halo Wars 2", "Call of Duty®", "", None):
+        assert xbox_clips.game_of(other) is None
+
+
+def test_clip_from_listing():
+    c = xbox_clips.clip_from(raw("c1", T, 42.5, caption="  no scope "))
+    assert c["id"] == "c1" and c["game"] == "halo-infinite" and c["seconds"] == 42.5
+    assert c["start"] == T.replace(microsecond=123456) and c["end"] - c["start"] == dt.timedelta(seconds=42.5)
+    assert c["uri"] == "https://dl.xbox/c1.MP4?sv=a%2Bb"          # untouched, not the manifest
+    assert c["thumb"] == "https://t/c1.png" and c["caption"] == "no scope"
+    assert xbox_clips.clip_from(raw("c2", T, uri_type="Download"))["uri"].endswith("c2.MP4?sv=a%2Bb")
+
+
+def test_same_moment_and_picks():
+    s = T
+    same = xbox_clips.same_moment
+    assert same(s, s + dt.timedelta(seconds=30), s + dt.timedelta(seconds=10), s + dt.timedelta(seconds=60))
+    assert same(s, s + dt.timedelta(seconds=30), s + dt.timedelta(seconds=40), s + dt.timedelta(seconds=50))
+    assert not same(s, s + dt.timedelta(seconds=30), s + dt.timedelta(seconds=90), s + dt.timedelta(seconds=99))
+    assert xbox_clips.picks_from([], 3) == []
+    assert xbox_clips.picks_from(["1,3"], 3) == [0, 2]
+    assert xbox_clips.picks_from(["2-3"], 3) == [1, 2]
+    assert xbox_clips.picks_from(["4"], 3) is None and xbox_clips.picks_from(["x"], 3) is None
+
+
+def test_manager_publish_of_an_xbox_clip_queues_the_copy():
+    pub = {"status": "approved"}
+    assert xbox_clips is not None
+    assert portal._xbox_publish(pub, {"source": "xbox", "video_id": None}) == {"status": "uploading"}
+    assert portal._xbox_publish(pub, {"source": "xbox", "video_id": "abc"}) == pub
+    assert portal._xbox_publish(pub, {"source": "groupme"}) == pub
+
+
+# ==============================
+# Full runs, with the database
+# ==============================
+class FakeXbox(FakeYouTube):
+    """Xbox listing (GET gameclipsmetadata) + the YouTube upload of test_yt_upload."""
+
+    def __init__(self, listings, **kw):
+        super().__init__(**kw)
+        self.listings = listings
+        self.listed = []
+
+    def get(self, url, params=None, headers=None, timeout=None, stream=False):
+        if "gameclipsmetadata" not in url:
+            return super().get(url, stream=stream, timeout=timeout)
+        assert headers["Authorization"] == "XBL3.0 x=1;tok" and headers["x-xbl-contract-version"] == "1"
+        xuid = url.split("xuid(")[1].split(")")[0]
+        self.listed.append(xuid)
+
+        class R:
+            status_code = 200 if xuid in self.listings else 403
+
+            def json(_):
+                return {"gameClips": self.listings.get(xuid, [])}
+        return R()
+
+
+def opener(req, timeout=None):
+    assert req.full_url.startswith("https://dl.xbox/") and "%2B" in req.full_url
+    return io.BytesIO(VIDEO)
+
+
+@pytest.fixture
+def xbox(chat, monkeypatch):     # noqa: F811
+    for k, v in {"XBOX_CLIPS": "1", "YOUTUBE_AUTO_UPLOAD": "1", "YT_CLIENT_ID": "id",
+                 "YT_CLIENT_SECRET": "s", "YT_UPLOAD_REFRESH_TOKEN": "r"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(xbox_clips.time, "sleep", lambda s: None)
+    return chat
+
+
+def _run(listings, **kw):
+    fake = FakeXbox(listings, **kw)
+    return xbox_clips.run(auth="XBL3.0 x=1;tok", http=fake, opener=opener), fake
+
+
+def _rows():
+    with db.connection() as conn:
+        rows = conn.execute("SELECT xbox_clip_id, status, xbox_flag, night_date, match_id, title, "
+                            "confirm_code, video_id, moment_id, is_primary, kind FROM media "
+                            "WHERE source = 'xbox' ORDER BY xbox_clip_id").fetchall()
+    keys = ("id", "status", "flag", "night", "match", "title", "code", "video", "moment",
+            "primary", "kind")
+    return {r[0]: dict(zip(keys, r)) for r in rows}
+
+
+# First group game of the night: T+30 to T+40 min; second: T+60 to T+70 (Hidan MX + Dark Samurai)
+IN_GAME = T + dt.timedelta(minutes=35)
+
+
+def test_ask_mode_offers_in_the_recap_and_confirm_sends_to_youtube(xbox):
+    listing = {A: [raw("a1", IN_GAME, 30),
+                   raw("a2", IN_GAME + dt.timedelta(seconds=10), 12),       # same moment, shorter
+                   raw("a3", IN_GAME + dt.timedelta(minutes=2), 3),          # 3 s: accident
+                   raw("a4", T + dt.timedelta(minutes=50), 30),              # between games
+                   raw("a5", IN_GAME + dt.timedelta(minutes=27), 25),        # second game
+                   raw("cod", IN_GAME, 30, title="Call of Duty®")],          # not Halo
+               B: []}
+    result, fake = _run(listing)
+    assert result["halo"] == 5 and result["new"] == 5 and result["offered"] == 2
+    assert result["flagged"] == 3 and result["youtube"]["uploaded"] == 0
+    rows = _rows()
+    assert "cod" not in rows
+    assert rows["a1"]["status"] == "awaiting_confirm" and rows["a1"]["match"]
+    assert rows["a1"]["night"] == dt.date(2026, 11, 27) and "Nov 27" in rows["a1"]["title"]
+    assert (rows["a2"]["status"], rows["a2"]["flag"]) == ("xbox_new", "dup")
+    assert rows["a3"]["flag"] == "short" and rows["a4"]["flag"] == "outside"
+    code = rows["a1"]["code"]
+    assert rows["a5"]["code"] == code                          # one code per Tree and night
+    assert clips.page_data()[0]["count"] == 0                  # nothing public yet
+
+    lines = clips.recap_lines()
+    line = next(ln for ln in lines if "Halo clips from Xbox" in ln)
+    assert f"Hidan MX ×2 [{code}]" in line and f"confirm! {code} 1,2" in line
+    clips.after_post("\n".join(lines), dt.datetime.now(dt.timezone.utc))
+    assert not any("Halo clips from Xbox" in ln for ln in clips.recap_lines())   # once
+
+    assert xbox.say(f"confirm! {code} 2", sender="222", name="Dark").startswith("🔒")
+    answer = xbox.say(f"confirm! {code} 2")
+    assert answer.startswith(f"✅ [{code}] On its way") and "/night/2026-11-27" in answer
+    rows = _rows()
+    assert rows["a5"]["status"] == "uploading" and rows["a1"]["status"] == "cancelled"
+
+    result, fake = _run(listing)
+    assert result["new"] == 0 and result["youtube"]["uploaded"] == 1
+    assert fake.meta[0]["snippet"]["description"].startswith("Recorded on Xbox by Hidan MX")
+    rows = _rows()
+    assert rows["a5"]["status"] == "approved" and rows["a5"]["kind"] == "youtube"
+    assert rows["a5"]["video"] == "NEWVID12345"
+    clips.clear_cache()
+    assert clips.page_data()[0]["count"] == 1
+    assert any("New clip" in ln for ln in clips.recap_lines())  # announced next morning
+    assert xbox.say(f"confirm! {code}").startswith(f"👌 [{code}] was already decided")
+
+
+def test_auto_mode_moments_cancel_and_gone(xbox):
+    db.set_autoclips(int(B), "auto")
+    listing = {A: [raw("a1", IN_GAME, 30)],
+               B: [raw("b1", IN_GAME + dt.timedelta(seconds=5), 40),          # same play, other POV
+                   raw("b2", T + dt.timedelta(minutes=50), 30)]}              # between games
+    result, _ = _run(listing)
+    assert result["auto"] == 1 and result["offered"] == 1 and result["youtube"]["uploaded"] == 1
+    rows = _rows()
+    assert rows["b1"]["status"] == "approved" and rows["b2"]["status"] == "xbox_new"
+    assert rows["a1"]["moment"] and rows["a1"]["moment"] == rows["b1"]["moment"]
+    assert rows["b1"]["primary"] and not rows["a1"]["primary"]       # the longest view opens first
+
+    assert xbox.say(f"cancel! {rows['a1']['code']}").startswith("👍")
+    assert _rows()["a1"]["status"] == "cancelled"
+
+    # Published from the manager, but Xbox deleted it before the copy
+    db.xbox_update(_rows_id("b2"), status="uploading")
+    result, _ = _run({A: [], B: []})
+    assert result["youtube"]["gone"] == 1 and _rows()["b2"]["status"] == "failed"
+
+
+def _rows_id(cid):
+    with db.connection() as conn:
+        return conn.execute("SELECT id FROM media WHERE xbox_clip_id = %s", (cid,)).fetchone()[0]
+
+
+def test_outside_clip_is_matched_again_when_the_game_arrives_late(xbox, monkeypatch):
+    real = db.upload_match
+    monkeypatch.setattr(db, "upload_match", lambda *a, **k: None)   # matches not ingested yet
+    listing = {A: [raw("a1", IN_GAME, 30)], B: []}
+    _run(listing)
+    assert _rows()["a1"]["flag"] == "outside"
+    monkeypatch.setattr(db, "upload_match", real)
+    result, _ = _run(listing)
+    assert result["rechecked"] == 1
+    row = _rows()["a1"]
+    assert row["status"] == "awaiting_confirm" and row["flag"] is None and row["match"]
+
+
+def test_quota_and_lock_keep_clips_waiting(xbox):
+    db.set_autoclips(int(A), "auto")
+    listing = {A: [raw("a1", IN_GAME, 30)], B: []}
+    result, _ = _run(listing, insert_status=403, reason="quotaExceeded")
+    assert result["youtube"]["failed"] == 0 and _rows()["a1"]["status"] == "uploading"
+    result, _ = _run(listing, privacy="private")
+    assert yt_upload.locked() and _rows()["a1"]["status"] == "uploading"
+    result, _ = _run(listing)
+    assert result["youtube"]["skipped"] == "locked"
+
+
+def test_off_mode_and_dry_run(xbox):
+    db.set_autoclips(int(A), "off")
+    result, fake = _run({A: [raw("a1", IN_GAME)], B: [raw("b1", IN_GAME)]})
+    assert A not in fake.listed and result["new"] == 1
+    fake = FakeXbox({B: [raw("b2", IN_GAME + dt.timedelta(minutes=27))]})
+    dry = xbox_clips.run(dry_run=True, auth="XBL3.0 x=1;tok", http=fake, opener=opener)
+    assert dry["new"] == 1 and "b2" not in _rows()
+
+
+def test_autoclips_command(xbox):
+    assert xbox.say("autoclips! on").startswith("✅ Hidan MX")
+    assert db.get_autoclips(int(A)) == "auto"
+    assert xbox.say("autoclips! preguntar").startswith("👍 Hidan MX: el post")
+    assert db.get_autoclips(int(A)) == "ask"
+    assert xbox.say("autoclips! no").startswith("🙈")
+    now = xbox.say("autoclips!")
+    assert "never" in now and "nunca" in now
+    assert xbox.say("autoclips! maybe").startswith("🎮 autoclips! on | ask | off")
+    assert xbox.say("autoclips! on", sender="999", name="New").startswith("🤔")

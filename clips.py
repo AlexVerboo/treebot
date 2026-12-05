@@ -434,8 +434,8 @@ def count():
 def recap_lines(_night_date=None):
     """The gallery line of the recap: the items not announced yet ([] if none; never raises)."""
     import uploads
-    waiting = uploads.recap_line()
-    tail = [waiting] if waiting else []
+    import xbox_clips
+    tail = [line for line in (uploads.recap_line(), xbox_clips.recap_line()) if line]
     try:
         pending = db.clips_pending() if db.enabled() else []
     except Exception as e:
@@ -461,7 +461,9 @@ def after_post(message, built_before):
     """Marks the pending clips as announced if the posted message carried the clips line (and the
     uploads waiting for confirm! as reminded if it carried the ⏳ line)."""
     import uploads
+    import xbox_clips
     uploads.after_recap(message)
+    xbox_clips.after_recap(message)
     if not message or f"{nights.public_url()}/media" not in message or not db.enabled():
         return 0
     try:

@@ -38,6 +38,7 @@ import soundboard
 import portal
 import r2
 import uploads
+import xbox_clips
 
 # ==============================
 # CONFIGURACIÓN DEL BOT
@@ -140,6 +141,8 @@ def show_help():
         "- upload! [title] [@Trees] [night <date>] [game <infinite|mcc|halo 5>] [#tags] → "
         "send it WITH a photo or video to add it to the gallery (then confirm!)\n"
         "- subir! … → lo mismo en español (luego confirmar!)\n"
+        "- autoclips! on | ask | off → your Halo clips from Xbox: added on their own / offered "
+        "in the morning post (confirm! <code>) / never (autoclips! sí | preguntar | no)\n"
         "- login! <code> → log in to the gallery manager (treesinspace.net/manage) / entrar! <código>\n"
         "- menu! / help → This list"
     )
@@ -986,7 +989,8 @@ def handle_message(data):
     # Gallery manager login (login! 123456 / entrar! 123456) and uploads: upload!/subir!,
     # confirm!/cancel! and replies to the bot's summaries
     if not (name == "GroupMe" or data.get("system")):
-        if portal.handle_login(data, send_message) or uploads.handle(data, send_message):
+        if portal.handle_login(data, send_message) or uploads.handle(data, send_message) \
+                or xbox_clips.handle(data, send_message):
             return
 
     # Mensaje del sistema de GroupMe cuando alguien cambia su nombre

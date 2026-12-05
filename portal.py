@@ -462,6 +462,15 @@ def _item_json(mid, user):
     return manage_item(row, user) if row else None
 
 
+def _xbox_publish(changes, row):
+    """An Xbox clip is public only once it is on YouTube: 'publish' queues the copy (the
+    workflow "Xbox clips" makes it while Xbox still has the clip)."""
+    if changes.get("status") == "approved" and row.get("source") == "xbox" \
+            and not row.get("video_id"):
+        return dict(changes, status="uploading")
+    return changes
+
+
 def _publish_needs(item_row):
     """An upload! image that was never confirmed has no copy in R2 yet: make it before publishing."""
     if item_row["kind"] == "image" and not item_row.get("r2_key") and item_row.get("source_url") \
@@ -487,6 +496,7 @@ def edit_item(mid):
         return _err(why, 403)
     if not changes:
         return jsonify({"item": _item_json(mid, user)})
+    changes = _xbox_publish(changes, row)
     if changes.get("status") == "approved" and row["status"] != "approved":
         try:
             _publish_needs(row)
@@ -531,7 +541,14 @@ def bulk_edit():
                 continue
         done.append(mid)
     if done:
-        db.media_edit(done, changes, user["xuid"], action="bulk")
+        # Xbox clips not on YouTube yet are queued for the copy instead (see _xbox_publish)
+        queued = [m for m in done if _xbox_publish(changes, db.media_row(m) or {}) != changes]
+        rest = [m for m in done if m not in queued]
+        if queued:
+            db.media_edit(queued, _xbox_publish(changes, db.media_row(queued[0])), user["xuid"],
+                          action="bulk")
+        if rest:
+            db.media_edit(rest, changes, user["xuid"], action="bulk")
         clips.clear_cache()
     return jsonify({"done": done, "skipped": skipped})
 
