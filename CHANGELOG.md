@@ -2,6 +2,9 @@
 
 ## 2.0.0 (in development)
 
+### TreesTV in the top bar (4 Dec 2026)
+- The gallery is now **TreesTV** and has its own link in the top bar: **Members, Calendar, Roles, TreesTV** (`/media`; it stays highlighted on `/manage` too). The `/media` page title and the home page card say TreesTV.
+
 ### Halo clips straight from Xbox (5 Dec 2026)
 - **[`xbox_clips.py`](xbox_clips.py)**, workflow **Xbox clips** (4 runs a day, before the 6 am post, + by hand with a dry run): lists every Tree's recent Xbox clips with the bot's Xbox account (the token the Halo workflows already get) and keeps **only Halo** (Infinite, MCC, Halo 5, any language); everything else is never stored or mentioned.
 - **No typing at all:** each clip gets its night, the group match it was recorded in for Infinite (map, mode, score; the recording must touch [match start − 1 min, match end + 3 min]) and that match's Trees, or for MCC / Halo 5 the night and its Trees; title like "Breaker · CTF · Nov 27" (or the name the Tree gave it on Xbox).
