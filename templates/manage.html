@@ -175,11 +175,11 @@ dialog::backdrop { background: #000b; }
     <!-- Add -->
     <div id="pane-add" hidden style="display:grid;gap:14px;margin-top:12px">
       <div class="card" style="display:grid;gap:12px">
-        <h2 data-t="add_h">Captures</h2>
+        <h2 data-t="add_h">Captures and clips</h2>
         <label class="drop" id="drop">
-          <input id="files" type="file" accept="image/*" multiple hidden>
-          <b data-t="drop">Tap to pick captures (or drop them here)</b><br>
-          <span class="note" data-t="drop_note">They are shrunk on your phone before uploading; the date comes from the file.</span>
+          <input id="files" type="file" accept="image/*,video/*" multiple hidden>
+          <b data-t="drop">Tap to pick captures or clips (or drop them here)</b><br>
+          <span class="note" data-t="drop_note">Pictures are shrunk on your phone; clips go to our YouTube channel. The date comes from the file.</span>
         </label>
         <div class="queue" id="queue"></div>
       </div>
@@ -259,8 +259,11 @@ const T = {
     selected: n => `${n} selected`, set_game: "Game…", tag_ph: "#tag", tree_ph: "Tree", night_ph: "monday, dec 1, 2026-12-01",
     b_tagadd: "＋ tag", b_tagdel: "− tag", b_treeadd: "＋ Tree", b_night: "Move", hide: "Hide", publish: "Publish",
     bulk_done: (d, s) => `${d} changed` + (s ? ` · ${s} skipped (not yours)` : ""),
-    add_h: "Captures", drop: "Tap to pick captures (or drop them here)",
-    drop_note: "They are shrunk on your phone before uploading; the date comes from the file.",
+    add_h: "Captures and clips", drop: "Tap to pick captures or clips (or drop them here)",
+    drop_note: "Pictures are shrunk on your phone; clips go to our YouTube channel. The date comes from the file.",
+    sending_video: (n, p) => `Sending clip ${n}… ${p}%`, video_big: mb => `Too big: ${mb} MB max`,
+    yt_soon: "🎬 The clip is in: it goes up to YouTube in a few minutes.", yt_later: "🎬 The clip is in: it goes up to YouTube at the next run (within 6 h).",
+    stay: "Keep this page open until it finishes.",
     link_h: "YouTube clip", link_l: "Link", link_note: "Public or unlisted videos from any channel. Videos of our channel come in by themselves: edit them in the Library.",
     assist_h: "Who, when, what", night: "Night", game: "Game", trees: "Trees", tags: "Tags", title_l: "Title",
     publish_all: "Publish", publish_n: n => `Publish ${n}`, add_tree: "＋ Tree", add_tag: "＋ #tag",
@@ -295,8 +298,11 @@ const T = {
     selected: n => `${n} seleccionado${n === 1 ? "" : "s"}`, set_game: "Juego…", tag_ph: "#tag", tree_ph: "Tree", night_ph: "lunes, 1 dic, 2026-12-01",
     b_tagadd: "＋ tag", b_tagdel: "− tag", b_treeadd: "＋ Tree", b_night: "Mover", hide: "Ocultar", publish: "Publicar",
     bulk_done: (d, s) => `${d} cambiado${d === 1 ? "" : "s"}` + (s ? ` · ${s} sin cambiar (no son tuyos)` : ""),
-    add_h: "Capturas", drop: "Toca para elegir capturas (o suéltalas aquí)",
-    drop_note: "Se achican en tu teléfono antes de subirlas; la fecha sale del archivo.",
+    add_h: "Capturas y clips", drop: "Toca para elegir capturas o clips (o suéltalos aquí)",
+    drop_note: "Las imágenes se achican en tu teléfono; los clips se suben a nuestro canal de YouTube. La fecha sale del archivo.",
+    sending_video: (n, p) => `Enviando clip ${n}… ${p}%`, video_big: mb => `Muy grande: máx. ${mb} MB`,
+    yt_soon: "🎬 Ya llegó el clip: se sube a YouTube en unos minutos.", yt_later: "🎬 Ya llegó el clip: se sube a YouTube en la próxima vuelta (máx. 6 h).",
+    stay: "No cierres esta página hasta que termine.",
     link_h: "Clip de YouTube", link_l: "Enlace", link_note: "Videos públicos o no listados de cualquier canal. Los de nuestro canal entran solos: edítalos en la Biblioteca.",
     assist_h: "Quién, cuándo, qué", night: "Noche", game: "Juego", trees: "Trees", tags: "Tags", title_l: "Título",
     publish_all: "Publicar", publish_n: n => `Publicar ${n}`, add_tree: "＋ Tree", add_tag: "＋ #tag",
@@ -710,8 +716,38 @@ async function shrink(file) {
     return blob && blob.size < file.size ? blob : file;
   } catch (e) { return file; }
 }
+function videoPoster(file) {
+  // a frame ~1 s in, as a JPEG (the clip's picture until YouTube has its own); null if it can't
+  return new Promise(resolve => {
+    const v = document.createElement("video"), url = URL.createObjectURL(file);
+    let done = false;
+    const end = b => { if (done) return; done = true; URL.revokeObjectURL(url); resolve(b); };
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    v.onloadedmetadata = () => { try { v.currentTime = Math.min(1, (v.duration || 2) / 2); } catch (e) { end(null); } };
+    v.onseeked = () => {
+      try {
+        const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight || 1));
+        const c = document.createElement("canvas");
+        c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+        c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+        c.toBlob(b => end(b), "image/jpeg", 0.85);
+      } catch (e) { end(null); }
+    };
+    v.onerror = () => end(null);
+    setTimeout(() => end(null), 8000);
+  });
+}
 async function addFiles(list) {
   for (const file of list) {
+    const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name);
+    if (isVideo) {
+      if (D.video_max_mb && file.size > D.video_max_mb * 1048576) { toast(`${file.name}: ${tr("video_big", D.video_max_mb)}`, true); continue; }
+      let taken = nameDate(file.name), fromFile = true;
+      if (!taken && file.lastModified) { taken = new Date(file.lastModified); fromFile = false; }
+      const poster = await videoPoster(file);
+      Q.push({file, video: true, poster, url: poster ? URL.createObjectURL(poster) : "", taken, fromFile, title: ""});
+      continue;
+    }
     if (!file.type.startsWith("image/")) continue;
     let taken = null, fromFile = true;
     try { taken = exifDate(await file.slice(0, 256 * 1024).arrayBuffer()); } catch (e) {}
@@ -724,9 +760,9 @@ async function addFiles(list) {
   if (Q.length && Q[0].taken) suggestFor(Q[0].taken.toISOString());
 }
 function drawQueue() {
-  $("queue").innerHTML = Q.map((q, k) => `<div class="q"><img src="${q.url}" alt="">
+  $("queue").innerHTML = Q.map((q, k) => `<div class="q">${q.url ? `<img src="${q.url}" alt="">` : `<span style="font-size:28px;text-align:center">🎬</span>`}
     <div><input data-qt="${k}" value="${esc(q.title)}" placeholder="${esc(tr("title_l"))}" maxlength="120">
-    <span class="note">${q.taken ? esc(q.taken.toLocaleString(lang === "es" ? "es-MX" : "en-US", {dateStyle: "medium", timeStyle: "short"})) + (q.fromFile ? "" : " ?") : ""}</span></div>
+    <span class="note">${q.video ? "🎬 " + Math.round(q.file.size / 1048576) + " MB · " : ""}${q.taken ? esc(q.taken.toLocaleString(lang === "es" ? "es-MX" : "en-US", {dateStyle: "medium", timeStyle: "short"})) + (q.fromFile ? "" : " ?") : ""}</span></div>
     <button type="button" data-qx="${k}" aria-label="remove">✕</button></div>`).join("");
   $("queue").querySelectorAll("[data-qt]").forEach(inp => inp.oninput = () => { Q[inp.dataset.qt].title = inp.value; });
   $("queue").querySelectorAll("[data-qx]").forEach(b => b.onclick = () => { Q.splice(Number(b.dataset.qx), 1); drawQueue(); });
@@ -762,6 +798,34 @@ $("ytlink").addEventListener("change", () => {
   drawQueue();
 });
 
+function putWithProgress(url, file, onp) {
+  // straight to R2 (presigned PUT): the clip never passes through our server
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", url);
+    x.setRequestHeader("Content-Type", file.type || "video/mp4");
+    x.upload.onprogress = e => { if (e.lengthComputable) onp(Math.floor(100 * e.loaded / e.total)); };
+    x.onload = () => x.status < 300 ? resolve() : reject(new Error(`R2 ${x.status}`));
+    x.onerror = () => reject(new Error(tr("error")));
+    x.send(file);
+  });
+}
+async function sendVideo(q, n, common) {
+  const s = await api("/api/manage/video/start", {body: {size: q.file.size, name: q.file.name, type: q.file.type}});
+  $("sendnote").textContent = tr("sending_video", n, 0) + " · " + tr("stay");
+  await putWithProgress(s.url, q.file, p => { $("sendnote").textContent = tr("sending_video", n, p) + " · " + tr("stay"); });
+  const fd = new FormData();
+  fd.append("key", s.key);
+  fd.append("title", q.title);
+  fd.append("night", common.night);
+  fd.append("game", common.game);
+  fd.append("players", common.players.join(","));
+  fd.append("tags", common.tags.join(","));
+  if (q.taken) fd.append("captured_at", q.taken.toISOString());
+  if (q.poster) fd.append("poster", q.poster, "poster.jpg");
+  const j = await api("/api/manage/video/finish", {body: fd});
+  toast(j.youtube_started ? tr("yt_soon") : tr("yt_later"));
+}
 $("send").onclick = async () => {
   if (!$("a-night").value.trim() && !Q.length) { toast(tr("pick_night"), true); return; }
   $("send").disabled = true;
@@ -779,6 +843,12 @@ $("send").onclick = async () => {
     for (let k = 0; Q.length; k++) {
       const q = Q[0];
       $("sendnote").textContent = tr("uploading", k + 1, n);
+      if (q.video) {
+        await sendVideo(q, k + 1, common);
+        if (q.url) URL.revokeObjectURL(q.url);
+        Q.shift(); ok++; drawQueue();
+        continue;
+      }
       const fd = new FormData();
       fd.append("file", q.blob, (q.file.name || "capture").replace(/\.\w+$/, "") + (q.blob === q.file ? "" : ".jpg"));
       fd.append("title", q.title);

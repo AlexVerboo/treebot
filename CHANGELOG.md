@@ -2,6 +2,12 @@
 
 ## 2.0.0 (in development)
 
+### Upload clips from /manage (4 Dec 2026)
+- **＋ Add** in the gallery manager now takes **video clips** too (MP4, MOV, M4V, WebM, MKV; up to `PORTAL_VIDEO_MAX_MB`, 1024): same picker and assistant as the captures (night, match, Trees, game, #tags). The phone makes a poster frame and sends the clip **straight to R2** with a presigned URL (3 h) with a progress bar: it never passes through Render (little memory, 60 s limit).
+- The item is published at once (playing from R2) and the site starts the **Upload to YouTube** workflow right away (`GH_DISPATCH_TOKEN`; otherwise its next run, within 6 h). The job downloads it with a 7-day signed link, like a GroupMe video; once on YouTube the site deletes the R2 copy and poster (at most every 10 minutes when /manage is open) and renews the link of videos still waiting after 5 days.
+- `r2.presign()` / `r2.signed_url()` (query-string SigV4, checked with AWS's own example) and `r2.head()`.
+- **One manual step:** a CORS rule on the R2 bucket so the browser may upload to it: `docs/r2-cors.md` (JSON to paste in Cloudflare). Pictures don't need it.
+
 ### TreesTV in the top bar (4 Dec 2026)
 - The gallery is now **TreesTV** and has its own link in the top bar: **Members, Calendar, Roles, TreesTV** (`/media`; it stays highlighted on `/manage` too). The `/media` page title and the home page card say TreesTV.
 
