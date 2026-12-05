@@ -75,12 +75,23 @@ def test_manager_publish_of_an_xbox_clip_queues_the_copy():
 class FakeXbox(FakeYouTube):
     """Xbox listing (GET gameclipsmetadata) + the YouTube upload of test_yt_upload."""
 
-    def __init__(self, listings, **kw):
+    def __init__(self, listings, activity=None, **kw):
         super().__init__(**kw)
         self.listings = listings
+        self.activity = activity or {}
         self.listed = []
 
     def get(self, url, params=None, headers=None, timeout=None, stream=False):
+        if "avty.xboxlive.com" in url:
+            assert params["activityTypes"] == "GameDVR" and headers["x-xbl-contract-version"] == "2"
+            xuid = url.split("xuid(")[1].split(")")[0]
+
+            class A:
+                status_code = 200
+
+                def json(_):
+                    return {"activityItems": self.activity.get(xuid, []), "contToken": None}
+            return A()
         if "gameclipsmetadata" not in url:
             return super().get(url, stream=stream, timeout=timeout)
         assert headers["Authorization"] == "XBL3.0 x=1;tok" and headers["x-xbl-contract-version"] == "1"
@@ -109,8 +120,8 @@ def xbox(chat, monkeypatch):     # noqa: F811
     return chat
 
 
-def _run(listings, **kw):
-    fake = FakeXbox(listings, **kw)
+def _run(listings, activity=None, **kw):
+    fake = FakeXbox(listings, activity, **kw)
     return xbox_clips.run(auth="XBL3.0 x=1;tok", http=fake, opener=opener), fake
 
 
@@ -266,3 +277,34 @@ def test_probe_own_never_raises():
         post = get
     lines = xbox_clips.probe_own("XBL3.0 x=1;tok", Boom())
     assert lines[0].startswith("own account: profile failed") and len(lines) == 4
+
+
+def act(cid, start, title=HALO):
+    """A GameDVR item of the activity history (no length, locators instead of URIs)."""
+    return {"activityItemType": "GameDVR", "contentTitle": title, "titleId": "2043073184",
+            "clipId": cid, "dateRecorded": start.strftime("%Y-%m-%dT%H:%M:%S.123Z"),
+            "clipCaption": "", "clipName": "",
+            "gameMediaContentLocators": [
+                {"LocatorType": "Download", "Uri": f"https://dl.xbox/{cid}.MP4?sv=a%2Bb"},
+                {"LocatorType": "Thumbnail_Large", "Uri": f"https://t/{cid}.png"}],
+            "activity": {"activityItemType": "GameDVR", "clipId": cid}}
+
+
+def test_activity_item_reads_like_a_clip():
+    c = xbox_clips.clip_from(xbox_clips.from_activity(act("h1", IN_GAME)))
+    assert c["id"] == "h1" and c["game"] == "halo-infinite" and c["source"] == "activity"
+    assert c["uri"] == "https://dl.xbox/h1.MP4?sv=a%2Bb" and c["thumb"] == "https://t/h1.png"
+    assert not c["seconds_known"] and c["seconds"] == xbox_clips.UNKNOWN_SECONDS
+
+
+def test_clips_only_in_the_activity_history_are_found_once(xbox):
+    db.set_autoclips(int(A), "auto")
+    listing = {A: [raw("old", T - dt.timedelta(days=20), 30, title="HELLDIVERS™ 2")], B: []}
+    history = {A: [act("h1", IN_GAME), act("old", T - dt.timedelta(days=20), "HELLDIVERS™ 2"),
+                   {"activityItemType": "Screenshot", "screenshotId": "s1"}]}
+    result, fake = _run(listing, history)
+    assert result["halo"] == 1 and result["auto"] == 1 and result["youtube"]["uploaded"] == 1
+    row = _rows()["h1"]
+    assert row["status"] == "approved" and row["flag"] is None and row["match"]
+    line = xbox_clips.describe("Hidan MX", xbox_clips.list_clips("XBL3.0 x=1;tok", A, fake), IN_GAME)
+    assert "from {'clips': 1, 'activity': 1}" in line

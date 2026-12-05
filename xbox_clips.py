@@ -54,6 +54,7 @@ import nights
 CLIPS_URL = "https://gameclipsmetadata.xboxlive.com/users/xuid({xuid})/clips"
 MAX_ITEMS = 100
 MIN_SECONDS = 6          # shorter = probably pressed by accident
+UNKNOWN_SECONDS = 30     # the activity history does not say how long a clip is
 SAME_MOMENT_GAP_S = 15   # two clips of one Tree this close (or overlapping) = the same moment
 BEFORE_S, AFTER_S = 60, 180
 MIN_AGE = dt.timedelta(minutes=45)   # the night's matches may not be stored yet
@@ -200,10 +201,11 @@ def clip_from(raw):
     """One clip of the listing -> {id, start, end, seconds, game, title_name, title_id, caption,
     uri, thumb, state}. game is None for anything that is not our Halo."""
     start = parse_when(raw.get("dateRecorded"))
+    known = raw.get("durationInSeconds") not in (None, "")
     try:
-        seconds = float(raw.get("durationInSeconds") or 0)
+        seconds = float(raw.get("durationInSeconds")) if known else UNKNOWN_SECONDS
     except (TypeError, ValueError):
-        seconds = 0.0
+        seconds, known = UNKNOWN_SECONDS, False
     uri, _exp = download_uri(raw)
     name = raw.get("titleName") or ""
     return {
@@ -212,6 +214,7 @@ def clip_from(raw):
         "game": game_of(name), "title_name": name, "title_id": str(raw.get("titleId") or "") or None,
         "caption": (raw.get("userCaption") or raw.get("clipName") or "").strip(),
         "uri": uri, "thumb": thumbnail(raw), "state": raw.get("state"),
+        "seconds_known": known, "source": raw.get("source") or "clips",
     }
 
 
@@ -263,8 +266,84 @@ def picks_from(args, n):
 # ==============================
 # Xbox
 # ==============================
+ACTIVITY_URL = "https://avty.xboxlive.com/users/xuid({xuid})/activity/History"
+ACTIVITY_PAGES = 4
+ACTIVITY_DAYS = 90       # Xbox deletes clips after 90 days: nothing older matters
+
+
+def from_activity(item):
+    """A GameDVR item of the activity history -> the shape of a gameclipsmetadata clip, so
+    clip_from() reads both. The history has no length: durationInSeconds stays None."""
+    act = item.get("activity") or {}
+    download = item.get("downloadUri")
+    thumbs = []
+    for loc in item.get("gameMediaContentLocators") or []:
+        kind = str(loc.get("LocatorType") or "")
+        if kind == "Download" and loc.get("Uri"):
+            download = loc["Uri"]
+        elif kind.startswith("Thumbnail") and loc.get("Uri"):
+            thumbs.append({"thumbnailType": kind.replace("Thumbnail_", ""), "uri": loc["Uri"]})
+    if not thumbs and item.get("clipThumbnail"):
+        thumbs.append({"thumbnailType": "Large", "uri": item["clipThumbnail"]})
+    seconds = item.get("durationInSeconds") or act.get("durationInSeconds") or item.get("duration")
+    return {
+        "gameClipId": item.get("clipId") or act.get("clipId"),
+        "titleName": item.get("contentTitle") or "", "titleId": item.get("titleId") or act.get("titleId"),
+        "dateRecorded": item.get("dateRecorded") or act.get("dateRecorded") or item.get("date"),
+        "durationInSeconds": seconds,
+        "userCaption": item.get("clipCaption") or act.get("clipCaption") or act.get("ugcCaption") or "",
+        "clipName": item.get("clipName") or act.get("clipName") or "",
+        "state": None,
+        "gameClipUris": [{"uriType": 2, "uri": download}] if download else [],
+        "thumbnails": thumbs, "source": "activity",
+    }
+
+
+def list_activity_clips(auth, xuid, http=requests, now=None):
+    """The owner's clips from the activity history (where Xbox keeps the clips of recent games
+    that gameclipsmetadata / mediahub no longer return). [] on any error (never None: the
+    classic listing decides whether the Tree could be read)."""
+    since = (now or _now()) - dt.timedelta(days=ACTIVITY_DAYS)
+    out, token = [], None
+    for _ in range(ACTIVITY_PAGES):
+        params = {"numItems": 50, "contentTypes": "Game", "activityTypes": "GameDVR",
+                  "excludeTypes": "Screenshot"}
+        if token:
+            params["contToken"] = token
+        try:
+            r = http.get(ACTIVITY_URL.format(xuid=xuid), params=params, timeout=30,
+                         headers={"Authorization": auth, "x-xbl-contract-version": "2",
+                                  "Accept": "application/json", "Accept-Language": "en-US"})
+            data = r.json() if r.status_code == 200 else None
+        except (requests.exceptions.RequestException, ValueError) as e:
+            log(f"  {xuid}: activity history failed: {e!r}")
+            break
+        if not data:
+            log(f"  {xuid}: activity history answered HTTP {r.status_code}")
+            break
+        items = [from_activity(i) for i in data.get("activityItems") or []
+                 if str(i.get("activityItemType") or (i.get("activity") or {}).get("activityItemType"))
+                 == "GameDVR"]
+        out += [i for i in items if i["gameClipId"]]
+        dates = [parse_when(i["dateRecorded"]) for i in items]
+        token = data.get("contToken")
+        if not token or not items or any(d and d < since for d in dates):
+            break
+    return out
+
+
 def list_clips(auth, xuid, http=requests):
-    """The owner's recent clips (raw dicts), or None if Xbox would not say (privacy, error)."""
+    """The owner's recent clips (raw dicts) from gameclipsmetadata plus the activity history
+    (same clip once), or None if Xbox would not say (privacy, error)."""
+    classic = _list_classic(auth, xuid, http)
+    if classic is None:
+        return None
+    seen = {c.get("gameClipId") for c in classic}
+    return classic + [c for c in list_activity_clips(auth, xuid, http)
+                      if c["gameClipId"] not in seen]
+
+
+def _list_classic(auth, xuid, http=requests):
     try:
         r = http.get(CLIPS_URL.format(xuid=xuid), params={"maxItems": MAX_ITEMS}, timeout=30,
                      headers={"Authorization": auth, "x-xbl-contract-version": "1",
@@ -372,7 +451,7 @@ def store_clip(xuid, mode, clip, now=None):
     """Saves one new Halo clip. Returns (media id, status) or (None, None) if already stored."""
     now = now or _now()
     night, match, players, flag = _where(clip, xuid)
-    if not flag and clip["seconds"] < MIN_SECONDS:
+    if not flag and clip.get("seconds_known", True) and clip["seconds"] < MIN_SECONDS:
         flag = "short"
     flag = flag or _dup_check(xuid, clip)
     status = status_for(mode, flag)
@@ -459,9 +538,11 @@ def describe(name, raw_clips, now, recent_hours=48):
     newest = max((c["start"] for c in clips if c["start"]), default=None)
     titles = Counter(c["title_name"] or "?" for c in clips).most_common(6)
     states = Counter(str(c["state"]) for c in clips)
+    sources = Counter(c["source"] for c in clips)
     recent = [c for c in clips if c["start"] and now - c["start"] <= dt.timedelta(hours=recent_hours)]
     line = (f"{name}: {len(clips)} clips · newest {newest:%Y-%m-%d %H:%M} UTC · "
-            f"{', '.join(f'{t} ({n})' for t, n in titles)} · states {dict(states)}")
+            f"{', '.join(f'{t} ({n})' for t, n in titles)} · states {dict(states)} · "
+            f"from {dict(sources)}")
     if recent:
         line += " · last 48 h: " + "; ".join(
             f"{c['title_name']} {c['start']:%m-%d %H:%M} {c['seconds']:.0f}s "
