@@ -2,6 +2,12 @@
 
 ## 2.0.0 (in development)
 
+### Maps & Modes catalog (5 Dec 2026)
+- **`/maps`** and **`/modes`** (+ `/api/maps`): one page, two tabs, a card per map and per mode the group has played together (group games, the same ones as the calendar): games, record, win % bar and last night. Sort by most played, win %, recent or A–Z, and a quick find box.
+- Tap a card for its sheet (deep link `/maps#live-fire`): Halo's description of the map, games / record / win % / nights / hours / last played, the modes played on that map (or the maps of that mode), each linking to its nights in the calendar, the **Regulars** and the **Best K/D** (5+ games), the sheet's records and up to 6 clips and captures from TreesTV recorded on that map.
+- **Pictures:** every ingestion asks Halo for the metadata of the most played version of each map still without one and keeps its hero picture as two small WebP files in the database (`map_art`, migration **`019_map_art`**; served from `/maps/img/<map>.webp`). Maps without a picture (forge maps without one, or before the first run) get a **drawn tactical map** (contour lines, the two bases, a zone), the same every time. Each mode has its own **drawn icon** and color.
+- Home page card **🗺️ Maps & Modes**. `maps.py`, `tests/test_maps.py`. Pillow added to `requirements-updater.txt`.
+
 ### Trees Wrapped 2026 (5 Dec 2026)
 - **`/wrapped`**: the group's year in Halo as tap-through stories made for phones (tap right / →, left / ←): nights, games and hours together, the record, best and longest night, game of the year, top maps and favorite mode, Iron Tree, longest streak and most MVPs, rival of the year, new Trees, TreesTV numbers and the 69 wins. Ends with a picker of every Tree.
 - **`/wrapped/<gamertag>`**: one story per Tree with 3+ nights (`WRAPPED_MIN_NIGHTS`): nights (and their rank), record, kills/assists/deaths/K/D and best game, MVPs, **their wingman** (most games on the same team), favorite and best map, clips they're in, a **title of the year** (Iron Tree, The Slayer, Team Player, The Survivor, Lucky Charm, Sharpshooter, Spree Machine, Damage Dealer, Map Explorer, Night Owl, MVP Magnet, Body Count: the stat where they rank best, one Tree per title while titles last) and a summary card to screenshot or share.
