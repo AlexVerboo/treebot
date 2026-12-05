@@ -444,6 +444,33 @@ def process_owner(xuid, mode, raw_clips, now=None, dry_run=False):
     return summary, uris
 
 
+def describe(name, raw_clips, now, recent_hours=48):
+    """One line for the dry run: what Xbox listed for a Tree, so a missing clip can be explained
+    (other game, not uploaded to the cloud yet, state, age)."""
+    from collections import Counter
+    clips = [clip_from(c) for c in raw_clips or []]
+    if not clips:
+        return f"{name}: no clips listed"
+    newest = max((c["start"] for c in clips if c["start"]), default=None)
+    titles = Counter(c["title_name"] or "?" for c in clips).most_common(6)
+    states = Counter(str(c["state"]) for c in clips)
+    recent = [c for c in clips if c["start"] and now - c["start"] <= dt.timedelta(hours=recent_hours)]
+    line = (f"{name}: {len(clips)} clips · newest {newest:%Y-%m-%d %H:%M} UTC · "
+            f"{', '.join(f'{t} ({n})' for t, n in titles)} · states {dict(states)}")
+    if recent:
+        line += " · last 48 h: " + "; ".join(
+            f"{c['title_name']} {c['start']:%m-%d %H:%M} {c['seconds']:.0f}s "
+            f"{'HALO' if c['game'] else 'other'}/{c['state']}" for c in recent[:8])
+    return line
+
+
+def _summary(text):
+    path = os.getenv("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+
+
 # ==============================
 # The copy to YouTube
 # ==============================
@@ -533,7 +560,7 @@ def run(dry_run=False, auth=None, http=requests, opener=urllib.request.urlopen, 
     auth = auth or login()
     total = {"trees": 0, "listed": 0, "halo": 0, "new": 0, "auto": 0, "offered": 0,
              "flagged": 0, "rechecked": 0}
-    uris, listed = {}, set()
+    uris, listed, report = {}, set(), []
     for xuid in sorted(owners):
         raw = list_clips(auth, xuid, http)
         total["trees"] += 1
@@ -548,9 +575,13 @@ def run(dry_run=False, auth=None, http=requests, opener=urllib.request.urlopen, 
             total[k] += summary[k]
         if summary["halo"]:
             log(f"{names.get(xuid, xuid)}: {summary}")
+        if dry_run:
+            report.append(describe(names.get(xuid, str(xuid)), raw, now))
+            log(report[-1])
         time.sleep(0.3)
     log(f"Listing done: {total}")
     if dry_run:
+        _summary("## What Xbox shows for each Tree (dry run)\n\n" + "\n".join(f"- {r}" for r in report))
         return total
     total["youtube"] = upload_ready(uris, listed, http=http, opener=opener)
     return total
