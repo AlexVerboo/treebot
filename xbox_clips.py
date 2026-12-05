@@ -222,6 +222,12 @@ def same_moment(a_start, a_end, b_start, b_end, gap_s=SAME_MOMENT_GAP_S):
     return inter >= -gap_s
 
 
+def published(state):
+    """Xbox sends the clip state as a name or as a number: 'Published' is 6 (contract 1 sends
+    the number). Missing state counts as published."""
+    return state is None or str(state) in ("Published", "6")
+
+
 def status_for(mode, flag):
     if flag:
         return "xbox_new"
@@ -420,8 +426,7 @@ def process_owner(xuid, mode, raw_clips, now=None, dry_run=False):
     """One Tree's listing -> stored rows. Returns (summary, {clip id: download uri})."""
     now = now or _now()
     clips = [clip_from(c) for c in raw_clips or []]
-    halo = [c for c in clips if c["game"] and c["id"] and c["start"]
-            and (c["state"] in (None, "Published"))]
+    halo = [c for c in clips if c["game"] and c["id"] and c["start"] and published(c["state"])]
     uris = {c["id"]: c["uri"] for c in halo if c["uri"]}
     summary = {"clips": len(clips), "halo": len(halo), "new": 0, "auto": 0, "offered": 0,
                "flagged": 0, "rechecked": 0}
