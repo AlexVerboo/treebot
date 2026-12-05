@@ -11,8 +11,9 @@ MESSAGES = {
                   "upload! in the same message. Optional: a title, @mentions, night <date>, "
                   "game <infinite|mcc|halo 5> and #tags. E.g.: upload! Killtacular 🔥 @Hidan "
                   "night monday #clutch"),
-        "need_media": ("📎 I can't see older messages: send the photo or video again with "
-                       "upload! in the same message."),
+        "need_media": ("📎 I don't have that one: I only keep the photos and videos sent to the "
+                       "chat in the last 30 days (since Dec 5, 2026). Send it again with upload! "
+                       "in the same message."),
         "not_linked": "🌲 Tell me who you are first: iam! <your Xbox gamertag>",
         "bad_date": ("📅 I didn't get the date \"{text}\". Try: tonight, yesterday, monday, "
                      "last friday, dec 1, 12/01 (month/day) or 2026-12-01."),
@@ -78,8 +79,9 @@ MESSAGES = {
                   "subir! en el mismo mensaje. Opcional: un título, @menciones, noche <fecha>, "
                   "juego <infinite|mcc|halo 5> y #tags. Ej.: subir! Killtacular 🔥 @Hidan "
                   "noche lunes #clutch"),
-        "need_media": ("📎 No puedo ver mensajes anteriores: manda otra vez la foto o el video "
-                       "con subir! en el mismo mensaje."),
+        "need_media": ("📎 No tengo ese: solo guardo las fotos y videos mandados al chat en los "
+                       "últimos 30 días (desde el 5 dic 2026). Mándalo otra vez con subir! en el "
+                       "mismo mensaje."),
         "not_linked": "🌲 Primero dime quién eres: iam! <tu gamertag de Xbox>",
         "bad_date": ("📅 No entendí la fecha \"{text}\". Prueba: hoy, ayer, lunes, el viernes "
                      "pasado, 1 dic, 01/12 (día/mes) o 2026-12-01."),

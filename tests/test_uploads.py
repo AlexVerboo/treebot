@@ -304,7 +304,7 @@ def test_reminder_line_once(chat):
 def test_answers_without_media_or_identity(chat):
     assert chat.say("upload!").startswith("🎬 To add a clip")
     assert chat.say("subir!", attachments=[{"type": "reply", "reply_id": "x"}]).startswith(
-        "📎 No puedo ver")
+        "📎 No tengo ese")
     assert chat.say("upload!", sender="999", attachments=[IMG]).startswith("🌲 Tell me who you are")
     assert chat.say("upload! x night dec 99", attachments=[IMG]).startswith("📅 I didn't get")
     assert chat.say("confirm! Q7") == "🤷 I don't have anything waiting with the code Q7."
@@ -329,3 +329,32 @@ def test_groupme_attachment_link_is_not_a_title():
     f = uploads.parse_fields(f"Killtacular {url} #clutch", NOW, "en", GAMES)
     assert f["title_words"] == ["Killtacular"]
     assert uploads.parse_fields(f"title La jugada {url}", NOW, "es", GAMES)["title"] == "La jugada"
+
+
+def test_upload_as_a_reply_to_an_earlier_video(chat):
+    # Dark Samurai sends a video during the first game; later Hidan replies upload! to it
+    chat.say("lol look at this", sender="222", name="Dark", attachments=[VID])
+    original = f"m{chat.n}"
+    assert db.groupme_media(original)["sender_id"] == "222"
+    later = MSG_TIME + 3 * 3600
+    prompt = chat.say("upload! The splatter #funny", at=later,
+                      attachments=[{"type": "reply", "reply_id": original, "base_reply_id": original}])
+    code = _code(prompt)
+    group = db.upload_group(code=code)
+    assert len(group) == 1 and group[0]["groupme_message_id"] == original
+    assert group[0]["source_url"] == VID["url"] and group[0]["title"] == "The splatter"
+    assert group[0]["published_at"] == dt.datetime.fromtimestamp(MSG_TIME, dt.timezone.utc)
+    assert group[0]["match_id"]                                   # the match Dark was playing
+    assert "Dark Samurai112, Hidan MX" in prompt and "Nov 27" in prompt
+    assert chat.say("confirm!").startswith("✅ Added to the night of")
+    # replying upload! to the same video again says it is already in
+    again = chat.say("upload!", attachments=[{"type": "reply", "reply_id": original}])
+    assert again.startswith(f"👍 [{code}] is already in the gallery")
+
+
+def test_plain_chat_media_is_remembered_but_not_uploaded(chat):
+    chat.say("", sender="222", name="Dark", attachments=[IMG])
+    assert db.groupme_media(f"m{chat.n}") is not None
+    assert db.upload_codes_in_use() == set() and chat.posted == []
+    chat.say("nice", attachments=[{"type": "reply", "reply_id": f"m{chat.n}"}])
+    assert chat.posted == []                                      # a reply without upload! is chat

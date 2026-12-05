@@ -2,6 +2,8 @@
 
     [video or photo] upload! Killtacular 🔥 @Hidan night monday game mcc #clutch
     [video o foto]   subir! Killtacular 🔥 @Hidan noche lunes juego halo 5 #fail
+    (or as a reply to a photo/video already in the chat: the bot keeps those for 30 days,
+     migration 017, because GroupMe's reply carries only the id of the message answered)
 
 Everything after the command is optional: with nothing else the bot fills it in (who sent it,
 the night from the message time, the Infinite match the sender was playing then and its Trees,
@@ -381,11 +383,41 @@ def _when(data):
         return _now()
 
 
+def remember_media(data):
+    """Keeps every chat message with a photo or video (30 days), so upload! sent later as a
+    reply to it can find the files (GroupMe's reply only carries the id). Never raises."""
+    if not media_items(data.get("attachments")) or not data.get("id") or not db.enabled():
+        return False
+    try:
+        db.remember_groupme_media(data["id"], data.get("sender_id") or "", data.get("name") or "",
+                                  _when(data), data.get("text") or "", data.get("attachments") or [])
+        return True
+    except Exception as e:
+        log(f"upload: could not remember a chat photo/video: {e!r}")
+        return False
+
+
+def _replied_media(atts):
+    """The stored message a reply points to, if it had photos or videos: (message, items)."""
+    reply = _attachment(atts, "reply")
+    if not reply or not reply.get("reply_id") or not db.enabled():
+        return None, []
+    try:
+        msg = db.groupme_media(reply["reply_id"])
+    except Exception as e:
+        log(f"upload: replied message lookup failed: {e!r}")
+        return None, []
+    if not msg:
+        return None, []
+    return msg, media_items(msg["attachments"])
+
+
 def handle(data, send):
     """Handles upload!/subir!, confirm!/cancel! and replies to the bot's summaries.
     True if the message was about an upload (the bot then does nothing else with it)."""
     text = data.get("text") or ""
     atts = data.get("attachments") or []
+    remember_media(data)
     lang, _ = find_command(text)
     words = text.split()
     first = dates.fold(words[0]) if words else ""
@@ -426,14 +458,22 @@ def _upload(data, lang, send):
         return
     atts = data.get("attachments") or []
     items = media_items(atts)
+    original = None
     if not items:
-        send(i18n.t(lang, "need_media" if _attachment(atts, "reply") else "usage"))
-        return
+        # upload! as a reply to an earlier photo/video: the files of the message it answers
+        original, items = _replied_media(atts)
+        if not items:
+            send(i18n.t(lang, "need_media" if _attachment(atts, "reply") else "usage"))
+            return
     xuid, _gt = _sender(data.get("sender_id"))
     if xuid is None:
         send(i18n.t(lang, "not_linked"))
         return
-    when = _when(data)
+    # the clip happened when it was sent to the chat, not when somebody said upload!
+    when = original["created_at"] if original else _when(data)
+    author = None
+    if original and str(original["sender_id"]) != str(data.get("sender_id")):
+        author, _ = _sender(original["sender_id"])
     mentions = _attachment(atts, "mentions") or {}
     body, labels = strip_spans(data.get("text") or "", mentions.get("loci"))
     _, body = find_command(body)
@@ -446,15 +486,16 @@ def _upload(data, lang, send):
     ids = list(zip(mentions.get("user_ids") or [], labels + [None] * len(mentions.get("user_ids") or [])))
     found, unknown = resolve_people(ids, fields["at"], sheets.groupme_gamertags(), db.player_names())
     night = fields["night"] or nights.night_of(when)
-    match = db.upload_match(when, xuid) if night == nights.night_of(when) else None
+    match = db.upload_match(when, author or xuid) if night == nights.night_of(when) else None
     if found:
         players = [(x, "mention") for x in found]
     elif match:
         players = [(x, "night") for x in match["xuids"]]
     else:
         players = []
-    if xuid not in {x for x, _ in players}:
-        players.append((xuid, "mention"))
+    for who in (author, xuid):
+        if who is not None and who not in {x for x, _ in players}:
+            players.append((who, "mention"))
     title = fields["title"] or _clean_title(" ".join(fields["title_words"])) or \
         default_title([i["kind"] for i in items], match, night, lang)
     code = new_code(db.upload_codes_in_use())
@@ -463,9 +504,18 @@ def _upload(data, lang, send):
         "match_id": match["match_id"] if match else None, "captured_at": when, "published_at": when,
         "uploaded_by": xuid, "lang": lang, "confirm_code": code,
         "confirm_expires_at": _now() + dt.timedelta(hours=confirm_hours()),
-        "groupme_message_id": data.get("id") or f"{data.get('sender_id')}-{int(when.timestamp())}",
+        "groupme_message_id": (original["message_id"] if original else None) or data.get("id")
+        or f"{data.get('sender_id')}-{int(when.timestamp())}",
     }
     if not db.create_upload(items, common, players, fields["tags"]):
+        if original:     # that photo/video was already uploaded: say where it stands
+            group = db.upload_group(message_id=original["message_id"])
+            if group and group[0]["status"] == "awaiting_confirm":
+                send(group_prompt(group))
+            elif group:
+                url = nights.night_url(group[0]["night_date"]) if group[0]["night_date"] else \
+                    f"{nights.public_url()}/media"
+                send(i18n.t(group[0]["lang"] or lang, "already", code=group[0]["confirm_code"], url=url))
         return       # the same message again (GroupMe retried the callback)
     group = db.upload_group(code=code)
     msg = group_prompt(group)
