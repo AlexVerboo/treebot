@@ -308,3 +308,23 @@ def test_clips_only_in_the_activity_history_are_found_once(xbox):
     assert row["status"] == "approved" and row["flag"] is None and row["match"]
     line = xbox_clips.describe("Hidan MX", xbox_clips.list_clips("XBL3.0 x=1;tok", A, fake), IN_GAME)
     assert "from {'clips': 1, 'activity': 1}" in line
+
+
+def test_activity_history_waits_when_xbox_says_429():
+    calls, waits = [], []
+
+    class R:
+        def __init__(self, status, body=None):
+            self.status_code, self._b, self.headers = status, body or {}, {"Retry-After": "7"}
+
+        def json(self):
+            return self._b
+
+    class H:
+        def get(self, url, params=None, headers=None, timeout=None):
+            calls.append(url)
+            if len(calls) < 3:
+                return R(429)
+            return R(200, {"activityItems": [act("h1", IN_GAME)], "contToken": None})
+    got = xbox_clips.list_activity_clips("tok", A, H(), now=IN_GAME, sleep=waits.append)
+    assert [c["gameClipId"] for c in got] == ["h1"] and waits == [7.0, 7.0]

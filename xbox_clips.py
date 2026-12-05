@@ -299,7 +299,18 @@ def from_activity(item):
     }
 
 
-def list_activity_clips(auth, xuid, http=requests, now=None):
+ACTIVITY_RETRIES = 4
+ACTIVITY_PAUSE_S = 2.5
+
+
+def _retry_after(r, attempt):
+    try:
+        return min(60.0, max(1.0, float((getattr(r, "headers", None) or {}).get("Retry-After"))))
+    except (TypeError, ValueError):
+        return min(60.0, 10.0 * (attempt + 1))
+
+
+def list_activity_clips(auth, xuid, http=requests, now=None, sleep=time.sleep):
     """The owner's clips from the activity history (where Xbox keeps the clips of recent games
     that gameclipsmetadata / mediahub no longer return). [] on any error (never None: the
     classic listing decides whether the Tree could be read)."""
@@ -311,9 +322,15 @@ def list_activity_clips(auth, xuid, http=requests, now=None):
         if token:
             params["contToken"] = token
         try:
-            r = http.get(ACTIVITY_URL.format(xuid=xuid), params=params, timeout=30,
-                         headers={"Authorization": auth, "x-xbl-contract-version": "2",
-                                  "Accept": "application/json", "Accept-Language": "en-US"})
+            for attempt in range(ACTIVITY_RETRIES + 1):
+                r = http.get(ACTIVITY_URL.format(xuid=xuid), params=params, timeout=30,
+                             headers={"Authorization": auth, "x-xbl-contract-version": "2",
+                                      "Accept": "application/json", "Accept-Language": "en-US"})
+                if r.status_code != 429 or attempt == ACTIVITY_RETRIES:
+                    break
+                wait = _retry_after(r, attempt)
+                log(f"  {xuid}: activity history busy (429), waiting {wait:.0f} s")
+                sleep(wait)
             data = r.json() if r.status_code == 200 else None
         except (requests.exceptions.RequestException, ValueError) as e:
             log(f"  {xuid}: activity history failed: {e!r}")
@@ -721,7 +738,7 @@ def run(dry_run=False, auth=None, http=requests, opener=urllib.request.urlopen, 
         if dry_run:
             report.append(describe(names.get(xuid, str(xuid)), raw, now))
             log(report[-1])
-        time.sleep(0.3)
+        time.sleep(ACTIVITY_PAUSE_S)   # the activity history allows few calls per minute
     log(f"Listing done: {total}")
     if dry_run and os.getenv("XBOX_PROBE_OWN") != "0":
         report += probe_own(auth, http)
