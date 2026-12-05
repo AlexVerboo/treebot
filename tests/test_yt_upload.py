@@ -45,8 +45,9 @@ class Resp:
 class FakeYouTube:
     """Token endpoint + GroupMe download + resumable upload. privacy: what YouTube answers."""
 
-    def __init__(self, privacy=None, fail_puts=0, insert_status=200):
+    def __init__(self, privacy=None, fail_puts=0, insert_status=200, reason="forbidden"):
         self.privacy = privacy
+        self.reason = reason
         self.fail_puts = fail_puts
         self.insert_status = insert_status
         self.meta = []
@@ -61,7 +62,7 @@ class FakeYouTube:
         assert headers["X-Upload-Content-Length"] == str(len(VIDEO))
         self.meta.append(json.loads(data))
         if self.insert_status != 200:
-            return Resp(self.insert_status, {"error": {"errors": [{"reason": "quotaExceeded"}]}})
+            return Resp(self.insert_status, {"error": {"errors": [{"reason": self.reason}]}})
         return Resp(headers={"Location": "https://upload.example/session"})
 
     def get(self, url, stream=False, timeout=None):
@@ -213,9 +214,18 @@ def test_failures_count_and_give_up(database, yt_env, monkeypatch, sent_alerts):
     for _ in range(2):
         yt_upload.run(http=FakeYouTube(insert_status=403))
     row = _row(database, mid)
-    assert row["yt_attempts"] == 2 and "quotaExceeded" in row["yt_error"]
+    assert row["yt_attempts"] == 2 and "forbidden" in row["yt_error"]
     assert sent_alerts and "gave up" in sent_alerts[-1][0]
     assert yt_upload.run(http=FakeYouTube())["waiting"] == 0
+
+
+def test_quota_used_up_stops_without_spending_attempts(database, yt_env, monkeypatch):
+    monkeypatch.setenv("YT_MAX_ATTEMPTS", "2")
+    mid = _confirmed_video(database, players=())
+    for _ in range(3):
+        assert yt_upload.run(http=FakeYouTube(insert_status=403, reason="quotaExceeded"))["failed"] == 0
+    assert _row(database, mid)["yt_attempts"] == 0
+    assert yt_upload.run(http=FakeYouTube())["uploaded"] == 1
 
 
 def test_unconfirmed_and_images_are_never_uploaded(database, yt_env):

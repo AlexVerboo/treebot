@@ -2,6 +2,18 @@
 
 ## 2.0.0 (in development)
 
+### Halo clips straight from Xbox (5 Dec 2026)
+- **[`xbox_clips.py`](xbox_clips.py)**, workflow **Xbox clips** (4 runs a day, before the 6 am post, + by hand with a dry run): lists every Tree's recent Xbox clips with the bot's Xbox account (the token the Halo workflows already get) and keeps **only Halo** (Infinite, MCC, Halo 5, any language); everything else is never stored or mentioned.
+- **No typing at all:** each clip gets its night, the group match it was recorded in for Infinite (map, mode, score; the recording must touch [match start − 1 min, match end + 3 min]) and that match's Trees, or for MCC / Halo 5 the night and its Trees; title like "Breaker · CTF · Nov 27" (or the name the Tree gave it on Xbox).
+- **Accidents and doubles stay out:** clips shorter than 6 s, recorded outside a group game (or a night with games for MCC / H5), or the same Tree clipping the same play twice / in a burst (the longest stays) only show in `/manage`. An Infinite clip flagged "outside" because the night's games were not stored yet is matched again in later runs.
+- **Several POVs:** clips of different Trees that overlap the same play of the same match share a **moment** (`moments`, `media.moment_id`); the longest view is the primary one.
+- **Each Tree chooses, in GroupMe:** **`autoclips! on`** (their clips inside group games go up on their own), **`autoclips! ask`** (default: the morning post offers them: `🎮 Halo clips from Xbox: Sinova ×2 [K7] …` → **`confirm! K7`**, `confirm! K7 1,3` for some, `cancel! K7`), **`autoclips! off`** (the bot never looks). Spanish: `autoclips! sí | preguntar | no`, `confirmar!` / `cancelar!`. Offers expire after `XBOX_CONFIRM_HOURS` (72); the manager can still publish them.
+- **Copy to the channel in the same run:** Xbox's download link lasts ~1 hour, so the run that lists the clips also downloads the approved ones (exact URL, no re-encoding) and uploads them with `yt_upload.py` (same credentials, lock and quota; `XBOX_MAX_UPLOADS`, 3 per run). Until they are on YouTube they are not public; then the next recap announces them. A clip Xbox deleted first is marked failed with an alert.
+- **Manager:** publishing an Xbox clip queues the copy (status `uploading`) instead of making it public at once.
+- **Quota fix (also for `upload!` videos):** a `quotaExceeded` answer stops the run without spending the video's attempts.
+- **Database** → `xbox-status`: each Tree's mode, clips offered and waiting for YouTube. `menu!` lists `autoclips!`.
+- Settings: repository variable **`XBOX_CLIPS=1`** (off until then), optional `XBOX_MAX_UPLOADS`, `XBOX_CONFIRM_HOURS`. Migration **`018_xbox_clips`**: `players.autoclips`, `media.xbox_title_id`, `xbox_flag`, `xbox_seen_at`.
+
 ### upload! as a reply to a photo or video already in the chat (5 Dec 2026)
 - Reply **`upload!`** / **`subir!`** (with the usual title, @mentions, night, game, #tags) to a photo or video someone sent earlier and the bot adds *that* one: no need to send it again. The clip keeps the time it was sent to the chat (so the night and the match are right) and the person who sent it is added to its Trees; whoever says upload! confirms it, as usual.
 - GroupMe's reply only carries the id of the message answered and the bot cannot read the chat history, so the webhook now keeps every chat message with a photo or video for **30 days** (migration **`017_groupme_media`**; then deleted). It works for what is sent from this deploy on; older ones still need to be sent again (the bot says so).

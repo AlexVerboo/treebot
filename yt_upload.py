@@ -254,16 +254,38 @@ def check_result(video, wanted):
         raise LockedPrivate(video.get("id") or "?")
 
 
-def upload_one(row, token, public_url, max_bytes, http=requests, sleep=time.sleep):
+def upload_path(row, token, public_url, path, size, http=requests, sleep=time.sleep):
+    """Sends a video file already on disk with the row's title/description/tags. Returns the
+    YouTube id (raises LockedPrivate if YouTube forced it private). The caller deletes the file."""
     meta = metadata(row, public_url)
-    path, size = download(row["source_url"], max_bytes, http)
-    try:
-        session = start_session(token, meta, size, http)
-        video = send_file(token, session, path, size, http, sleep)
-    finally:
-        os.remove(path)
+    session = start_session(token, meta, size, http)
+    video = send_file(token, session, path, size, http, sleep)
     check_result(video, meta["status"]["privacyStatus"])
     return video["id"]
+
+
+def upload_one(row, token, public_url, max_bytes, http=requests, sleep=time.sleep):
+    path, size = download(row["source_url"], max_bytes, http)
+    try:
+        return upload_path(row, token, public_url, path, size, http, sleep)
+    finally:
+        os.remove(path)
+
+
+def quota_error(error):
+    """The day's quota is used up (or the token died): not the video's fault, stop the run."""
+    text = str(error)
+    return "quotaExceeded" in text or "uploadLimitExceeded" in text or \
+        "token refresh failed" in text
+
+
+def lock(video_id, media_id):
+    """Stores the 'forced private' lock and alerts once."""
+    db.save_snapshot(LOCK_KEY, {"video_id": video_id, "media_id": media_id,
+                                "at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())})
+    _alert(f"YouTube upload stopped: video {video_id} (gallery #{media_id}) was forced to "
+           "**private**, the API project is not audited yet. Nothing more goes up until "
+           "the Database workflow task `youtube-unlock`.")
 
 
 # ==============================
@@ -312,14 +334,15 @@ def run(dry_run=False, http=requests, sleep=time.sleep):
                    "from GroupMe. After the audit: Database workflow, task `youtube-unlock`.")
             break
         except Exception as e:
+            if quota_error(e):   # not this video's fault: it keeps its attempts
+                log(f"#{r['id']}: stopping, {e!r}")
+                break
             failed += 1
             db.yt_failed(r["id"], f"{type(e).__name__}: {e}")
             log(f"#{r['id']}: failed: {e!r}")
             if r["yt_attempts"] + 1 >= max_attempts:
                 _alert(f"YouTube upload gave up on gallery #{r['id']} after {max_attempts} tries: "
                        f"{type(e).__name__}: {str(e)[:200]}")
-            if "quotaExceeded" in str(e) or "token refresh failed" in str(e):
-                break
             continue
         db.yt_done(r["id"], vid, f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg")
         uploaded += 1
