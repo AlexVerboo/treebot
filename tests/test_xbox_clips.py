@@ -242,3 +242,11 @@ def test_autoclips_command(xbox):
     assert "never" in now and "nunca" in now
     assert xbox.say("autoclips! maybe").startswith("🎮 autoclips! on | ask | off")
     assert xbox.say("autoclips! on", sender="999", name="New").startswith("🤔")
+
+
+def test_dry_run_describes_what_xbox_lists():
+    now = T + dt.timedelta(hours=5)
+    line = xbox_clips.describe("Hidan MX", [raw("a1", IN_GAME), raw("c", IN_GAME, title="Call of Duty®")], now)
+    assert line.startswith("Hidan MX: 2 clips") and "Halo Infinite (1)" in line
+    assert "HALO/Published" in line and "other/Published" in line
+    assert xbox_clips.describe("X", [], now) == "X: no clips listed"
