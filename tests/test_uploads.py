@@ -358,3 +358,54 @@ def test_plain_chat_media_is_remembered_but_not_uploaded(chat):
     assert db.upload_codes_in_use() == set() and chat.posted == []
     chat.say("nice", attachments=[{"type": "reply", "reply_id": f"m{chat.n}"}])
     assert chat.posted == []                                      # a reply without upload! is chat
+
+
+# ==============================
+# Spotting: a video sent without upload! (e.g. shared from the Xbox app)
+# ==============================
+def test_video_without_command_is_spotted_and_ok_publishes(chat):
+    offer = chat.say("", attachments=[VID])
+    assert offer.startswith("🎬 Halo clip? Ready to add it to TreesTV [")
+    code = _code(offer)                                   # PROMPT_RE finds it: a reply works
+    group = db.upload_group(code=code)
+    assert group[0]["status"] == "awaiting_confirm" and group[0]["match_id"]
+    assert group[0]["game"] == "halo-infinite" and "Nov 27" in group[0]["title"]
+    assert {x for x, _ in group[0]["players"]} == {int(A), int(B)}
+    assert db.uploads_to_remind() == []                   # never in the recap's ⏳ line
+    prompt_id = chat.bot_echo()
+    answer = chat.say("ok", attachments=[{"type": "reply", "reply_id": prompt_id}])
+    assert answer.startswith("✅ Added to the night of")
+    assert db.upload_group(code=code)[0]["status"] == "approved"
+
+
+def test_spotted_video_text_is_title_and_game(chat):
+    offer = chat.say("clutch on the pit mcc https://x.y/z", attachments=[VID])
+    group = db.upload_group(code=_code(offer))
+    assert group[0]["title"] == "clutch on the pit mcc" and group[0]["game"] == "halo-mcc"
+    assert group[0]["match_id"] is None                   # match times are Infinite only
+
+
+def test_what_is_never_spotted(chat, monkeypatch):
+    chat.say("", attachments=[IMG])                       # photos
+    chat.say("", sender="999", name="Who", attachments=[VID])          # not a Tree yet
+    chat.say("snakemagic!", attachments=[VID])            # another command
+    db.set_autoclips(int(A), "off")
+    chat.say("", attachments=[VID])                       # autoclips! off
+    db.set_autoclips(int(A), "ask")
+    monkeypatch.setenv("CLIP_SPOTTING", "0")
+    chat.say("", attachments=[VID])
+    assert db.upload_codes_in_use() == set()
+    assert not any("TreesTV [" in (p.get("text") or "") for p in chat.posted)
+
+
+def test_confirm_and_upload_reply_on_a_spotted_video(chat):
+    chat.say("look", sender="222", name="Dark", attachments=[VID])
+    original = f"m{chat.n}"
+    assert db.upload_group(message_id=original)[0]["uploaded_by"] == int(B)
+    # Hidan answers upload! with a title: his upload replaces the offer
+    prompt = chat.say("upload! The splatter",
+                      attachments=[{"type": "reply", "reply_id": original}])
+    group = db.upload_group(message_id=original)
+    assert len(group) == 1 and group[0]["title"] == "The splatter"
+    assert group[0]["uploaded_by"] == int(A) and group[0]["confirm_code"] == _code(prompt)
+    assert chat.say("confirm!").startswith("✅ Added")

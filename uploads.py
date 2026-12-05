@@ -21,6 +21,20 @@ On confirm!, photos are copied from GroupMe to Cloudflare R2 as WebP (r2.py, 192
 thumbnail, no original kept); videos stay on GroupMe's servers until yt_upload.py (workflow "Upload to
 YouTube", when YOUTUBE_AUTO_UPLOAD=1) copies them to the channel.
 
+A video sent to the chat WITHOUT upload! (e.g. shared from the Xbox app on the phone) is
+spotted too (CLIP_SPOTTING, on by default): if the sender is a Tree (iam!) whose autoclips! is not
+off, the bot answers one short line with a code, filled in like an upload! with nothing else
+("Halo clip? Ready to add it to TreesTV [K7]"). A reply "ok" (or confirm!) publishes it; ignored,
+it expires like any upload and is never reminded in the recap (it may just be a meme). Photos
+are never spotted.
+
+Xbox twins: a Tree's video sent to GroupMe within XBOX_TWIN_HOURS (36) of one of their Xbox clips
+that is offered / going up / on the channel is most likely the same clip (xbox_clips.py
+imports MCC and Halo 5 clips by itself). When exactly one such clip exists: a spotted video is
+left alone; upload! says the clip is already there, unless the Xbox clip was only offered (then
+the GroupMe copy wins and the offer is withdrawn). The other way round, see
+xbox_clips._shared_check.
+
 The bot is stateless between messages: what is waiting lives in the media table
 (status 'awaiting_confirm', migration 013).
 """
@@ -412,6 +426,91 @@ def _replied_media(atts):
     return msg, media_items(msg["attachments"])
 
 
+def spotting_enabled():
+    return (os.getenv("CLIP_SPOTTING") or "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+def twin_hours():
+    try:
+        return float(os.getenv("XBOX_TWIN_HOURS") or 36)
+    except ValueError:
+        return 36.0
+
+
+def _xbox_twin(xuid, when):
+    """The Xbox clip this video is probably a copy of (db.xbox_shared_twin), never raises."""
+    try:
+        return db.xbox_shared_twin(xuid, when, before_h=twin_hours())
+    except Exception as e:
+        log(f"upload: Xbox twin lookup failed: {e!r}")
+        return None
+
+
+def _other_command(text):
+    """True when the message carries some other bot command (word ending in '!')."""
+    return any(len(w) > 1 and w.endswith("!") for w in (text or "").split())
+
+
+def _plain_title(text):
+    words = [w for w in (text or "").split() if not _is_url(w)]
+    return _clean_title(" ".join(words))
+
+
+def _spotted_game(text, games):
+    """A game named in the text of a spotted video (\"mcc\", \"halo 5\"...), or None."""
+    words = (text or "").split()
+    for size in (4, 3, 2, 1):
+        for i in range(len(words) - size + 1):
+            g = _game_of(" ".join(words[i:i + size]), games)
+            if g:
+                return g
+    return None
+
+
+def _spot(data, send):
+    """A video sent with no command: offer it (see the module docstring). True if offered."""
+    if not spotting_enabled() or _other_command(data.get("text")):
+        return False
+    items = [i for i in media_items(data.get("attachments")) if i["kind"] == "video"]
+    if not items or not db.enabled():
+        return False
+    try:
+        db.expire_uploads()
+        xuid, _gt = _sender(data.get("sender_id"))
+        if xuid is None or (db.get_autoclips(xuid) or "ask") == "off":
+            return False
+        when = _when(data)
+        if _xbox_twin(xuid, when):
+            log(f"upload: spotted video from {xuid} is an Xbox clip already handled")
+            return False
+        night = nights.night_of(when)
+        match = db.upload_match(when, xuid)
+        players = [(x, "night") for x in match["xuids"]] if match else []
+        if xuid not in {int(x) for x, _ in players}:
+            players.append((xuid, "mention"))
+        text = data.get("text") or ""
+        game = _spotted_game(text, db.games()) or DEFAULT_GAME
+        if game != DEFAULT_GAME:          # stored match times are Halo Infinite only
+            match, players = None, [(xuid, "mention")]
+        title = _plain_title(text) or default_title([i["kind"] for i in items], match, night, "en")
+        code = new_code(db.upload_codes_in_use())
+        common = {
+            "title": title, "game": game, "night_date": night,
+            "match_id": match["match_id"] if match else None,
+            "captured_at": when, "published_at": when, "uploaded_by": xuid, "lang": "en",
+            "confirm_code": code, "confirm_expires_at": _now() + dt.timedelta(hours=confirm_hours()),
+            "groupme_message_id": data.get("id") or f"{data.get('sender_id')}-{int(when.timestamp())}",
+        }
+        if not db.create_upload(items, common, players, []):
+            return False          # GroupMe retried the callback: already offered
+        db.mark_uploads_reminded([code])     # never in the recap's ⏳ line: it may be a meme
+    except Exception as e:
+        log(f"upload: spotting a video failed: {e!r}")
+        return False
+    send(i18n.t("en", "spotted", code=code, title=title, hours=confirm_hours()))
+    return True
+
+
 def handle(data, send):
     """Handles upload!/subir!, confirm!/cancel! and replies to the bot's summaries.
     True if the message was about an upload (the bot then does nothing else with it)."""
@@ -437,7 +536,7 @@ def handle(data, send):
             return False
         if group:
             return _reply(data, group, send)
-    return False
+    return _spot(data, send)
 
 
 def _guard_db(lang, send):
@@ -474,6 +573,19 @@ def _upload(data, lang, send):
     author = None
     if original and str(original["sender_id"]) != str(data.get("sender_id")):
         author, _ = _sender(original["sender_id"])
+    owner = author or xuid
+    twin = _xbox_twin(owner, when) if any(i["kind"] == "video" for i in items) else None
+    if twin and twin["status"] in ("uploading", "approved"):
+        url = nights.night_url(twin["night_date"]) if twin["night_date"] else \
+            f"{nights.public_url()}/media"
+        send(i18n.t(lang, "xbox_has_it", url=url,
+                    state=i18n.t(lang, "xbox_state_" + twin["status"])))
+        return
+    if twin:          # only offered from Xbox: this copy wins, the offer is withdrawn
+        try:
+            db.xbox_update(twin["id"], status="xbox_new", xbox_flag="dup")
+        except Exception as e:
+            log(f"upload: could not withdraw the Xbox offer: {e!r}")
     mentions = _attachment(atts, "mentions") or {}
     body, labels = strip_spans(data.get("text") or "", mentions.get("loci"))
     _, body = find_command(body)
@@ -498,6 +610,9 @@ def _upload(data, lang, send):
             players.append((who, "mention"))
     title = fields["title"] or _clean_title(" ".join(fields["title_words"])) or \
         default_title([i["kind"] for i in items], match, night, lang)
+    if original:
+        # upload! as a reply to a video still waiting (e.g. spotted): this upload! replaces it
+        db.drop_pending_upload(original["message_id"])
     code = new_code(db.upload_codes_in_use())
     common = {
         "title": title, "game": fields["game"] or DEFAULT_GAME, "night_date": night,
@@ -508,7 +623,7 @@ def _upload(data, lang, send):
         or f"{data.get('sender_id')}-{int(when.timestamp())}",
     }
     if not db.create_upload(items, common, players, fields["tags"]):
-        if original:     # that photo/video was already uploaded: say where it stands
+        if original:     # that photo/video was already uploaded (or spotted): say where it stands
             group = db.upload_group(message_id=original["message_id"])
             if group and group[0]["status"] == "awaiting_confirm":
                 send(group_prompt(group))

@@ -328,3 +328,47 @@ def test_activity_history_waits_when_xbox_says_429():
             return R(200, {"activityItems": [act("h1", IN_GAME)], "contToken": None})
     got = xbox_clips.list_activity_clips("tok", A, H(), now=IN_GAME, sleep=waits.append)
     assert [c["gameClipId"] for c in got] == ["h1"] and waits == [7.0, 7.0]
+
+
+# ==============================
+# Xbox twins: the same clip from Xbox and from GroupMe
+# ==============================
+VID = {"type": "video", "url": "https://v.groupme.com/1/2/video.mp4",
+       "preview_url": "https://v.groupme.com/1/2/thumb.jpg"}
+LATER = int((IN_GAME + dt.timedelta(hours=2)).timestamp())
+
+
+def test_spotted_video_of_an_offered_xbox_clip_is_left_alone(xbox):
+    _run({A: [raw("a1", IN_GAME, 30)], B: []})
+    assert _rows()["a1"]["status"] == "awaiting_confirm"
+    before = len(xbox.posted)
+    xbox.say("", attachments=[VID], at=LATER)              # the same clip, shared from the phone
+    assert len(xbox.posted) == before and db.upload_codes_in_use() == {_rows()["a1"]["code"]}
+
+
+def test_upload_of_an_offered_xbox_clip_withdraws_the_offer(xbox):
+    _run({A: [raw("a1", IN_GAME, 30)], B: []})
+    prompt = xbox.say("upload! My clip", attachments=[VID], at=LATER)
+    assert "Ready to add" in prompt
+    assert (_rows()["a1"]["status"], _rows()["a1"]["flag"]) == ("xbox_new", "dup")
+
+
+def test_upload_of_a_published_xbox_clip_says_so(xbox):
+    db.set_autoclips(int(A), "auto")
+    _run({A: [raw("a1", IN_GAME, 30)], B: []})
+    assert _rows()["a1"]["status"] in ("uploading", "approved")
+    answer = xbox.say("upload!", attachments=[VID], at=LATER)
+    assert answer.startswith("👍 That clip already came from Xbox") and "/night/2026-11-27" in answer
+    assert not any(r for r in db.upload_codes_in_use())
+
+
+def test_xbox_clip_already_sent_to_groupme_is_flagged_dup(xbox):
+    xbox.say("upload! Mine", attachments=[VID], at=LATER)  # sent first through GroupMe
+    _run({A: [raw("a1", IN_GAME, 30)], B: []})
+    assert (_rows()["a1"]["status"], _rows()["a1"]["flag"]) == ("xbox_new", "dup")
+
+
+def test_two_xbox_clips_in_the_window_are_not_guessed(xbox):
+    _run({A: [raw("a1", IN_GAME, 30), raw("a5", IN_GAME + dt.timedelta(minutes=27), 25)], B: []})
+    offer = xbox.say("", attachments=[VID], at=LATER)     # which one? nobody can tell: offered
+    assert offer.startswith("🎬 Halo clip?")
