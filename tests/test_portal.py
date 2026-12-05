@@ -333,3 +333,23 @@ def test_login_needs_identity_and_settings(site, monkeypatch):
                         "sender_type": "user", "attachments": []})
     assert site.posted[-1]["text"].startswith("🔒")
     assert bot.app.test_client().post("/manage/login/start", headers=H).status_code == 503
+
+
+def test_night_without_group_games_shows_its_media(site):
+    import calendar_page
+    c = site("222")
+    anon = bot.app.test_client()
+    assert anon.get("/api/night/2026-11-20").status_code == 404          # nothing that night
+    # a cached night page is forgotten as soon as a capture is added to it
+    r = c.post("/api/manage/upload", headers=H, data={"file": (io.BytesIO(_png()), "a.png"),
+                                                      "night": "2026-11-20", "game": "halo-5"},
+               content_type="multipart/form-data")
+    assert r.status_code == 200
+    data = anon.get("/api/night/2026-11-20").get_json()
+    assert data["media_only"] and data["games"] == 0 and len(data["clips"]) == 1
+    assert data["next"] == "2026-11-27"
+    page = anon.get("/night/2026-11-20")
+    assert page.status_code == 200 and b"media_only" in page.data
+    calendar_page.clear_cache()
+    full = anon.get("/api/night/2026-11-27").get_json()
+    assert full["games"] == 2 and not full.get("media_only")

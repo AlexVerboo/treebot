@@ -308,6 +308,16 @@ def build_night(row, attendance, awards):
     }
 
 
+def media_night(night_date, media):
+    """A night with no group games but with clips or captures (e.g. a Halo 5 or MCC night)."""
+    return {
+        "date": night_date.isoformat(), "title": nights.label(night_date), "media_only": True,
+        "games": 0, "wins": 0, "losses": 0, "ties": 0, "record": "0-0",
+        "first_game_at": None, "last_game_at": None, "attendance": [], "matches": [],
+        "leaders": [], "awards": None, "prev": None, "next": None, "ggs": None, "clips": media,
+    }
+
+
 def _iso(v):
     return v.isoformat() if v is not None and hasattr(v, "isoformat") else v
 
@@ -466,10 +476,15 @@ def night_data(day_text):
     try:
         def load():
             row = db.get_night(night_date)
+            media = clips.for_night(night_date)
             if not row or row["games"] <= 0:
-                return None
-            data = build_night(row, db.night_attendance(night_date), db.awards_for(night_date))
-            data["clips"] = clips.for_night(night_date)
+                # no group games, but clips or captures were added to that night: show just them
+                if not media:
+                    return None
+                data = media_night(night_date, media)
+            else:
+                data = build_night(row, db.night_attendance(night_date), db.awards_for(night_date))
+                data["clips"] = media
             prev_n = db.latest_night(night_date - dt.timedelta(days=1))
             next_n = db.next_night(night_date + dt.timedelta(days=1))
             data["prev"] = prev_n["night_date"].isoformat() if prev_n else None

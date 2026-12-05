@@ -2,6 +2,10 @@
 
 ## 2.0.0 (in development)
 
+### Night pages show clips on nights without group games (4 Dec 2026)
+- `/night/<date>` (and `/api/night/<date>`) no longer says "No group games that night" when that night has clips or captures: it shows them (a Halo 5 or MCC night, or a capture sent another day), with the previous / next night links. `media_only: true` in the JSON.
+- A new or edited clip shows on its night page right away (`clips.clear_cache()` also forgets the cached night pages; before, it could take a few minutes).
+
 ### Gallery manager: /manage (5 Dec 2026)
 - **[`/manage`](portal.py)** (EN/ES, made for the phone): every gallery item in one place: YouTube channel videos, `upload!` photos and videos (also the unconfirmed and expired ones) and what is uploaded here. Search and filters by game, tag, Tree, status, type and month, plus quick filters **Mine / No game / No #tags / No Trees / No night**.
 - **Login with the GroupMe bot, no passwords:** the page shows a 6-digit code (5 minutes); you write **`login! 482913`** (or **`entrar! 482913`**) in the chat; the page logs you in for 30 days. The code works once and only in the browser that asked for it (signed session cookie). You need `iam!` first.

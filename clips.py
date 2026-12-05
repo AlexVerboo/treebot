@@ -59,8 +59,14 @@ def log(msg):
 
 
 def clear_cache():
+    """Also forgets the cached night pages, so a new clip shows on its night right away."""
     with _lock:
         _cache.clear()
+    try:
+        import calendar_page
+        calendar_page.clear_cache()
+    except Exception:
+        pass
 
 
 def channel_id():
