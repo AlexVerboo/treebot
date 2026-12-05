@@ -101,13 +101,31 @@ def _safe(name, fn, errors):
         return None
 
 
+FAVORITES = 3
+
+
+def favorites():
+    """The group's most played maps and modes (Maps & Modes catalog, all time): the third
+    section of the home page."""
+    import maps
+    data, _ = maps.page_data()
+    if not data or not data["maps"]:
+        return None
+    pick = lambda x, *extra: {"name": x["name"], "slug": x["slug"], "games": x["games"],
+                              "win_pct": x["win_pct"], "sizes": [z for z in x["size_list"] if z != "other"],
+                              **{k: x.get(k) for k in extra}}
+    return {"maps": [pick(m, "thumb") for m in data["maps"][:FAVORITES]],
+            "modes": [pick(m, "category") for m in data["modes"][:FAVORITES]],
+            "games": data["totals"]["games"]}
+
+
 def build(now=None):
     now = now or dt.datetime.now(db.CDMX)
     today = now.astimezone(db.CDMX).date()
     tonight = nights.night_of(now)
     errors = []
     data = {"tonight": tonight.isoformat(), "last_night": None, "month": None, "wanted": [],
-            "trees": None, "shenanigans": None, "clips": None, "database": db.enabled(), "errors": errors,
+            "trees": None, "shenanigans": None, "clips": None, "favorites": None, "database": db.enabled(), "errors": errors,
             "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
     if not db.enabled():
         return data
@@ -117,6 +135,7 @@ def build(now=None):
     data["trees"] = _safe("members", lambda: overview(today), errors)
     data["shenanigans"] = _safe("shenanigans", shenanigans.counts, errors)
     data["clips"] = _safe("clips", clips.count, errors)
+    data["favorites"] = _safe("favorites", favorites, errors)
     return data
 
 
