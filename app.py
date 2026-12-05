@@ -691,7 +691,11 @@ _CLIPS_ERRORS = {503: "The gallery is unavailable right now 🎬🔥 try later"}
 @app.route("/media", methods=['GET'])
 def media_view():
     data, status = clips.page_data()
-    return render_template("media.html", data_json=_json_for_page(data),
+    try:
+        user = portal.current_user()
+    except Exception:
+        user = None
+    return render_template("media.html", data_json=_json_for_page(data), user=user,
                            error=_CLIPS_ERRORS.get(status, "")), status
 
 

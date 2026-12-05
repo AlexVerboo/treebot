@@ -404,6 +404,8 @@ async function load() {
   $("treelist").innerHTML = D.players.map(p => `<option value="${esc(p.gamertag)}">`).join("");
   $("taglist-dl").innerHTML = D.tags.map(t => `<option value="#${esc(t.name)}">`).join("");
   fillSelects(); render(); setupAssist();
+  // /manage#add (the Upload button on TreesTV) opens straight on the Add tab.
+  if (location.hash === "#add") document.querySelector('[data-tab="add"]').click();
 }
 const byGt = gt => D.players.find(p => fold(p.gamertag) === fold(String(gt).replace(/^@/, "")));
 const gameShort = slug => (D.games.find(g => g.slug === slug) || {}).short || "";

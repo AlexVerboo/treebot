@@ -43,10 +43,50 @@ a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid
 .kicker { font: 700 13px var(--font-display); letter-spacing: .3em; color: var(--gold); margin: 0; }
 h1 { font: 700 clamp(32px, 6vw, 48px)/1.05 var(--font-display); margin: 0; letter-spacing: .02em; }
 .sub { color: var(--muted); margin: 0; max-width: 70ch; text-wrap: pretty; }
-.filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+/* Header: title on the left, the upload button on the right (stacks on phones). */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 20px; }
+.head > div { flex: 1 1 320px; display: grid; gap: 6px; min-width: 0; }
+.upload { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: #07110c;
+  background: linear-gradient(135deg, var(--leaf), #9be36d); border-radius: 16px; padding: 10px 18px 10px 12px;
+  box-shadow: 0 6px 22px #5fd08a33; transition: transform .15s, box-shadow .15s; }
+.upload:hover { transform: translateY(-1px); box-shadow: 0 8px 28px #5fd08a55; }
+.upload:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.upload .plus { width: 38px; height: 38px; border-radius: 12px; background: #07110c22; display: grid; place-items: center;
+  font: 700 24px/1 var(--font-display); }
+.upload b { display: block; font: 700 16px/1.2 var(--font-display); }
+.upload small { display: block; font: 500 12.5px/1.3 var(--font-body); opacity: .8; }
+@media (max-width: 560px) { .upload { width: 100%; } }
+/* Floating upload button: shows once the big one scrolls away. */
+.fab { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 20;
+  display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px 0 16px; border-radius: 99px;
+  background: var(--leaf); color: #07110c; text-decoration: none; font: 700 15px var(--font-display);
+  box-shadow: 0 8px 24px #0009, 0 0 0 1px #07110c22; transition: opacity .2s, transform .2s; }
+.fab span { font-size: 22px; line-height: 1; }
+.fab.off { opacity: 0; transform: translateY(16px) scale(.9); pointer-events: none; }
+.fab:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .upload, .fab { transition: none; } }
+/* Toolbar (always visible) + the filters panel that folds away. */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+.ftoggle { font: 600 15px var(--font-display); color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 99px; padding: 8px 16px; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.ftoggle:hover, .ftoggle[aria-expanded="true"] { border-color: var(--leaf); }
+.ftoggle .chev { transition: transform .2s; display: inline-block; }
+.ftoggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.ftoggle .badge { background: var(--leaf); color: #07110c; border-radius: 99px; font: 700 12px/1 var(--font-display); padding: 4px 7px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; order: 5; flex-basis: 100%; }
+.chips:empty { display: none; }
+.toolbar .channel { padding: 8px 14px; font-size: 14px; }
+@media (max-width: 420px) { .toolbar { gap: 8px; } .ftoggle { padding: 8px 14px; } }
+.fchip { font: 500 13px var(--font-body); color: var(--text); background: color-mix(in srgb, var(--leaf) 14%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--leaf) 50%, var(--line)); border-radius: 99px; padding: 5px 10px; min-height: 32px; cursor: pointer; }
+.fchip::after { content: " ✕"; color: var(--muted); }
+.fclear { background: none; border: 0; color: var(--muted); font: 500 13px var(--font-body); text-decoration: underline; cursor: pointer; min-height: 32px; }
+.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.filters .f { display: grid; gap: 4px; }
 .filters label { font: 700 12px var(--font-display); letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
-select { font: 15px var(--font-body); color: var(--text); background: var(--panel); border: 1px solid var(--line);
-  border-radius: 99px; padding: 8px 14px; min-height: 44px; }
+select { font: 15px var(--font-body); color: var(--text); background: var(--sky); border: 1px solid var(--line);
+  border-radius: 99px; padding: 8px 14px; min-height: 44px; width: 100%; }
 .spacer { flex: 1; }
 .count { color: var(--muted); font-size: 14px; }
 .channel { font: 600 15px var(--font-display); color: var(--sky); background: var(--red); border-radius: 99px;
@@ -61,30 +101,42 @@ footer { color: var(--muted); font-size: 13px; }
 <body>
 {% set active = "media" %}{% include "_sitebar.html" %}
 <main class="wrap">
-  <header style="display:grid;gap:6px">
-    <p class="kicker">TREES ON TAPE</p>
-    <h1>TreesTV</h1>
-    <p class="sub">Our best (and worst) Halo moments: clips from the Trees in Space YouTube channel and the captures the Trees send. Tap one to play it here.</p>
-    <p class="sub"><a href="/manage">＋ Upload captures, tag the clips</a> (Trees only: log in with the GroupMe bot)</p>
+  <header class="head">
+    <div>
+      <p class="kicker">TREES ON TAPE</p>
+      <h1>TreesTV</h1>
+      <p class="sub">Our best (and worst) Halo moments: clips from the Trees in Space YouTube channel and the captures the Trees send. Tap one to play it here.</p>
+    </div>
+    <a class="upload" id="upload" href="/manage#add">
+      <span class="plus" aria-hidden="true">＋</span>
+      <span>{% if user %}<b>Upload a clip</b><small>Videos, captures &amp; tags · as {{ user.gamertag }}</small>{% else %}<b>Upload a clip</b><small>Videos, captures &amp; tags · Trees only</small>{% endif %}</span>
+    </a>
   </header>
+  <a class="fab off" id="fab" href="/manage#add" aria-label="Upload a clip" tabindex="-1"><span aria-hidden="true">＋</span> Upload</a>
   {% if error %}
   <div class="error"><p>{{ error }}</p></div>
   {% else %}
   <div class="soon" id="soon" hidden><b>🎬 Coming soon</b><p>The gallery is on its way. Check back after the next game night.</p></div>
-  <div class="filters" id="filters" hidden>
-    <label for="f-game">Game</label>
-    <select id="f-game"><option value="">All Halo</option></select>
-    <label for="f-tree">Tree</label>
-    <select id="f-tree"><option value="">Everyone</option></select>
-    <label for="f-tag">Tag</label>
-    <select id="f-tag"><option value="">All tags</option></select>
-    <label for="f-kind">Type</label>
-    <select id="f-kind"><option value="">Clips &amp; captures</option><option value="clip">Clips</option><option value="image">Captures</option></select>
-    <label for="f-month">Month</label>
-    <select id="f-month"><option value="">All months</option></select>
+  <div class="toolbar" id="toolbar" hidden>
+    <button class="ftoggle" id="ftoggle" type="button" aria-expanded="false" aria-controls="filters">
+      <span aria-hidden="true">⚙</span> Filters <span class="badge" id="fbadge" hidden></span> <span class="chev" aria-hidden="true">▾</span>
+    </button>
+    <div class="chips" id="chips"></div>
     <span class="spacer"></span>
     <span class="count" id="count"></span>
-    <a class="channel" id="channel" target="_blank" rel="noopener" hidden>▶ Our channel</a>
+    <a class="channel" id="channel" target="_blank" rel="noopener" aria-label="Our YouTube channel" hidden>▶ YouTube</a>
+  </div>
+  <div class="filters" id="filters" hidden>
+    <div class="f"><label for="f-game">Game</label>
+    <select id="f-game"><option value="">All Halo</option></select></div>
+    <div class="f"><label for="f-tree">Tree</label>
+    <select id="f-tree"><option value="">Everyone</option></select></div>
+    <div class="f"><label for="f-tag">Tag</label>
+    <select id="f-tag"><option value="">All tags</option></select></div>
+    <div class="f"><label for="f-kind">Type</label>
+    <select id="f-kind"><option value="">Clips &amp; captures</option><option value="clip">Clips</option><option value="image">Captures</option></select></div>
+    <div class="f"><label for="f-month">Month</label>
+    <select id="f-month"><option value="">All months</option></select></div>
   </div>
   <div class="clip-grid" id="grid"></div>
   <p class="empty" id="empty" hidden></p>
@@ -107,6 +159,24 @@ function matches(c) {
     && (!state.kind || (state.kind === "image" ? c.kind === "image" : c.kind !== "image"));
 }
 
+// Active filters as removable chips next to the toggle, so they stay visible when the panel is folded.
+function drawChips() {
+  const on = FILTERS.filter(([k]) => state[k]);
+  $("fbadge").hidden = !on.length; $("fbadge").textContent = on.length;
+  const label = k => { const el = $("f-" + k); return el.options[el.selectedIndex]?.textContent || state[k]; };
+  $("chips").innerHTML = on.map(([k]) => `<button type="button" class="fchip" data-k="${k}" aria-label="Remove filter ${esc(label(k))}">${esc(label(k))}</button>`).join("")
+    + (on.length > 1 ? `<button type="button" class="fclear" id="fclear">Clear all</button>` : "");
+  $("chips").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { state[b.dataset.k] = ""; $("f-" + b.dataset.k).value = ""; render(); });
+  if ($("fclear")) $("fclear").onclick = () => { FILTERS.forEach(([k]) => { state[k] = ""; $("f-" + k).value = ""; }); render(); };
+}
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+function setPanel(open) {
+  $("filters").hidden = !open;
+  $("ftoggle").setAttribute("aria-expanded", open);
+  store.set("treestv-filters", open ? "open" : "closed");
+}
+
 function render() {
   const rows = DATA.clips.filter(matches);
   renderClips($("grid"), rows, {});
@@ -115,6 +185,7 @@ function render() {
     .filter(Boolean).join(" · ") || "0 clips";
   $("empty").hidden = rows.length > 0;
   $("empty").textContent = DATA.clips.length ? "Nothing matches those filters yet." : "Nothing here yet: the first clip is coming.";
+  drawChips();
   const q = new URLSearchParams();
   FILTERS.forEach(([k, param]) => { if (state[k]) q.set(param, state[k]); });
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
@@ -124,7 +195,9 @@ if (DATA) {
   if (DATA.coming_soon) {
     $("soon").hidden = false;
   } else {
-    $("filters").hidden = false;
+    $("toolbar").hidden = false;
+    setPanel(store.get("treestv-filters") === "open");
+    $("ftoggle").onclick = () => setPanel($("filters").hidden);
     if (DATA.channel) { $("channel").href = DATA.channel; $("channel").hidden = false; }
     $("f-tree").innerHTML += DATA.trees.map(t => `<option>${esc(t)}</option>`).join("");
     $("f-month").innerHTML += DATA.months.map(m => `<option value="${m}">${monthName(m)}</option>`).join("");
@@ -148,6 +221,13 @@ if (DATA) {
     if (v) playClip(v);
     $("foot").textContent = `Updated ${DATA.updated} · Tag a Tree by writing their gamertag in the title or description; add #tags, “Halo 5” or “MCC” to say the game, and “#night YYYY-MM-DD” if you upload it another day.`;
   }
+}
+// The floating upload button appears only once the big one has scrolled off screen.
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([e]) => {
+    $("fab").classList.toggle("off", e.isIntersecting);
+    $("fab").tabIndex = e.isIntersecting ? -1 : 0;
+  }).observe($("upload"));
 }
 </script>
 {% include "_sitefoot.html" %}
