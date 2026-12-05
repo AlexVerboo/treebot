@@ -95,6 +95,7 @@ footer { color: var(--muted); font-size: 13px; }
 .who .pic { flex: none; width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--leaf);
   background: #0f182b center / cover no-repeat; display: grid; place-items: center;
   font: 700 24px var(--font-display); color: var(--leaf); }
+.tile b .shen-n { font-size: 20px; white-space: nowrap; }
 </style>
 {% include "_clips.html" %}
 </head>
@@ -252,6 +253,12 @@ function render() {
   ];
   if (DATA.nights_played !== null && DATA.nights_played !== undefined)
     tiles.push([DATA.nights_played, `nights played (${c.trend_days} days)`, `<small class="vs"><a href="/calendar">calendar</a></small>`]);
+  const sh = DATA.shenanigans;
+  if (sh && (sh.perfect || sh.hold || sh.sixty_nine)) {
+    const link = "/shenanigans?player=" + encodeURIComponent(DATA.gamertag);
+    tiles.push([`<span class="shen-n">🏳️${sh.perfect} 🚩${sh.hold} 😏${sh.sixty_nine}</span>`, "shenanigans (all time)",
+      `<small class="vs"><a href="${link}">see them</a></small>`]);
+  }
   $("tiles").innerHTML = tiles.map(([v, l, x]) => `<div class="tile"><b>${v}</b><small>${l}</small>${x}</div>`).join("");
 
   renderNights();

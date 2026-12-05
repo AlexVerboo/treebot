@@ -83,6 +83,7 @@ td.win { color: var(--leaf); font-weight: 600; } td.loss { color: var(--warn); f
 .empty, .note { color: var(--muted); font-size: 14px; margin: 0; }
 .error { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
 footer { color: var(--muted); font-size: 13px; }
+a.shen { margin-left: 6px; text-decoration: none; }
 </style>
 {% include "_clips.html" %}
 </head>
@@ -196,9 +197,14 @@ function render() {
   }
 
   const word = {win: "Win", loss: "Loss", tie: "Tie"};
+  // Shenanigans of that game (🏳️ perfect, 🚩 Hold the Flag, 😏 69 Club), each a link to its tab
+  const SHEN = {perfect: ["🏳️", "Perfect Game", "perfect"], hold: ["🚩", "Hold the Flag", "holdtheflag"],
+                sixty_nine: ["😏", "69 Club", "69"]};
+  const marks = DATA.shenanigans || {};
+  const shen = id => (marks[id] || []).map(k => SHEN[k] ? `<a class="shen" href="/shenanigans#${SHEN[k][2]}" title="${SHEN[k][1]}" aria-label="${SHEN[k][1]}">${SHEN[k][0]}</a>` : "").join("");
   $("games").innerHTML = DATA.matches.map(g => `<tr>
     <td>${time(g.start_time)}</td><td class="${g.outcome}">${word[g.outcome] || esc(g.outcome)}</td>
-    <td>${esc(g.mode)}${g.ranked ? " (Ranked)" : ""}</td><td>${esc(g.map)}</td><td class="num">${esc(g.score)}</td></tr>`).join("");
+    <td>${esc(g.mode)}${g.ranked ? " (Ranked)" : ""}</td><td>${esc(g.map)}${shen(g.match_id)}</td><td class="num">${esc(g.score)}</td></tr>`).join("");
 }
 render();
 </script>

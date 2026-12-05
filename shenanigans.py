@@ -183,6 +183,80 @@ def counts():
 
 
 # ==============================
+# Marks on other pages: /night/<date>, /calendar and /player/<gamertag>
+# (read from the cached page data: no extra queries)
+# ==============================
+ICONS = {"perfect": "🏳️", "hold": "🚩", "sixty_nine": "😏"}
+LABELS = {"perfect": "Perfect Game", "hold": "Hold the Flag", "sixty_nine": "69 Club"}
+HASHES = {"perfect": "perfect", "hold": "holdtheflag", "sixty_nine": "69"}
+
+
+def _tabs():
+    data, status = page_data()
+    return data["tabs"] if status == 200 and data else None
+
+
+def marks_from(tabs, night=None):
+    """{match_id: [kind, ...]} (kinds in TABS order), only that night's games when night is
+    given (YYYY-MM-DD)."""
+    out = {}
+    for kind in TABS:
+        for it in tabs[kind]["games"]:
+            if night is None or it["night"] == night:
+                out.setdefault(str(it["match_id"]), []).append(kind)
+    return out
+
+
+def days_from(tabs, first, last):
+    """{YYYY-MM-DD: [kind, ...]} for the nights between first and last (dates, inclusive)."""
+    lo, hi = first.isoformat(), last.isoformat()
+    out = {}
+    for kind in TABS:
+        for it in tabs[kind]["games"]:
+            if lo <= it["night"] <= hi and kind not in out.setdefault(it["night"], []):
+                out[it["night"]].append(kind)
+    return {d: [k for k in TABS if k in kinds] for d, kinds in out.items()}
+
+
+def player_from(tabs, gamertag):
+    """{perfect, hold, sixty_nine} games of that Tree (case and spaces ignored)."""
+    key = "".join((gamertag or "").lower().split())
+    return {kind: sum(1 for it in tabs[kind]["games"]
+                      if any("".join(t["gamertag"].lower().split()) == key for t in it["trees"]))
+            for kind in TABS}
+
+
+def night_marks(night_date):
+    """Marks for the games of a night page ({} on failure; never raises)."""
+    try:
+        tabs = _tabs()
+        return marks_from(tabs, night_date.isoformat()) if tabs else {}
+    except Exception as e:
+        log(f"Shenanigans night marks failed: {e!r}")
+        return {}
+
+
+def calendar_days(first, last):
+    """{date: [kind]} for the calendar ({} on failure; never raises)."""
+    try:
+        tabs = _tabs()
+        return days_from(tabs, first, last) if tabs else {}
+    except Exception as e:
+        log(f"Shenanigans calendar marks failed: {e!r}")
+        return {}
+
+
+def player_counts(gamertag):
+    """Counts for the player page, or None (no database / failure)."""
+    try:
+        tabs = _tabs()
+        return player_from(tabs, gamertag) if tabs else None
+    except Exception as e:
+        log(f"Shenanigans player counts failed: {e!r}")
+        return None
+
+
+# ==============================
 # ggs / 6 am recap
 # ==============================
 def recap_lines_for(rows):

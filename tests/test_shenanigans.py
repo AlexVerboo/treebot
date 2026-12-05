@@ -133,3 +133,43 @@ def test_routes_without_database(monkeypatch):
     assert client.get("/shenanigans").status_code == 503
     assert client.get("/api/shenanigans").status_code == 503
     assert shenanigans.night_lines(dt.date(2026, 11, 27)) == []
+
+
+def test_marks_for_night_calendar_and_player(database):
+    _store(GAMES)
+    shenanigans.clear_cache()
+    marks = shenanigans.night_marks(dt.date(2026, 11, 27))
+    assert marks == {mid(1): ["perfect"], mid(3): ["hold"], mid(5): ["sixty_nine"],
+                     mid(6): ["sixty_nine"]}
+    assert shenanigans.night_marks(dt.date(2026, 11, 20)) == {}
+    days = shenanigans.calendar_days(dt.date(2026, 11, 1), dt.date(2026, 11, 30))
+    assert days == {"2026-11-27": ["perfect", "hold", "sixty_nine"]}
+    assert shenanigans.calendar_days(dt.date(2026, 12, 1), dt.date(2026, 12, 31)) == {}
+    assert shenanigans.player_counts("charlie") == {"perfect": 0, "hold": 1, "sixty_nine": 1}
+    assert shenanigans.player_counts("Al pha") == {"perfect": 1, "hold": 1, "sixty_nine": 2}
+
+
+def test_marks_reach_the_pages(database, monkeypatch):
+    import calendar_page
+    import player_page
+    _store(GAMES)
+    shenanigans.clear_cache()
+    calendar_page.clear_cache()
+    player_page.clear_cache()
+    night, status = calendar_page.night_data("2026-11-27")
+    assert status == 200 and night["shenanigans"][mid(3)] == ["hold"]
+    month, status = calendar_page.month_data("2026-11", today=dt.date(2026, 12, 5))
+    day = next(d for d in month["days"] if d["date"] == "2026-11-27")
+    assert status == 200 and day["shenanigans"] == ["perfect", "hold", "sixty_nine"]
+    assert player_page.load("Bravo")["shenanigans"] == {"perfect": 1, "hold": 1, "sixty_nine": 1}
+    client = bot.app.test_client()
+    assert client.get("/night/2026-11-27").status_code == 200
+    assert client.get("/player/Bravo").status_code == 200
+
+
+def test_marks_without_database(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    shenanigans.clear_cache()
+    assert shenanigans.night_marks(dt.date(2026, 11, 27)) == {}
+    assert shenanigans.calendar_days(dt.date(2026, 11, 1), dt.date(2026, 11, 30)) == {}
+    assert shenanigans.player_counts("Alpha") is None
