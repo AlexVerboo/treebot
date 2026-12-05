@@ -2116,3 +2116,353 @@ def yt_done(media_id, video_id, thumbnail_url):
                      "yt_attempts = yt_attempts + 1, yt_error = NULL, yt_uploaded_at = now(), "
                      "night_locked = true, game_locked = true, updated_at = now() WHERE id = %s",
                      (video_id, thumbnail_url, media_id))
+
+
+# ==============================
+# Gallery manager /manage (portal.py; migration 016): login by GroupMe code, editing with a
+# history (media_log) that can be undone, portal uploads.
+# ==============================
+def player_gamertag(xuid):
+    """The stored gamertag of a player, or None."""
+    with connection() as conn:
+        row = conn.execute("SELECT gamertag FROM players WHERE xuid = %s", (int(xuid),)).fetchone()
+    return row[0] if row else None
+
+
+def create_login(code, nonce_hash, expires_at):
+    """Stores a login code (deleting old ones). False if the code is taken by a live login."""
+    with connection() as conn, conn.transaction():
+        conn.execute("DELETE FROM portal_logins WHERE expires_at < now() - interval '1 day'")
+        conn.execute("DELETE FROM portal_logins WHERE code = %s AND expires_at < now()", (code,))
+        row = conn.execute("INSERT INTO portal_logins (code, nonce_hash, expires_at) "
+                           "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING code",
+                           (code, nonce_hash, expires_at)).fetchone()
+    return bool(row)
+
+
+def approve_login(code, xuid, now=None):
+    """login! <code> from the chat. 'ok' | 'unknown' | 'expired' | 'used'."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    with connection() as conn, conn.transaction():
+        row = conn.execute("SELECT expires_at, used_at, xuid FROM portal_logins WHERE code = %s "
+                           "FOR UPDATE", (code,)).fetchone()
+        if not row:
+            return "unknown"
+        expires, used, who = row
+        if used or (who is not None and int(who) != int(xuid)):
+            return "used"
+        if expires < now:
+            return "expired"
+        conn.execute("UPDATE portal_logins SET xuid = %s, approved_at = %s WHERE code = %s",
+                     (int(xuid), now, code))
+    return "ok"
+
+
+def claim_login(code, nonce_hash, now=None):
+    """The browser that asked for the code collects it: (status, xuid). status 'ok' (xuid set,
+    the code is spent), 'waiting', 'expired' or 'unknown' (wrong code or another browser)."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    with connection() as conn, conn.transaction():
+        row = conn.execute("SELECT nonce_hash, expires_at, xuid, used_at FROM portal_logins "
+                           "WHERE code = %s FOR UPDATE", (code,)).fetchone()
+        if not row or row[0] != nonce_hash or row[3] is not None:
+            return "unknown", None
+        if row[2] is not None:
+            conn.execute("UPDATE portal_logins SET used_at = %s WHERE code = %s", (now, code))
+            return "ok", int(row[2])
+        if row[1] < now:
+            return "expired", None
+        return "waiting", None
+
+
+_SNAP_COLS = ("title", "description", "notes", "notes_public", "game", "night_date", "status",
+              "match_id")
+
+
+def _snapshot(conn, media_id):
+    row = conn.execute(f"SELECT {', '.join(_SNAP_COLS)} FROM media WHERE id = %s",
+                       (media_id,)).fetchone()
+    if not row:
+        return None
+    snap = dict(zip(_SNAP_COLS, row))
+    snap["night_date"] = snap["night_date"].isoformat() if snap["night_date"] else None
+    snap["match_id"] = str(snap["match_id"]) if snap["match_id"] else None
+    snap["players"] = [[int(x), o] for x, o in conn.execute(
+        "SELECT xuid, origin FROM media_players WHERE media_id = %s ORDER BY xuid",
+        (media_id,)).fetchall()]
+    snap["tags"] = [[s, n] for s, n in conn.execute(
+        "SELECT t.slug, t.name FROM media_tags mt JOIN tags t ON t.id = mt.tag_id "
+        "WHERE mt.media_id = %s ORDER BY t.slug", (media_id,)).fetchall()]
+    return snap
+
+
+def media_snapshot(media_id):
+    with connection() as conn:
+        return _snapshot(conn, media_id)
+
+
+def _log(conn, media_id, by, action, before, after):
+    conn.execute("INSERT INTO media_log (media_id, xuid, action, before, after) "
+                 "VALUES (%s, %s, %s, %s, %s)",
+                 (media_id, by, action, _jsonb(before), _jsonb(after)))
+
+
+def _apply_changes(conn, mid, ch, by):
+    """One item, inside a transaction. ch keys: title, description, notes, notes_public, game,
+    night (date|None), match_id, status, players_set / players_add / players_remove ([xuid]),
+    players_restore ([[xuid, origin]]), tags_set / tags_add ([(slug, name)]), tags_remove ([slug])."""
+    sets, params = [], []
+    for col in ("title", "description", "notes", "notes_public", "status"):
+        if col in ch:
+            sets.append(f"{col} = %s")
+            params.append(ch[col])
+    if "game" in ch:
+        sets.append("game = %s, game_locked = true")
+        params.append(ch["game"])
+    if "night" in ch:
+        sets.append("night_date = %s, night_locked = true")
+        params.append(ch["night"])
+        if "match_id" not in ch:
+            sets.append("match_id = CASE WHEN night_date IS NOT DISTINCT FROM %s "
+                        "THEN match_id ELSE NULL END")
+            params.append(ch["night"])
+    if "match_id" in ch:
+        sets.append("match_id = %s")
+        params.append(_uuid(ch["match_id"]))
+    sets.append("updated_at = now(), updated_by = %s")
+    params.append(by)
+    conn.execute(f"UPDATE media SET {', '.join(sets)} WHERE id = %s", params + [mid])
+    if "players_restore" in ch:
+        conn.execute("DELETE FROM media_players WHERE media_id = %s", (mid,))
+        for x, origin in ch["players_restore"]:
+            conn.execute("INSERT INTO media_players (media_id, xuid, origin) VALUES (%s, %s, %s) "
+                         "ON CONFLICT DO NOTHING", (mid, int(x), origin))
+    if "players_set" in ch:
+        conn.execute("DELETE FROM media_players WHERE media_id = %s", (mid,))
+    for x in ch.get("players_set", []) + ch.get("players_add", []):
+        conn.execute("INSERT INTO media_players (media_id, xuid, origin) VALUES (%s, %s, 'portal') "
+                     "ON CONFLICT (media_id, xuid) DO UPDATE SET origin = 'portal'", (mid, int(x)))
+    for x in ch.get("players_remove", []):
+        conn.execute("DELETE FROM media_players WHERE media_id = %s AND xuid = %s", (mid, int(x)))
+    if "tags_set" in ch:
+        conn.execute("DELETE FROM media_tags WHERE media_id = %s", (mid,))
+    new_tags = list(ch.get("tags_set", [])) + list(ch.get("tags_add", []))
+    for tid in _tag_ids(conn, new_tags).values():
+        conn.execute("INSERT INTO media_tags (media_id, tag_id, added_by) VALUES (%s, %s, %s) "
+                     "ON CONFLICT (media_id, tag_id) DO UPDATE SET added_by = EXCLUDED.added_by",
+                     (mid, tid, by))
+    if ch.get("tags_remove"):
+        conn.execute("DELETE FROM media_tags mt USING tags t WHERE mt.tag_id = t.id "
+                     "AND mt.media_id = %s AND t.slug = ANY(%s)", (mid, list(ch["tags_remove"])))
+
+
+def media_edit(media_ids, changes, by, action="edit"):
+    """Applies the same changes to each item and logs before/after. {id: after snapshot} of the
+    items that exist (unchanged ones are not logged)."""
+    out = {}
+    with connection() as conn, conn.transaction():
+        for mid in media_ids:
+            before = _snapshot(conn, mid)
+            if before is None:
+                continue
+            _apply_changes(conn, mid, changes, by)
+            after = _snapshot(conn, mid)
+            if after != before:
+                _log(conn, mid, by, action, before, after)
+            out[mid] = after
+    return out
+
+
+def media_manage_items(limit=3000):
+    """Every gallery item for the manager (any status), newest first, with the private fields."""
+    sql = """
+    SELECT m.id, m.kind, m.source, m.status, m.video_id, m.title, m.description, m.notes,
+           m.notes_public, m.game, m.night_date, m.night_locked, m.match_id, m.captured_at,
+           m.published_at, m.added_at, m.updated_at, m.r2_key, m.thumb_key, m.thumbnail_url,
+           m.source_url, m.preview_url, m.width, m.height, m.uploaded_by, up.gamertag,
+           m.confirm_code, m.confirm_expires_at, m.yt_error,
+           COALESCE((SELECT json_agg(json_build_object('xuid', mp.xuid::text, 'gamertag', p.gamertag,
+                                                       'origin', mp.origin)
+                                     ORDER BY lower(p.gamertag))
+                     FROM media_players mp JOIN players p ON p.xuid = mp.xuid
+                     WHERE mp.media_id = m.id), '[]'::json),
+           COALESCE((SELECT json_agg(json_build_object('slug', t.slug, 'name', t.name)
+                                     ORDER BY t.slug)
+                     FROM media_tags mt JOIN tags t ON t.id = mt.tag_id
+                     WHERE mt.media_id = m.id), '[]'::json)
+    FROM media m LEFT JOIN players up ON up.xuid = m.uploaded_by
+    ORDER BY coalesce(m.captured_at, m.published_at, m.added_at) DESC, m.id DESC
+    LIMIT %s"""
+    keys = ("id", "kind", "source", "status", "video_id", "title", "description", "notes",
+            "notes_public", "game", "night_date", "night_locked", "match_id", "captured_at",
+            "published_at", "added_at", "updated_at", "r2_key", "thumb_key", "thumbnail_url",
+            "source_url", "preview_url", "width", "height", "uploaded_by", "uploader",
+            "confirm_code", "confirm_expires_at", "yt_error", "players", "tags")
+    with connection() as conn:
+        return [dict(zip(keys, r)) for r in conn.execute(sql, (int(limit),)).fetchall()]
+
+
+def media_row(media_id):
+    """One media row (all columns) as a dict, or None."""
+    with connection() as conn:
+        cur = conn.execute("SELECT * FROM media WHERE id = %s", (int(media_id),))
+        row = cur.fetchone()
+        return dict(zip([d.name for d in cur.description], row)) if row else None
+
+
+def media_delete(media_id, by):
+    """Deletes an item (logged). Returns the deleted row (for its R2 keys) or None."""
+    with connection() as conn, conn.transaction():
+        before = _snapshot(conn, media_id)
+        cur = conn.execute("DELETE FROM media WHERE id = %s RETURNING *", (int(media_id),))
+        row = cur.fetchone()
+        if not row:
+            return None
+        _log(conn, media_id, by, "delete", before, None)
+        return dict(zip([d.name for d in cur.description], row))
+
+
+def tags_with_counts():
+    """[{slug, name, count}] of every tag, most used first."""
+    with connection() as conn:
+        rows = conn.execute("SELECT t.slug, t.name, count(mt.media_id) FROM tags t "
+                            "LEFT JOIN media_tags mt ON mt.tag_id = t.id "
+                            "GROUP BY t.id ORDER BY count(mt.media_id) DESC, t.slug").fetchall()
+    return [{"slug": s, "name": n, "count": c} for s, n, c in rows]
+
+
+def tag_rename(slug, name, by):
+    """Changes how a tag is written (its slug stays). Returns True if it exists."""
+    with connection() as conn, conn.transaction():
+        row = conn.execute("UPDATE tags SET name = %s WHERE slug = %s RETURNING id",
+                           (name, slug)).fetchone()
+        if row:
+            _log(conn, 0, by, "tag-rename", {"slug": slug}, {"slug": slug, "name": name})
+    return bool(row)
+
+
+def tag_merge(src, dst, by):
+    """Moves every item of tag `src` to tag `dst` and deletes `src`. Returns the items moved,
+    or None if either tag is missing."""
+    with connection() as conn, conn.transaction():
+        a = conn.execute("SELECT id FROM tags WHERE slug = %s", (src,)).fetchone()
+        b = conn.execute("SELECT id FROM tags WHERE slug = %s", (dst,)).fetchone()
+        if not a or not b or a[0] == b[0]:
+            return None
+        moved = conn.execute("INSERT INTO media_tags (media_id, tag_id, added_by) "
+                             "SELECT media_id, %s, added_by FROM media_tags WHERE tag_id = %s "
+                             "ON CONFLICT DO NOTHING", (b[0], a[0])).rowcount
+        conn.execute("DELETE FROM tags WHERE id = %s", (a[0],))
+        _log(conn, 0, by, "tag-merge", {"slug": src}, {"slug": dst, "items": moved})
+    return moved
+
+
+def media_log_entries(media_id=None, limit=100):
+    """[{id, media_id, gamertag, action, before, after, at, undone_at, title}] newest first."""
+    where, params = "", []
+    if media_id is not None:
+        where = "WHERE l.media_id = %s"
+        params.append(int(media_id))
+    params.append(int(limit))
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT l.id, l.media_id, p.gamertag, l.action, l.before, l.after, l.at, l.undone_at, "
+            "m.title, l.xuid FROM media_log l LEFT JOIN players p ON p.xuid = l.xuid "
+            f"LEFT JOIN media m ON m.id = l.media_id {where} ORDER BY l.id DESC LIMIT %s",
+            params).fetchall()
+    keys = ("id", "media_id", "gamertag", "action", "before", "after", "at", "undone_at", "title",
+            "xuid")
+    return [dict(zip(keys, r)) for r in rows]
+
+
+def media_log_entry(log_id):
+    with connection() as conn:
+        row = conn.execute("SELECT id, media_id, xuid, action, before, after, undone_at "
+                           "FROM media_log WHERE id = %s", (int(log_id),)).fetchone()
+    keys = ("id", "media_id", "xuid", "action", "before", "after", "undone_at")
+    return dict(zip(keys, row)) if row else None
+
+
+def media_undo(log_id, by):
+    """Puts an item back as it was before a logged change. The after snapshot of the item, or
+    None when the entry cannot be undone (already undone, deleted item, tag operation)."""
+    with connection() as conn, conn.transaction():
+        row = conn.execute("SELECT media_id, action, before, undone_at FROM media_log "
+                           "WHERE id = %s FOR UPDATE", (int(log_id),)).fetchone()
+        if not row or row[3] is not None or row[1] not in ("edit", "bulk", "undo") or not row[2]:
+            return None
+        mid, _, snap, _ = row
+        current = _snapshot(conn, mid)
+        if current is None:
+            return None
+        ch = {k: snap[k] for k in ("title", "description", "notes", "notes_public", "status")}
+        ch["game"] = snap["game"]
+        ch["night"] = dt.date.fromisoformat(snap["night_date"]) if snap["night_date"] else None
+        ch["match_id"] = snap["match_id"]
+        ch["players_restore"] = snap["players"]
+        ch["tags_set"] = [tuple(t) for t in snap["tags"]]
+        _apply_changes(conn, mid, ch, by)
+        after = _snapshot(conn, mid)
+        conn.execute("UPDATE media_log SET undone_at = now() WHERE id = %s", (int(log_id),))
+        _log(conn, mid, by, "undo", current, after)
+        return after
+
+
+def portal_uploads_today(xuid, since):
+    """How many items this member added from the portal since `since`."""
+    with connection() as conn:
+        return conn.execute("SELECT count(*) FROM media WHERE uploaded_by = %s "
+                            "AND source IN ('portal', 'link') AND added_at >= %s",
+                            (int(xuid), since)).fetchone()[0]
+
+
+def create_portal_media(fields, players=(), tags=(), by=None):
+    """A new approved item from the portal (image in R2 or a YouTube link). fields: kind, source,
+    video_id, r2_key, thumb_key, width, height, thumbnail_url, title, description, game,
+    night_date, match_id, captured_at, published_at. Returns the new id, or None when the
+    YouTube video is already stored."""
+    cols = ("kind", "source", "video_id", "r2_key", "thumb_key", "width", "height",
+            "thumbnail_url", "title", "description", "game", "night_date", "match_id",
+            "captured_at", "published_at")
+    vals = [fields.get(c) for c in cols]
+    vals[cols.index("match_id")] = _uuid(fields.get("match_id"))
+    with connection() as conn, conn.transaction():
+        row = conn.execute(
+            f"INSERT INTO media ({', '.join(cols)}, game_locked, night_locked, status, uploaded_by, "
+            f"updated_by) VALUES ({', '.join(['%s'] * len(cols))}, true, true, 'approved', %s, %s) "
+            "ON CONFLICT (video_id) DO NOTHING RETURNING id", vals + [by, by]).fetchone()
+        if not row:
+            return None
+        mid = row[0]
+        _apply_changes(conn, mid, {"players_add": list(players), "tags_add": list(tags)}, by)
+        _log(conn, mid, by, "create", None, _snapshot(conn, mid))
+    return mid
+
+
+def media_id_for_video(video_id):
+    with connection() as conn:
+        row = conn.execute("SELECT id FROM media WHERE video_id = %s", (video_id,)).fetchone()
+    return row[0] if row else None
+
+
+def night_players(night_date):
+    """[xuid] of the members who played group games that night (night_attendance)."""
+    with connection() as conn:
+        return [int(r[0]) for r in conn.execute(
+            "SELECT xuid FROM night_attendance WHERE night_date = %s ORDER BY games DESC, xuid",
+            (night_date,)).fetchall()]
+
+
+def played_nights(limit=400):
+    """[(night_date, games, wins, losses, ties)] of the nights with group games, newest first."""
+    with connection() as conn:
+        return conn.execute("SELECT night_date, games, wins, losses, ties FROM game_nights "
+                            "WHERE games > 0 ORDER BY night_date DESC LIMIT %s",
+                            (int(limit),)).fetchall()
+
+
+def active_players():
+    """[(xuid, gamertag)] of the active members, by name."""
+    with connection() as conn:
+        return conn.execute("SELECT xuid, gamertag FROM players WHERE active "
+                            "ORDER BY lower(gamertag)").fetchall()
