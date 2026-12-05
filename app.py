@@ -25,6 +25,7 @@ import most_wanted
 import wingmen
 import db
 import halo5
+import maps as maps_page
 import nights
 import player_page
 import sheets
@@ -829,6 +830,51 @@ def halo5_image(xuid, kind):
         return "", 404
     return Response(png, mimetype="image/png",
                     headers={"Cache-Control": "public, max-age=604800, immutable"})
+
+
+# ===== Maps & Modes: the catalog (maps.py) =====
+_MAPS_ERROR = "The map catalog is unavailable right now 🗺️🔥 try later"
+
+
+def _maps_view(tab):
+    data, status = maps_page.page_data()
+    return render_template("maps.html", tab=tab, data_json=_json_for_page(data),
+                           error=_MAPS_ERROR if data is None else ""), status
+
+
+@app.route("/maps", methods=['GET'])
+def maps_view():
+    return _maps_view("maps")
+
+
+@app.route("/modes", methods=['GET'])
+def modes_view():
+    return _maps_view("modes")
+
+
+@app.route("/api/maps", methods=['GET'])
+def api_maps():
+    data, status = maps_page.page_data()
+    if data is None:
+        return jsonify({"error": _MAPS_ERROR}), status
+    return jsonify(data)
+
+
+@app.route("/maps/img/<name>.webp", methods=['GET'])
+def map_image(name):
+    kind = "thumb" if name.endswith("-thumb") else "image"
+    map_key = name[:-6] if kind == "thumb" else name
+    if not 0 < len(map_key) <= 120 or "/" in map_key or not db.enabled():
+        return "", 404
+    try:
+        webp = db.map_art_image(map_key, kind)
+    except Exception as e:
+        log(f"Map image failed: {e!r}")
+        return "", 503
+    if webp is None:
+        return "", 404
+    return Response(webp, mimetype="image/webp",
+                    headers={"Cache-Control": "public, max-age=2592000, immutable"})
 
 
 def _check_sheets():

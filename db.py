@@ -2854,3 +2854,123 @@ def first_nights():
             "SELECT p.xuid, COALESCE(p.tree_since, min(a.night_date)) FROM players p "
             "LEFT JOIN night_attendance a ON a.xuid = p.xuid "
             "GROUP BY p.xuid, p.tree_since").fetchall() if d}
+
+
+# ==============================
+# Maps & Modes catalog (/maps, /modes; migration 019; maps.py)
+# ==============================
+_MAP_KEY = "lower(replace({}, ' ', ''))"
+
+
+def map_art_targets(limit=60, max_tries=3, retry_days=7):
+    """Maps of group games still without a picture: [{key, name, asset_id, version_id}], the
+    most played version of each map, most played maps first. A map that failed max_tries times
+    (or had no picture) is tried again after retry_days."""
+    key = _MAP_KEY.format("ng.map")
+    sql = f"""
+        WITH plays AS (
+            SELECT {key} AS map_key, ng.map AS name, m.map_asset_id, m.map_version_id,
+                   count(*) AS n, max(ng.start_time) AS last
+            FROM night_games ng JOIN matches m ON m.match_id = ng.match_id
+            WHERE ng.map IS NOT NULL AND m.map_asset_id IS NOT NULL
+            GROUP BY 1, 2, 3, 4
+        ), best AS (
+            SELECT DISTINCT ON (map_key) map_key, name, map_asset_id, map_version_id,
+                   sum(n) OVER (PARTITION BY map_key) AS total
+            FROM plays ORDER BY map_key, n DESC, last DESC
+        )
+        SELECT b.map_key, b.name, b.map_asset_id, b.map_version_id FROM best b
+        LEFT JOIN map_art a ON a.map_key = b.map_key
+        WHERE a.map_key IS NULL
+           OR (a.image IS NULL AND (a.tries < %s
+                                    OR a.updated_at < now() - make_interval(days => %s)))
+        ORDER BY b.total DESC, b.map_key LIMIT %s"""
+    with connection() as conn:
+        rows = conn.execute(sql, (max_tries, retry_days, limit)).fetchall()
+    return [{"key": r[0], "name": r[1], "asset_id": str(r[2]), "version_id": str(r[3])}
+            for r in rows]
+
+
+def save_map_art(key, name, asset_id=None, version_id=None, public_name=None, description=None,
+                 image=None, thumb=None, width=None, height=None, source_url=None, error=None,
+                 give_up=False):
+    """Stores what was found for a map. Without an image the try is counted (give_up=True
+    counts it as the last one: the map has no picture to download)."""
+    failed = image is None
+    with connection() as conn:
+        conn.execute(
+            "INSERT INTO map_art AS a (map_key, name, asset_id, version_id, public_name, "
+            "description, image, thumb, width, height, source_url, tries, error, updated_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now()) "
+            "ON CONFLICT (map_key) DO UPDATE SET name = EXCLUDED.name, "
+            "asset_id = EXCLUDED.asset_id, version_id = EXCLUDED.version_id, "
+            "public_name = coalesce(EXCLUDED.public_name, a.public_name), "
+            "description = coalesce(EXCLUDED.description, a.description), "
+            "image = coalesce(EXCLUDED.image, a.image), thumb = coalesce(EXCLUDED.thumb, a.thumb), "
+            "width = coalesce(EXCLUDED.width, a.width), height = coalesce(EXCLUDED.height, a.height), "
+            "source_url = coalesce(EXCLUDED.source_url, a.source_url), "
+            "tries = CASE WHEN EXCLUDED.image IS NOT NULL THEN 0 "
+            "             WHEN %s THEN greatest(a.tries + 1, 3) ELSE a.tries + 1 END, "
+            "error = EXCLUDED.error, updated_at = now()",
+            (key, name, _uuid(asset_id), _uuid(version_id), public_name, description, image,
+             thumb, width, height, source_url, (3 if give_up else 1) if failed else 0, error,
+             give_up))
+
+
+def map_art_index():
+    """{map_key: {"public_name", "description", "has_image", "version"}} for the catalog."""
+    with connection() as conn:
+        rows = conn.execute("SELECT map_key, public_name, description, image IS NOT NULL, "
+                            "extract(epoch FROM updated_at)::bigint FROM map_art").fetchall()
+    return {r[0]: {"public_name": r[1], "description": r[2], "has_image": r[3], "version": r[4]}
+            for r in rows}
+
+
+def map_art_image(key, kind="image"):
+    """The stored WebP bytes ('image' 1280 px or 'thumb' 480 px) or None."""
+    col = {"image": "image", "thumb": "thumb"}[kind]
+    with connection() as conn:
+        row = conn.execute(f"SELECT {col} FROM map_art WHERE map_key = %s", (key,)).fetchone()
+    return bytes(row[0]) if row and row[0] is not None else None
+
+
+def catalog_rows():
+    """Everything the catalog counts, from the group games (night_games):
+      games:  [(map, mode, mode_category, games, wins, losses, ties, nights, first, last,
+                seconds)] one row per map and mode;
+      trees:  [(map, mode, gamertag, gamerpic, games, wins, kills, deaths, assists)] the
+                members on the group's team;
+      media:  [(map, media id)] public gallery items linked to a match, newest first."""
+    with connection() as conn:
+        games = conn.execute(
+            "SELECT ng.map, ng.mode, max(m.mode_category), count(*), "
+            "count(*) FILTER (WHERE ng.outcome = 'win'), count(*) FILTER (WHERE ng.outcome = 'loss'), "
+            "count(*) FILTER (WHERE ng.outcome = 'tie'), count(DISTINCT ng.night_date), "
+            "min(ng.night_date), max(ng.night_date), coalesce(sum(m.duration_s), 0) "
+            "FROM night_games ng JOIN matches m ON m.match_id = ng.match_id "
+            "WHERE ng.map IS NOT NULL AND ng.mode IS NOT NULL GROUP BY ng.map, ng.mode").fetchall()
+        trees = conn.execute(
+            "SELECT ng.map, ng.mode, p.gamertag, p.gamerpic, count(*), "
+            "count(*) FILTER (WHERE ng.outcome = 'win'), coalesce(sum(mp.kills), 0), "
+            "coalesce(sum(mp.deaths), 0), coalesce(sum(mp.assists), 0) "
+            "FROM night_games ng JOIN match_players mp ON mp.match_id = ng.match_id "
+            "AND mp.team_id IS NOT DISTINCT FROM ng.team_id JOIN players p ON p.xuid = mp.xuid "
+            "WHERE ng.map IS NOT NULL AND ng.mode IS NOT NULL "
+            "GROUP BY ng.map, ng.mode, p.xuid, p.gamertag, p.gamerpic").fetchall()
+        media = conn.execute(
+            "SELECT mt.map_name, m.id FROM media m JOIN matches mt ON mt.match_id = m.match_id "
+            "WHERE m.status = 'approved' AND mt.map_name IS NOT NULL "
+            "ORDER BY coalesce(m.captured_at, m.published_at, m.added_at) DESC, m.id DESC"
+            ).fetchall()
+    return {"games": [tuple(r) for r in games], "trees": [tuple(r) for r in trees],
+            "media": [tuple(r) for r in media]}
+
+
+def media_by_ids(ids):
+    """Public gallery items (same dicts as media_items) with these ids, in no special order."""
+    if not ids:
+        return []
+    with connection() as conn:
+        rows = conn.execute(_MEDIA_SELECT + " WHERE m.status = 'approved' AND m.id = ANY(%s)",
+                            (list(ids),)).fetchall()
+    return [dict(zip(_MEDIA_KEYS, r)) for r in rows]

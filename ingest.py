@@ -396,6 +396,8 @@ async def main(args):
         await run(client, members, source=args.source, hours=args.hours, days=args.days,
                   only=args.gamertag, rivals=args.rivals, max_pages=args.max_pages,
                   limit=args.limit)
+        import maps                     # pictures of new maps for /maps (never raises)
+        await maps.fetch_art(client, session)
 
 
 def parse_args(argv):
