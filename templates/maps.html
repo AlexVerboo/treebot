@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 {% include "_head.html" %}
-<title>{{ "Modes" if tab == "modes" else "Maps" }} · Trees in Space</title>
+<title>{{ {"maps": "Maps", "modes": "Modes", "records": "Records"}[tab] }} · Trees in Space</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -28,6 +28,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body { background: var(--sky); color: var(--text); font: 500 17px/1.45 var(--font-display);
        background-image: radial-gradient(1200px 500px at 50% -200px, #12304a 0%, transparent 70%),
@@ -56,6 +57,13 @@ h1 span { color: var(--leaf); }
 .chip { flex: none; font: 600 14px/1 var(--font-display); letter-spacing: .06em; color: var(--muted); cursor: pointer;
         background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 8px 13px; }
 .chip[aria-pressed="true"] { color: var(--text); border-color: var(--leaf); background: color-mix(in srgb, var(--leaf) 16%, var(--panel)); }
+.sizes { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: -4px auto 16px; }
+.size { font: 700 15px/1 var(--font-display); letter-spacing: .08em; color: var(--muted); cursor: pointer; background: none;
+        border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: inline-flex; gap: 6px; align-items: baseline; }
+.size small { font-size: 12px; font-weight: 600; opacity: .8; }
+.size[aria-pressed="true"] { color: var(--sky); background: var(--gold); border-color: var(--gold); }
+.badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.badge { font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: 2px 6px; border-radius: 6px; background: var(--line); color: var(--text); }
 .find { flex: 1 1 200px; max-width: 280px; font: 16px var(--font-display); color: var(--text); background: var(--panel);
         border: 1px solid var(--line); border-radius: 99px; padding: 8px 14px; outline: none; }
 .find:focus { border-color: var(--leaf); }
@@ -93,6 +101,27 @@ h1 span { color: var(--leaf); }
 .empty, .error { text-align: center; color: var(--muted); padding: 48px 12px; }
 .error p { font-size: 20px; }
 .note { color: var(--muted); font-size: 15px; text-align: center; margin: 28px auto 0; max-width: 720px; }
+
+/* Records tab */
+.rbar .selects { display: flex; flex-wrap: wrap; gap: 6px; }
+.rbar select { font: 600 14px var(--font-display); color: var(--text); background: var(--panel); border: 1px solid var(--line);
+               border-radius: 99px; padding: 7px 10px; max-width: 46vw; }
+.chip small { opacity: .7; margin-left: 4px; }
+.recs-list { display: grid; gap: 8px; }
+.rrow { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--panel);
+        border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+.rrow .rpic { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--panel2); }
+.rrow .rpic img, .rrow .rpic svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rrow .rwhat { min-width: 0; display: grid; gap: 2px; }
+.rrow .rwhat > b { font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rrow .rwhat a { color: var(--text); text-decoration: none; }
+.rrow .rmode { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; }
+.rrow .rmode svg { width: 18px; height: 18px; flex: none; }
+.rrow .rmeta { color: var(--muted); font-size: 13px; }
+.rrow .rres { text-align: right; display: grid; gap: 4px; justify-items: end; }
+.rrow .rres b { font-size: 24px; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1; }
+.rrow .rres a { font-size: 13px; }
+@media (max-width: 560px) { .rrow { grid-template-columns: 72px minmax(0, 1fr) auto; gap: 9px; } .rrow .rwhat > b { font-size: 16px; } .rrow .rres b { font-size: 20px; } }
 
 /* Detail sheet */
 dialog { padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text);
@@ -181,19 +210,18 @@ a.row:hover { border-color: var(--leaf); }
   <header>
     <div class="kicker">THE ATLAS · TREES IN SPACE</div>
     <h1>Maps <span>&amp;</span> Modes</h1>
-    <p class="sub">Every map and mode we have played together: where we win, who owns it, and the clips to prove it.</p>
+    <p class="sub">Every map and mode we have played together: where we win, who owns it, our records and the clips to prove it.</p>
     <div class="totals" id="totals"></div>
   </header>
 
   <div class="tabs" role="tablist" aria-label="Catalog">
     <button role="tab" id="tab-maps" data-tab="maps" aria-controls="panel" aria-selected="{{ 'true' if tab == 'maps' else 'false' }}">Maps</button>
     <button role="tab" id="tab-modes" data-tab="modes" aria-controls="panel" aria-selected="{{ 'true' if tab == 'modes' else 'false' }}">Modes</button>
+    <button role="tab" id="tab-records" data-tab="records" aria-controls="panel" aria-selected="{{ 'true' if tab == 'records' else 'false' }}">Records</button>
   </div>
 
-  {% if error %}
-  <div class="error"><p>{{ error }}</p></div>
-  {% else %}
-  <div class="bar">
+  <div class="sizes" id="sizes" role="group" aria-label="Team size"></div>
+  <div class="bar" id="catalog-bar">
     <div class="chips" role="group" aria-label="Sort">
       <button class="chip" data-sort="games">Most played</button>
       <button class="chip" data-sort="win">Win %</button>
@@ -202,16 +230,26 @@ a.row:hover { border-color: var(--leaf); }
     </div>
     <input class="find" id="find" type="search" placeholder="Find a map…" autocomplete="off" enterkeyhint="search" aria-label="Find">
   </div>
+  <div class="bar rbar" id="records-bar" hidden>
+    <div class="chips" id="kinds" role="group" aria-label="Playlist"></div>
+    <div class="selects">
+      <select id="f-map" aria-label="Map"></select>
+      <select id="f-mode" aria-label="Game mode"></select>
+      <select id="f-tier" aria-label="Record">
+        <option value="">Best and good</option><option value="best">Best only</option><option value="good">Good only</option>
+      </select>
+    </div>
+  </div>
   <div id="panel" role="tabpanel" aria-live="polite"></div>
   <p class="note" id="note"></p>
-  {% endif %}
 </div>
 
 <dialog id="sheet" aria-labelledby="sheet-title"><div class="sheet" id="sheet-body"></div></dialog>
 
-{% if not error %}
+<script src="/static/maps-art.js"></script>
 <script>
 const DATA = {{ data_json | safe }};
+const RECORDS = {{ records_json | safe }};
 let tab = {{ tab | tojson }};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -224,94 +262,24 @@ const record = x => `${x.wins}-${x.losses}${x.ties ? "-" + x.ties : ""}`;
 const wl = x => { const g = x.games || 1;
   return `<div class="wl" aria-hidden="true"><i class="w" style="width:${100 * x.wins / g}%"></i><i class="t" style="width:${100 * x.ties / g}%"></i><i class="l" style="width:${100 * x.losses / g}%"></i></div>`; };
 
-// ---------- drawn art: a "tactical map" per map, the same every time (seeded by its name) ----------
-function seedOf(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-let artN = 0;
-function mapArt(name, cls = "", big = false) {
-  const r = rng(seedOf(name)), W = 320, H = 180, id = "a" + (++artN);
-  const hue = Math.floor(r() * 360), hue2 = (hue + 30 + r() * 80) % 360;
-  const f = n => n.toFixed(1);
-  let s = `<svg class="art ${cls}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <defs><linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 45% 17%)"/><stop offset="1" stop-color="hsl(${hue2} 50% 9%)"/></linearGradient>
-    <radialGradient id="${id}r" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="hsl(${hue} 70% 55%)" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
-    <rect width="${W}" height="${H}" fill="url(#${id}g)"/><rect width="${W}" height="${H}" fill="url(#${id}r)"/>
-    <g stroke="hsl(${hue} 60% 80%)" stroke-opacity=".07" stroke-width="1">`;
-  for (let x = 20; x < W; x += 20) s += `<path d="M${x} 0V${H}"/>`;
-  for (let y = 20; y < H; y += 20) s += `<path d="M0 ${y}H${W}"/>`;
-  s += `</g><g fill="none" stroke="hsl(${hue} 70% 78%)">`;
-  const hills = 2 + Math.floor(r() * 3);
-  for (let k = 0; k < hills; k++) {
-    const cx = 40 + r() * (W - 80), cy = 30 + r() * (H - 60), base = 22 + r() * 40, rings = 4 + Math.floor(r() * 4);
-    const ph = [r() * 6.3, r() * 6.3, r() * 6.3], amp = [.12 + r() * .12, .06 + r() * .1, .04 + r() * .06];
-    for (let i = 1; i <= rings; i++) {
-      const rad = base * i / rings, pts = [];
-      for (let a = 0; a < 48; a++) {
-        const t = a / 48 * Math.PI * 2;
-        const q = rad * (1 + amp[0] * Math.sin(2 * t + ph[0]) + amp[1] * Math.sin(3 * t + ph[1]) + amp[2] * Math.sin(5 * t + ph[2]));
-        pts.push(`${f(cx + q * Math.cos(t) * 1.35)} ${f(cy + q * Math.sin(t))}`);
-      }
-      s += `<path d="M${pts.join("L")}Z" stroke-opacity="${f(.1 + .32 * i / rings)}" stroke-width="${i === rings ? 1.4 : 1}"/>`;
-    }
-  }
-  // a route between the two bases
-  const bx = 26 + r() * 30, by = 30 + r() * (H - 60), rx = W - 26 - r() * 30, ry = 30 + r() * (H - 60);
-  const mx = W / 2 + (r() - .5) * 80, my = H / 2 + (r() - .5) * 90;
-  s += `</g><path d="M${f(bx)} ${f(by)} Q${f(mx)} ${f(my)} ${f(rx)} ${f(ry)}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.4" stroke-dasharray="5 5"/>`;
-  s += `<g stroke-width="2"><rect x="${f(bx - 7)}" y="${f(by - 7)}" width="14" height="14" fill="#2f80ed55" stroke="#56a8ff"/>
-        <rect x="${f(rx - 7)}" y="${f(ry - 7)}" width="14" height="14" fill="#eb575755" stroke="#ff6b6b"/></g>`;
-  // a contested zone near the middle
-  s += `<circle cx="${f(mx)}" cy="${f(my)}" r="9" fill="none" stroke="hsl(${hue2} 90% 70%)" stroke-opacity=".8" stroke-width="1.6"/>
-        <circle cx="${f(mx)}" cy="${f(my)}" r="2.5" fill="hsl(${hue2} 90% 70%)"/>`;
-  // compass (detail only: the card has its win % there)
-  if (big) s += `<g transform="translate(22 ${H - 46})" stroke="#fff" stroke-opacity=".4" fill="none"><circle r="10"/><path d="M0 -14V14M-14 0H14" stroke-opacity=".25"/><path d="M0 -9L3 0L0 9L-3 0Z" fill="#fff" fill-opacity=".45" stroke="none"/></g>`;
-  return s + `</svg>`;
-}
-
-// ---------- drawn mode icons ----------
-const MODE_ART = [
-  // [words that match the mode / category, color, svg inner (viewBox 0 0 48 48, stroke)]
-  [["ctf", "capturetheflag", "flag"], "#56a8ff", `<path d="M14 7v35"/><path d="M14 9c7-4 13 4 21 0v16c-8 4-14-4-21 0"/>`],
-  [["oddball", "ball"], "#f2c94c", `<circle cx="28" cy="24" r="10"/><path d="M6 18h8M4 24h9M6 30h8"/><path d="M24 20l3 3m2-6 1 4" stroke-width="2"/>`],
-  [["stronghold"], "#bb6bd9", `<path d="M24 6l6 6-6 6-6-6z"/><path d="M10 28l6 6-6 6-6-6z"/><path d="M38 28l6 6-6 6-6-6z"/><path d="M21 17l-8 12M27 17l8 12M15 34h18" stroke-dasharray="2 3"/>`],
-  [["kingofthehill", "koth", "hill"], "#f2994a", `<path d="M4 40q20-26 40 0"/><path d="M15 20l2-10 7 6 7-6 2 10z"/><path d="M15 24h18"/>`],
-  [["totalcontrol", "control"], "#27ae9f", `<rect x="5" y="18" width="11" height="11" rx="2"/><rect x="18.5" y="18" width="11" height="11" rx="2"/><rect x="32" y="18" width="11" height="11" rx="2"/><path d="M10.5 34v5h27v-5"/>`],
-  [["stockpile", "seed"], "#6fcf97", `<path d="M17 9l7-4 7 4v8l-7 4-7-4z"/><path d="M9 25l7-4 7 4v8l-7 4-7-4z"/><path d="M25 25l7-4 7 4v8l-7 4-7-4z"/>`],
-  [["extraction"], "#2dd4bf", `<path d="M24 26l8 8-8 8-8-8z"/><path d="M24 22V6M18 12l6-6 6 6M12 22l4-4M36 22l-4-4"/>`],
-  [["attrition", "revive", "lives"], "#eb5757", `<path d="M24 5l15 6v11c0 10-7 17-15 21-8-4-15-11-15-21V11z"/><path d="M24 18v14M17 25h14"/>`],
-  [["elimination"], "#ff6b6b", `<circle cx="24" cy="24" r="16"/><circle cx="24" cy="24" r="7"/><path d="M15 15l18 18M33 15L15 33"/>`],
-  [["escort", "assault", "bomb", "neutralbomb"], "#f2994a", `<path d="M6 14l12 10-12 10M20 14l12 10-12 10"/><circle cx="39" cy="24" r="5"/>`],
-  [["fiesta"], "#ff7eb6", `<path d="M24 5l4 12 13 1-10 8 4 13-11-7-11 7 4-13-10-8 13-1z"/>`],
-  [["infection", "infected", "zombie"], "#9be15d", `<circle cx="24" cy="24" r="9"/><path d="M24 15V6M24 33v9M15 24H6M33 24h9M17.6 17.6l-6-6M30.4 30.4l6 6M30.4 17.6l6-6M17.6 30.4l-6 6"/><circle cx="24" cy="6" r="2"/><circle cx="24" cy="42" r="2"/><circle cx="6" cy="24" r="2"/><circle cx="42" cy="24" r="2"/>`],
-  [["landgrab", "grab"], "#56ccf2", `<path d="M6 38l12-6 12 6 12-6V10l-12 6-12-6-12 6z"/><path d="M18 10v22M30 16v22"/><path d="M33 4v10l5-3-5-3" stroke-width="2"/>`],
-  [["firefight", "pve"], "#f2994a", `<path d="M24 43c-9 0-14-6-14-13 0-9 9-12 9-22 6 3 11 9 11 15 2-2 3-4 3-7 5 4 5 9 5 14 0 7-5 13-14 13z"/><path d="M24 43c-4 0-6-3-6-6 0-4 4-6 6-10 2 4 6 6 6 10 0 3-2 6-6 6z"/>`],
-  [["swat", "snipers", "headshot"], "#e0e7ef", `<circle cx="24" cy="24" r="15"/><path d="M24 4v12M24 32v12M4 24h12M32 24h12"/><circle cx="24" cy="24" r="2.5" fill="currentColor"/>`],
-  [["slayer", "deathmatch", "ffa"], "#eb5757", `<circle cx="24" cy="24" r="14"/><path d="M24 4v10M24 34v10M4 24h10M34 24h10"/><circle cx="24" cy="24" r="3" fill="currentColor"/>`],
-];
-function modeLook(m) {
-  const k = norm(m.name) + "|" + norm(m.category).replace(/_/g, "");
-  for (const [words, color, svg] of MODE_ART) if (words.some(w => k.includes(w))) return {color, svg};
-  return {color: "#4fd6e8", svg: `<path d="M24 5l19 19-19 19L5 24z"/><path d="M24 14l10 10-10 10-10-10z"/>`};
-}
-const modeIcon = (m, cls = "ic") => { const {svg} = modeLook(m);
-  return `<svg class="${cls}" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`; };
-const rings = () => `<svg class="rings" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="none" stroke="#fff" stroke-opacity=".12">
-  <circle cx="160" cy="90" r="40"/><circle cx="160" cy="90" r="70"/><circle cx="160" cy="90" r="105"/><circle cx="160" cy="90" r="145"/><path d="M0 90H320M160 0V180" stroke-opacity=".06"/></svg>`;
-
 const mapPic = (m, big) => m.image
   ? `<img src="${esc(big ? m.image : m.thumb)}" alt="" loading="lazy" decoding="async" data-art="${esc(m.name)}">`
   : mapArt(m.name, "", big);
 
 // ---------- state ----------
 const params = new URLSearchParams(location.search);
-const state = {sort: ["games", "win", "recent", "name"].includes(params.get("sort")) ? params.get("sort") : "games", q: ""};
+const SIZE_LABEL = {all: "All", "4v4": "4v4", "8v8": "8v8", "12v12": "12v12", other: "Other"};
+const state = {sort: ["games", "win", "recent", "name"].includes(params.get("sort")) ? params.get("sort") : "games", q: "",
+               size: DATA.sizes.includes(params.get("size")) ? params.get("size") : "all"};
+// the numbers of an item for the chosen team size (its totals with "All")
+const view = x => state.size === "all" ? x : {...x, ...(x.sizes[state.size] || {games: 0, wins: 0, losses: 0, ties: 0}), nights: null};
 const byName = {maps: Object.fromEntries(DATA.maps.map(m => [m.slug, m])), modes: Object.fromEntries(DATA.modes.map(m => [m.slug, m]))};
 const mapsByName = Object.fromEntries(DATA.maps.map(m => [m.name, m]));
 const modesByName = Object.fromEntries(DATA.modes.map(m => [m.name, m]));
 
 function sorted(list) {
-  const out = list.filter(x => !state.q || norm(x.name).includes(state.q) || norm(x.official_name).includes(state.q));
+  const out = list.filter(x => state.size === "all" || x.sizes[state.size])
+    .filter(x => !state.q || norm(x.name).includes(state.q) || norm(x.official_name).includes(state.q)).map(view);
   const cmp = {
     games: (a, b) => b.games - a.games,
     win: (a, b) => (b.games >= 5) - (a.games >= 5) || (b.win_pct ?? -1) - (a.win_pct ?? -1) || b.games - a.games,
@@ -326,27 +294,85 @@ function card(x, i) {
   const pic = isMap
     ? `<div class="pic">${mapPic(x)}${state.sort === "games" && i < 3 && !state.q ? `<span class="rank">#${i + 1}</span>` : ""}<span class="pct ${pctClass(x.win_pct)}">${x.win_pct ?? "–"}%</span><span class="nm">${esc(x.name)}</span></div>`
     : `<div class="pic mode-pic" style="--c:${modeLook(x).color}">${rings()}${modeIcon(x)}<span class="pct ${pctClass(x.win_pct)}">${x.win_pct ?? "–"}%</span><span class="nm">${esc(x.name)}</span></div>`;
-  const extra = isMap ? (x.media_count ? `🎬 ${x.media_count}` : `${x.modes.length} mode${x.modes.length === 1 ? "" : "s"}`)
-                      : `${x.maps.length} map${x.maps.length === 1 ? "" : "s"}`;
+  const extra = state.size === "all"
+    ? `<span class="badges">${x.size_list.filter(z => z !== "other").map(z => `<i class="badge">${z}</i>`).join("")}</span>`
+    : isMap ? (x.media_count ? `🎬 ${x.media_count}` : `${x.modes.length} mode${x.modes.length === 1 ? "" : "s"}`)
+            : `${x.maps.length} map${x.maps.length === 1 ? "" : "s"}`;
   return `<button class="card" data-slug="${esc(x.slug)}" aria-label="${esc(x.name)}: ${x.games} games, ${record(x)}">
     ${pic}
     <div class="meta">
       <div class="line"><span><b>${x.games}</b> game${x.games === 1 ? "" : "s"}</span><span><b>${record(x)}</b></span></div>
       ${wl(x)}
-      <div class="line"><span>${x.last ? "Last " + day(x.last) : ""}</span><span class="hide-s">${extra}</span></div>
+      <div class="line"><span>${x.last ? "Last " + day(x.last) : ""}</span><span class="${state.size === "all" ? "" : "hide-s"}">${extra}</span></div>
     </div></button>`;
 }
 
+const TAB_NAMES = {maps: "Maps", modes: "Modes", records: "Records"};
 function render() {
-  const list = sorted([...(tab === "maps" ? DATA.maps : DATA.modes)]);
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.sort === state.sort)));
+  const isRec = tab === "records";
+  $("sizes").hidden = isRec || DATA.unavailable; $("catalog-bar").hidden = isRec || DATA.unavailable; $("records-bar").hidden = !isRec || !RECORDS;
+  $("panel").setAttribute("aria-labelledby", "tab-" + tab);
+  document.title = `${TAB_NAMES[tab]} · Trees in Space`;
+  if (isRec) return renderRecords();
+  if (DATA.unavailable) {
+    $("panel").innerHTML = `<div class="error"><p>The map catalog is unavailable right now 🗺️🔥 try later</p></div>`;
+    $("note").textContent = ""; return;
+  }
+  const list = sorted([...(tab === "maps" ? DATA.maps : DATA.modes)]);
+  document.querySelectorAll(".chip[data-sort]").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.sort === state.sort)));
+  document.querySelectorAll(".size").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.size === state.size)));
   $("find").placeholder = tab === "maps" ? "Find a map…" : "Find a mode…";
   $("panel").setAttribute("aria-labelledby", "tab-" + tab);
   $("panel").innerHTML = list.length ? `<div class="grid">${list.map(card).join("")}</div>`
     : `<div class="empty">${(tab === "maps" ? DATA.maps : DATA.modes).length ? "Nothing matches." : "No group games stored yet."}</div>`;
+  const shown = list.reduce((n, x) => n + x.games, 0);
+  $("note").textContent = (state.size === "all" ? "" : `${SIZE_LABEL[state.size]} only: ${shown.toLocaleString("en-US")} games. `) + NOTE;
   hookImages($("panel"));
-  document.title = `${tab === "maps" ? "Maps" : "Modes"} · Trees in Space`;
+}
+
+// ---------- records (Google Sheet): Big Team, Squad Battle, Heavies ----------
+const KINDS = [["btb", "Big Team", "12v12"], ["squad", "Squad Battle", "8v8"], ["heavies", "Heavies", "12v12"]];
+const mapByKey = Object.fromEntries(DATA.maps.map(m => [m.key, m]));
+const modeByKey = Object.fromEntries(DATA.modes.map(m => [m.key, m]));
+state.kind = KINDS.some(([k]) => k === params.get("kind")) ? params.get("kind") : "btb";
+const recKey = s => norm(s).replace(/^ctf$/, "capturetheflag");
+
+function fillSelect(sel, label, rows, field) {
+  const seen = new Map();
+  rows.forEach(r => { const k = recKey(r[field]); if (k && !seen.has(k)) seen.set(k, String(r[field]).trim()); });
+  const prev = sel.value;
+  const opts = [...seen].sort((a, b) => a[1].localeCompare(b[1]));
+  sel.innerHTML = `<option value="">All ${label}</option>` + opts.map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  sel.value = opts.some(([k]) => k === prev) ? prev : "";
+}
+
+function renderRecords() {
+  if (!RECORDS) {
+    $("panel").innerHTML = `<div class="error"><p>The records are unavailable right now 🏆🔥 try later</p></div>`;
+    $("note").textContent = ""; return;
+  }
+  $("kinds").innerHTML = KINDS.map(([k, label, size]) => `<button class="chip" data-kind="${k}" aria-pressed="${k === state.kind}">${label}<small>${size} · ${(RECORDS[k] || []).length}</small></button>`).join("");
+  const rows = RECORDS[state.kind] || [];
+  fillSelect($("f-map"), "maps", rows, "map");
+  fillSelect($("f-mode"), "modes", rows, "mode");
+  const m = $("f-map").value, g = $("f-mode").value, t = $("f-tier").value;
+  const list = rows.filter(r => (!m || recKey(r.map) === m) && (!g || recKey(r.mode) === g) && (!t || r.tier === t))
+    .sort((a, b) => recKey(a.map).localeCompare(recKey(b.map)) || recKey(a.mode).localeCompare(recKey(b.mode)) || (a.tier === "best" ? -1 : 1));
+  $("panel").innerHTML = list.length ? `<div class="recs-list">${list.map(r => {
+    const mp = mapByKey[recKey(r.map)], md = modeByKey[recKey(r.mode)] || {name: r.mode};
+    const pic = mp && mp.thumb ? `<img src="${esc(mp.thumb)}" alt="" loading="lazy" data-art="${esc(r.map)}">` : mapArt(String(r.map).trim());
+    const name = mp ? `<a href="/maps#${esc(mp.slug)}">${esc(String(r.map).trim())}</a>` : esc(String(r.map).trim());
+    return `<div class="rrow">
+      ${mp ? `<a class="rpic" href="/maps#${esc(mp.slug)}" aria-hidden="true" tabindex="-1">${pic}</a>` : `<span class="rpic">${pic}</span>`}
+      <div class="rwhat"><b>${name}</b><span class="rmode" style="color:${modeLook(md).color}">${modeIcon(md, "")}<span style="color:var(--muted)">${esc(r.mode)}</span></span>
+        <span class="rmeta">${esc(r.date || "")}</span></div>
+      <div class="rres"><b>${esc(r.result)}</b><span class="pill ${esc(r.tier)}">${r.tier === "best" ? "Best" : "Good"}</span>
+        ${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Stats ↗</a>` : ""}</div></div>`; }).join("")}</div>`
+    : `<div class="empty">No records match these filters.</div>`;
+  hookImages($("panel"));
+  $("note").innerHTML = `${list.length} of ${rows.length} records. Times are the fastest wins; Slayer shows the final score. From the Trees in Space game records sheet. `
+    + `The 69s live in <a href="/shenanigans#69">Shenanigans</a>.`;
 }
 
 function hookImages(root) {   // a picture that fails to load becomes the drawn map
@@ -370,7 +396,7 @@ function treesBlock(x) {
 }
 
 function recordsBlock(x, isMap) {
-  const recs = (x.records || []).slice().sort((a, b) => (a.tier === "best" ? -1 : 1) - (b.tier === "best" ? -1 : 1));
+  const recs = (x.records || []).filter(r => state.size === "all" || r.size === state.size).sort((a, b) => (a.tier === "best" ? -1 : 1) - (b.tier === "best" ? -1 : 1));
   if (!recs.length) return "";
   return `<div><h3>Records</h3><div class="recs">${recs.map(r => `<div class="rec"><span class="pill ${r.tier}">${r.tier === "best" ? "Best" : "Good"}</span>
     <span class="res">${esc(r.result)}</span><span>${esc(isMap ? r.mode : r.map)}</span><small>${esc(r.kind)}${r.date ? " · " + esc(r.date) : ""}</small>
@@ -386,15 +412,16 @@ function mediaBlock(x) {
 }
 
 function openItem(kind, slug, push = true) {
-  const x = byName[kind][slug];
-  if (!x) return;
+  if (!byName[kind][slug]) return;
+  const x = view(byName[kind][slug]);
   const isMap = kind === "maps";
   const look = isMap ? null : modeLook(x);
   const hero = isMap
     ? `<div class="hero">${mapPic(x, true)}<div class="ttl"><h2 id="sheet-title">${esc(x.name)}</h2>${x.official_name && norm(x.official_name) !== norm(x.name) ? `<div class="aka">${esc(x.official_name)}</div>` : ""}</div><button class="x" aria-label="Close" data-close>×</button></div>`
     : `<div class="hero mode-pic" style="--c:${look.color}">${rings()}${modeIcon(x)}<div class="ttl"><h2 id="sheet-title">${esc(x.name)}</h2></div><button class="x" aria-label="Close" data-close>×</button></div>`;
   const since = x.first ? `since ${MONTHS[+x.first.slice(5, 7) - 1]} ${x.first.slice(0, 4)}` : "";
-  const tiles = [["Games", x.games], ["Record", record(x)], ["Win %", (x.win_pct ?? "–") + "%"], ["Nights", x.nights],
+  const tiles = [["Games", x.games], ["Record", record(x)], ["Win %", (x.win_pct ?? "–") + "%"],
+                 ...(x.nights != null ? [["Nights", x.nights]] : [["Size", SIZE_LABEL[state.size]]]),
                  ["Hours", x.hours], ["Last played", day(x.last), since]];
   const sub = isMap ? x.modes : x.maps;
   const subRows = sub.map(s => {
@@ -439,34 +466,56 @@ function setTab(next) {
   history.replaceState(null, "", `/${tab}${location.search}`);
   render();
 }
+const TABS = ["maps", "modes", "records"];
+$("kinds").addEventListener("click", e => {
+  const b = e.target.closest("[data-kind]"); if (!b) return;
+  state.kind = b.dataset.kind; $("f-map").value = ""; $("f-mode").value = "";
+  const q = new URLSearchParams(location.search);
+  if (state.kind === "btb") q.delete("kind"); else q.set("kind", state.kind);
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
+  renderRecords();
+});
+["f-map", "f-mode", "f-tier"].forEach(id => $(id).addEventListener("change", renderRecords));
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
 document.querySelector(".tabs").addEventListener("keydown", e => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  setTab(tab === "maps" ? "modes" : "maps"); $("tab-" + tab).focus();
+  const i = TABS.indexOf(tab) + (e.key === "ArrowRight" ? 1 : -1);
+  setTab(TABS[(i + TABS.length) % TABS.length]); $("tab-" + tab).focus();
 });
-document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => {
+document.querySelectorAll(".chip[data-sort]").forEach(c => c.addEventListener("click", () => {
   state.sort = c.dataset.sort;
   const q = new URLSearchParams(location.search);
   if (state.sort === "games") q.delete("sort"); else q.set("sort", state.sort);
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
   render();
 }));
+$("sizes").addEventListener("click", e => {
+  const b = e.target.closest(".size"); if (!b) return;
+  state.size = b.dataset.size;
+  const q = new URLSearchParams(location.search);
+  if (state.size === "all") q.delete("size"); else q.set("size", state.size);
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+  render();
+});
 $("find").addEventListener("input", e => { state.q = norm(e.target.value); render(); });
 $("panel").addEventListener("click", e => { const c = e.target.closest(".card"); if (c) openItem(tab, c.dataset.slug); });
 
 const T = DATA.totals;
-$("totals").innerHTML = `<span><b>${T.maps}</b> maps</span><span><b>${T.modes}</b> modes</span><span><b>${T.games.toLocaleString("en-US")}</b> group games</span><a href="/records">Records →</a>`;
-$("note").textContent = `Group games only (2+ Trees on the same team), the same ones as the calendar. `
+$("totals").innerHTML = `<span><b>${T.maps}</b> maps</span><span><b>${T.modes}</b> modes</span><span><b>${T.games.toLocaleString("en-US")}</b> group games</span>`;
+const NOTE = `Group games only (2+ Trees on the same team), the same ones as the calendar. `
+  + `Team size comes from the playlist or, in customs, from the teams' size. `
   + (T.with_art < T.maps ? `Maps without an official picture yet get a drawn one. ` : "")
   + `Updated ${DATA.updated}.`;
+$("sizes").innerHTML = ["all", ...DATA.sizes].filter(z => z === "all" || T.sizes[z])
+  .map(z => `<button class="size" data-size="${z}">${SIZE_LABEL[z]}<small>${(z === "all" ? T.games : T.sizes[z]).toLocaleString("en-US")}</small></button>`).join("");
 render();
 if (location.hash) {
   const slug = decodeURIComponent(location.hash.slice(1));
-  if (byName[tab][slug]) openItem(tab, slug, false);
-  else if (byName[tab === "maps" ? "modes" : "maps"][slug]) { tab = tab === "maps" ? "modes" : "maps"; render(); openItem(tab, slug); }
+  const other = tab === "maps" ? "modes" : "maps";
+  if (byName[tab] && byName[tab][slug]) openItem(tab, slug, false);
+  else if (byName[other][slug]) { tab = other; render(); openItem(tab, slug); }
 }
 </script>
-{% endif %}
 {% include "_sitefoot.html" %}
 </body>
 </html>

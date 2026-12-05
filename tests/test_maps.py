@@ -56,20 +56,52 @@ def test_to_webp_shrinks_both_sizes():
     assert image[:4] == b"RIFF" and thumb[:4] == b"RIFF" and len(thumb) < len(image)
 
 
+QP = ("Quick Play", None, 4, 2, True)          # playlist, variant, biggest team, teams, rivals
+BTB = ("Big Team Battle", None, 12, 2, True)
 ROWS = {
     "games": [
-        ("Live Fire", "Slayer", "SLAYER", 10, 7, 3, 0, 4, dt.date(2026, 10, 1), dt.date(2026, 11, 27), 6000),
-        ("Live Fire", "Capture the Flag", "CTF", 4, 1, 2, 1, 2, dt.date(2026, 10, 5), dt.date(2026, 11, 20), 4000),
-        ("Aquarius", "Slayer", "SLAYER", 2, 2, 0, 0, 1, dt.date(2026, 11, 3), dt.date(2026, 11, 3), 1200),
+        ("Live Fire", "Slayer", "SLAYER", *QP, 10, 7, 3, 0, 4, dt.date(2026, 10, 1), dt.date(2026, 11, 27), 6000),
+        ("Live Fire", "Capture the Flag", "CTF", *QP, 4, 1, 2, 1, 2, dt.date(2026, 10, 5), dt.date(2026, 11, 20), 4000),
+        ("Aquarius", "Slayer", "SLAYER", *BTB, 2, 2, 0, 0, 1, dt.date(2026, 11, 3), dt.date(2026, 11, 3), 1200),
     ],
     "trees": [
-        ("Live Fire", "Slayer", "Alpha", "pic-a", 10, 7, 150, 100, 40),
-        ("Live Fire", "Capture the Flag", "Alpha", "pic-a", 4, 1, 40, 50, 10),
-        ("Live Fire", "Slayer", "Bravo", "", 3, 2, 60, 20, 5),
-        ("Aquarius", "Slayer", "Bravo", "", 2, 2, 30, 10, 2),
+        ("Live Fire", "Slayer", "SLAYER", *QP, "Alpha", "pic-a", 10, 7, 150, 100, 40),
+        ("Live Fire", "Capture the Flag", "CTF", *QP, "Alpha", "pic-a", 4, 1, 40, 50, 10),
+        ("Live Fire", "Slayer", "SLAYER", *QP, "Bravo", "", 3, 2, 60, 20, 5),
+        ("Aquarius", "Slayer", "SLAYER", *BTB, "Bravo", "", 2, 2, 30, 10, 2),
     ],
     "media": [("Live Fire", 7), ("Live Fire", 8)],
 }
+
+
+@pytest.mark.parametrize("args, size", [
+    (("Big Team Battle", None, None, None, False), "12v12"),
+    (("Ranked Arena", None, None, None, False), "4v4"),
+    (("Quick Play", None, 9, 2, True), "4v4"),            # the playlist wins over join-in-progress
+    (("Squad Battle", None, 4, 2, True), "8v8"),
+    ((None, "Heavies", 8, 2, True), "12v12"),
+    ((None, "Slayer", 12, 2, True), "12v12"),             # customs: their roster
+    ((None, None, 8, 2, True), "8v8"),
+    ((None, None, 4, 2, True), "4v4"),
+    (("FFA Slayer", None, 8, 1, True), "other"),
+    (("Team Doubles", None, 2, 2, True), "other"),
+    ((None, None, 4, 3, True), "other"),
+    ((None, None, None, None, False), "other"),
+])
+def test_team_size(args, size):
+    assert maps.team_size(*args) == size
+
+
+def test_build_splits_by_team_size():
+    data = maps.build(ROWS)
+    live, aqua = data["maps"]
+    assert live["size_list"] == ["4v4"] and aqua["size_list"] == ["12v12"]
+    slayer = data["modes"][0]
+    assert slayer["size_list"] == ["4v4", "12v12"]
+    assert slayer["sizes"]["12v12"]["games"] == 2 and slayer["sizes"]["4v4"]["games"] == 10
+    assert [m["map"] for m in slayer["sizes"]["12v12"]["maps"]] == ["Aquarius"]
+    assert [t["gamertag"] for t in slayer["sizes"]["12v12"]["trees"]["regulars"]] == ["Bravo"]
+    assert data["totals"]["sizes"] == {"4v4": 14, "8v8": 0, "12v12": 2, "other": 0}
 
 
 def test_build_counts_maps_modes_trees_and_records():
@@ -92,6 +124,7 @@ def test_build_counts_maps_modes_trees_and_records():
     assert live["official_name"] == "Live Fire - Ranked" and live["description"]
     assert [m["mode"] for m in live["modes"]] == ["Slayer", "Capture the Flag"]
     assert live["records"][0]["result"] == "3:12" and live["records"][0]["kind"] == "Big Team"
+    assert live["records"][0]["size"] == "12v12"
     assert live["media_count"] == 2 and live["media"] == [{"id": 7}]
     regulars = live["trees"]["regulars"]
     assert [t["gamertag"] for t in regulars] == ["Alpha", "Bravo"] and regulars[0]["games"] == 14
@@ -106,7 +139,8 @@ def test_build_counts_maps_modes_trees_and_records():
     assert [t["gamertag"] for t in slayer["trees"]["best"]] == ["Bravo", "Alpha"]   # 5 games each
     ctf = data["modes"][1]
     assert ctf["records"][0]["map"] == "Live Fire"                       # "CTF" in the sheet
-    assert data["totals"] == {"maps": 2, "modes": 2, "games": 16, "with_art": 1}
+    assert {k: data["totals"][k] for k in ("maps", "modes", "games", "with_art")} == \
+        {"maps": 2, "modes": 2, "games": 16, "with_art": 1}
 
 
 def test_build_with_nothing():
@@ -221,3 +255,14 @@ def test_home_links_to_the_catalog(web, monkeypatch):
     import home
     monkeypatch.setattr(home, "home_data", lambda: {})
     assert b'href="/maps"' in web.get("/").data
+
+
+def test_home_favorites_come_from_the_catalog(web, database):
+    import home
+    _seed(database, None)
+    fav = home.favorites()
+    assert [m["name"] for m in fav["maps"]] == ["Live Fire"] and fav["maps"][0]["slug"] == "live-fire"
+    assert [m["name"] for m in fav["modes"]] == ["Slayer"] and fav["modes"][0]["category"] == "SLAYER"
+    assert fav["maps"][0]["sizes"] == ["4v4"] and fav["games"] == 6
+    page = web.get("/").data
+    assert b'id="favs-box"' in page and b"/static/maps-art.js" in page

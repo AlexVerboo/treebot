@@ -408,12 +408,8 @@ def api_home():
 
 @app.route("/records", methods=['GET'])
 def records_page():
-    try:
-        data = site_data()
-    except Exception as e:
-        log(f"Error leyendo la hoja para la web: {e!r}")
-        return "Trees in Space! (records unavailable right now)", 503
-    return render_template("index.html", data_json=json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+    """The sheet's records: third tab of Maps & Modes."""
+    return _maps_view("records")
 
 @app.route("/api/records", methods=['GET'])
 def api_records():
@@ -837,9 +833,20 @@ _MAPS_ERROR = "The map catalog is unavailable right now 🗺️🔥 try later"
 
 
 def _maps_view(tab):
+    """Maps, Modes and Records: one page, three tabs (templates/maps.html). The catalog comes
+    from the database (maps.py), the records from the Google Sheet: each tab works without
+    the other's source."""
     data, status = maps_page.page_data()
+    try:
+        records = site_data()["records"]
+    except Exception as e:
+        log(f"Error leyendo la hoja para la web: {e!r}")
+        records = None
+    if data is None:
+        data = maps_page.empty()
+    ok = records is not None if tab == "records" else not data.get("unavailable")
     return render_template("maps.html", tab=tab, data_json=_json_for_page(data),
-                           error=_MAPS_ERROR if data is None else ""), status
+                           records_json=_json_for_page(records)), 200 if ok else 503
 
 
 @app.route("/maps", methods=['GET'])

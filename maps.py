@@ -227,7 +227,8 @@ def _records(sheet_records):
             mode = r.get("mode") or ""
             mode = "capture the flag" if mode.strip().lower() == "ctf" else mode
             out[(key(r["map"]), key(mode))].append({
-                "kind": RECORD_KINDS.get(kind, kind), "mode": r.get("mode"), "map": r.get("map"),
+                "kind": RECORD_KINDS.get(kind, kind), "size": RECORD_SIZE.get(kind),
+                "mode": r.get("mode"), "map": r.get("map"),
                 "tier": r.get("tier"), "result": r.get("result"), "date": r.get("date"),
                 "link": r.get("link") or ""})
     return out
@@ -237,29 +238,82 @@ def _img(k, art, suffix):
     return f"/maps/img/{urllib.parse.quote(k + suffix, safe='')}.webp?v={art.get('version') or 0}"
 
 
+SIZES = ("4v4", "8v8", "12v12", "other")
+FOUR_WORDS = ("quick play", "arena", "team slayer", "team snipers", "team swat", "4v4")
+RECORD_SIZE = {"btb": "12v12", "heavies": "12v12", "squad": "8v8"}
+OTHER_WORDS = ("ffa", "free for all", "doubles", "2v2", "infection", "firefight", "gruntpocalypse",
+               "husky raid", "minigame")
+
+
+def team_size(playlist=None, variant=None, biggest=None, teams=None, rivals_saved=False,
+              category=None):
+    """'12v12', '8v8', '4v4' or 'other' for a game. The playlist (or variant) says it when it can
+    ('Big Team', 'Heavies' -> 12v12, 'Squad Battle' -> 8v8, 'Quick Play', 'Arena' -> 4v4; FFA, Doubles, Infection... ->
+    other); otherwise the roster does (members + rivals): the biggest of two teams, with a little
+    room for players joining in progress (3-5 -> 4v4, 6-10 -> 8v8, 11+ -> 12v12). Without a
+    roster: 4v4 for a matchmade playlist, other for a custom game."""
+    words = f"{playlist or ''} {variant or ''} {category or ''}".lower().replace("_", " ")
+    if any(w in words for w in OTHER_WORDS):
+        return "other"
+    if any(w in words for w in ("big team", "btb", "heav")):
+        return "12v12"
+    if "squad" in words:
+        return "8v8"
+    if any(w in words for w in FOUR_WORDS):
+        return "4v4"
+    if not rivals_saved or not biggest or not teams:
+        return "4v4" if playlist else "other"         # matchmade playlists are mostly 4v4
+    if teams != 2:
+        return "other"
+    if biggest >= 11:
+        return "12v12"
+    if biggest >= 6:
+        return "8v8"
+    if biggest >= 3:
+        return "4v4"
+    return "other"
+
+
+def _pair(acc, games, wins, losses, ties, last, cat):
+    acc["games"] = acc.get("games", 0) + games
+    acc["wins"] = acc.get("wins", 0) + wins
+    acc["losses"] = acc.get("losses", 0) + losses
+    acc["ties"] = acc.get("ties", 0) + ties
+    acc["last"] = max(x for x in (acc.get("last"), _iso(last)) if x) if (acc.get("last") or last) else None
+    acc["category"] = acc.get("category") or cat
+
+
 def build(rows, art=None, records=None, media_items=None, item=None):
     """The catalog JSON from db.catalog_rows() (pure: tested without a database).
     art: db.map_art_index(); records: {kind: [sheet rows]}; media_items: {id: db item dict};
-    item: the gallery's JSON maker (clips.item)."""
+    item: the gallery's JSON maker (clips.item).
+    Every map and mode carries its totals plus "sizes": the same numbers (modes / maps, Trees)
+    for each team size it was played in (team_size), so the page can filter by 4v4 / 8v8 / 12v12."""
     art = art or {}
     recs = _records(records)
     media_items = media_items or {}
-    maps, modes = {}, {}
-    pairs = defaultdict(lambda: defaultdict(dict))          # map -> mode -> numbers
-    for (m, mode, cat, games, wins, losses, ties, nights, first, last, secs) in rows["games"]:
-        for table, name in ((maps, m), (modes, mode)):
-            acc = table.setdefault(name, _blank(name))
-            _add(acc, games, wins, losses, ties, first, last, secs)
-            acc.setdefault("_nights", 0)
-            acc["_nights"] += nights      # can count a night twice; compute() sets the exact one
-        modes[mode]["category"] = modes[mode].get("category") or cat
-        pairs[m][mode] = {"games": games, "wins": wins, "losses": losses, "ties": ties,
-                          "last": _iso(last), "category": cat}
+    scopes = ("all",) + SIZES
+    maps = {sc: {} for sc in scopes}
+    modes = {sc: {} for sc in scopes}
+    pairs = {sc: defaultdict(lambda: defaultdict(dict)) for sc in scopes}   # map -> mode -> n
+    for (m, mode, cat, playlist, variant, biggest, teams, saved,
+         games, wins, losses, ties, nights, first, last, secs) in rows["games"]:
+        size = team_size(playlist, variant, biggest, teams, saved, cat)
+        for sc in ("all", size):
+            for table, name in ((maps[sc], m), (modes[sc], mode)):
+                acc = table.setdefault(name, _blank(name))
+                _add(acc, games, wins, losses, ties, first, last, secs)
+                acc["nights"] += nights   # can count a night twice; compute() sets the exact one
+            modes[sc][mode]["category"] = modes[sc][mode].get("category") or cat
+            _pair(pairs[sc][m][mode], games, wins, losses, ties, last, cat)
 
-    trees_by = {"map": defaultdict(list), "mode": defaultdict(list)}
-    for (m, mode, gt, pic, games, wins, kills, deaths, assists) in rows["trees"]:
-        trees_by["map"][m].append((gt, pic, games, wins, kills, deaths, assists))
-        trees_by["mode"][mode].append((gt, pic, games, wins, kills, deaths, assists))
+    trees_by = {sc: {"map": defaultdict(list), "mode": defaultdict(list)} for sc in scopes}
+    for (m, mode, cat, playlist, variant, biggest, teams, saved,
+         gt, pic, games, wins, kills, deaths, assists) in rows["trees"]:
+        size = team_size(playlist, variant, biggest, teams, saved, cat)
+        for sc in ("all", size):
+            trees_by[sc]["map"][m].append((gt, pic, games, wins, kills, deaths, assists))
+            trees_by[sc]["mode"][mode].append((gt, pic, games, wins, kills, deaths, assists))
 
     media_by_map = defaultdict(list)
     for m, mid in rows.get("media", []):
@@ -274,41 +328,51 @@ def build(rows, art=None, records=None, media_items=None, item=None):
                 break
         return out
 
+    def map_view(sc, name):
+        p = pairs[sc][name]
+        return _finish({**maps[sc][name], "trees": _trees(trees_by[sc]["map"][name]),
+                        "modes": sorted(({"mode": md, **v, "win_pct": _pct(v["wins"], v["games"])}
+                                         for md, v in p.items()),
+                                        key=lambda x: (-x["games"], x["mode"]))})
+
+    def mode_view(sc, name):
+        on = [{"map": m, **pairs[sc][m][name],
+               "win_pct": _pct(pairs[sc][m][name]["wins"], pairs[sc][m][name]["games"])}
+              for m in pairs[sc] if name in pairs[sc][m]]
+        return _finish({**modes[sc][name], "trees": _trees(trees_by[sc]["mode"][name]),
+                        "maps": sorted(on, key=lambda x: (-x["games"], x["map"]))})
+
+    def sizes(view, table, name):
+        out = {sc: view(sc, name) for sc in SIZES if name in table[sc]}
+        for v in out.values():
+            v.pop("name", None)
+            v.pop("nights", None)          # not exact per size
+        return out
+
     out_maps = []
-    for name, acc in maps.items():
+    for name in maps["all"]:
         k = key(name)
         a = art.get(k) or {}
-        breakdown = sorted(({"mode": md, **v, "win_pct": _pct(v["wins"], v["games"])}
-                            for md, v in pairs[name].items()),
-                           key=lambda x: (-x["games"], x["mode"]))
-        acc["nights"] = acc.pop("_nights")
-        out_maps.append(_finish({
-            **acc, "key": k, "slug": slug(name),
+        by_size = sizes(map_view, maps, name)
+        out_maps.append({
+            **map_view("all", name), "key": k, "slug": slug(name),
             "image": _img(k, a, "") if a.get("has_image") else None,
             "thumb": _img(k, a, "-thumb") if a.get("has_image") else None,
             "official_name": a.get("public_name"), "description": a.get("description"),
-            "modes": breakdown, "trees": _trees(trees_by["map"][name]),
+            "sizes": by_size, "size_list": list(by_size),
             "records": [r for (mk, _), rs in recs.items() if mk == k for r in rs],
             "media_count": len(media_by_map[k]), "media": media_for(media_by_map[k]),
-        }))
+        })
 
     out_modes = []
-    mode_media = defaultdict(list)
-    for m, mode_rows in pairs.items():
-        for md in mode_rows:
-            mode_media[md].extend(media_by_map[key(m)])
-    for name, acc in modes.items():
+    for name in modes["all"]:
         k = key(name)
-        on_maps = sorted(({"map": m, **pairs[m][name], "win_pct": _pct(pairs[m][name]["wins"],
-                                                                      pairs[m][name]["games"])}
-                          for m in pairs if name in pairs[m]),
-                         key=lambda x: (-x["games"], x["map"]))
-        acc["nights"] = acc.pop("_nights")
-        out_modes.append(_finish({
-            **acc, "key": k, "slug": slug(name), "maps": on_maps,
-            "trees": _trees(trees_by["mode"][name]),
+        by_size = sizes(mode_view, modes, name)
+        out_modes.append({
+            **mode_view("all", name), "key": k, "slug": slug(name),
+            "sizes": by_size, "size_list": list(by_size),
             "records": [r for (_, dk), rs in recs.items() if dk == k for r in rs],
-        }))
+        })
 
     by_games = lambda x: (-x["games"], x["name"].lower())
     return {
@@ -317,7 +381,10 @@ def build(rows, art=None, records=None, media_items=None, item=None):
         "modes": sorted(out_modes, key=by_games),
         "totals": {"maps": len(out_maps), "modes": len(out_modes),
                    "games": sum(m["games"] for m in out_maps),
-                   "with_art": sum(1 for m in out_maps if m["image"])},
+                   "with_art": sum(1 for m in out_maps if m["image"]),
+                   "sizes": {sc: sum(m["sizes"][sc]["games"] for m in out_maps if sc in m["sizes"])
+                             for sc in SIZES}},
+        "sizes": list(SIZES),
         "min_tree_games": MIN_TREE_GAMES,
     }
 
@@ -332,6 +399,14 @@ def night_counts():
                     f"WHERE {col} IS NOT NULL GROUP BY {col}").fetchall():
                 out[(col, name)] = n
     return out
+
+
+def empty():
+    """The catalog without a database (the Records tab still works)."""
+    return {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "maps": [], "modes": [],
+            "totals": {"maps": 0, "modes": 0, "games": 0, "with_art": 0,
+                       "sizes": {sc: 0 for sc in SIZES}},
+            "sizes": list(SIZES), "min_tree_games": MIN_TREE_GAMES, "unavailable": True}
 
 
 _cache = {}

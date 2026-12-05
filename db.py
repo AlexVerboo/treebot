@@ -2935,28 +2935,42 @@ def map_art_image(key, kind="image"):
 
 
 def catalog_rows():
-    """Everything the catalog counts, from the group games (night_games):
-      games:  [(map, mode, mode_category, games, wins, losses, ties, nights, first, last,
-                seconds)] one row per map and mode;
-      trees:  [(map, mode, gamertag, gamerpic, games, wins, kills, deaths, assists)] the
-                members on the group's team;
+    """Everything the catalog counts, from the group games (night_games). Each game carries what
+    tells its size (12v12 / 8v8 / 4v4, maps.team_size): playlist, game variant, the biggest
+    team of its roster (members + match_rivals) and how many teams it had.
+      games:  [(map, mode, mode_category, playlist, variant, biggest, teams, rivals_saved,
+                games, wins, losses, ties, nights, first, last, seconds)]
+      trees:  [(map, mode, mode_category, playlist, variant, biggest, teams, rivals_saved,
+                gamertag, gamerpic, games, wins, kills, deaths, assists)] the members on the
+                group's team;
       media:  [(map, media id)] public gallery items linked to a match, newest first."""
+    shape = (
+        "WITH roster AS (SELECT r.match_id, r.team_id, count(*) AS n FROM ("
+        "  SELECT match_id, team_id FROM match_players UNION ALL "
+        "  SELECT match_id, team_id FROM match_rivals) r "
+        "  WHERE r.match_id IN (SELECT match_id FROM night_games) GROUP BY 1, 2), "
+        "shape AS (SELECT match_id, max(n) AS biggest, count(*) AS teams FROM roster GROUP BY 1) ")
+    kind = ("ng.map, ng.mode, m.mode_category, m.playlist_name, m.variant_name, s.biggest, "
+            "s.teams, m.rivals_saved")
     with connection() as conn:
         games = conn.execute(
-            "SELECT ng.map, ng.mode, max(m.mode_category), count(*), "
+            shape + f"SELECT {kind}, count(*), "
             "count(*) FILTER (WHERE ng.outcome = 'win'), count(*) FILTER (WHERE ng.outcome = 'loss'), "
             "count(*) FILTER (WHERE ng.outcome = 'tie'), count(DISTINCT ng.night_date), "
             "min(ng.night_date), max(ng.night_date), coalesce(sum(m.duration_s), 0) "
             "FROM night_games ng JOIN matches m ON m.match_id = ng.match_id "
-            "WHERE ng.map IS NOT NULL AND ng.mode IS NOT NULL GROUP BY ng.map, ng.mode").fetchall()
+            "LEFT JOIN shape s ON s.match_id = ng.match_id "
+            f"WHERE ng.map IS NOT NULL AND ng.mode IS NOT NULL GROUP BY {kind}").fetchall()
         trees = conn.execute(
-            "SELECT ng.map, ng.mode, p.gamertag, p.gamerpic, count(*), "
+            shape + f"SELECT {kind}, p.gamertag, p.gamerpic, count(*), "
             "count(*) FILTER (WHERE ng.outcome = 'win'), coalesce(sum(mp.kills), 0), "
             "coalesce(sum(mp.deaths), 0), coalesce(sum(mp.assists), 0) "
-            "FROM night_games ng JOIN match_players mp ON mp.match_id = ng.match_id "
+            "FROM night_games ng JOIN matches m ON m.match_id = ng.match_id "
+            "LEFT JOIN shape s ON s.match_id = ng.match_id "
+            "JOIN match_players mp ON mp.match_id = ng.match_id "
             "AND mp.team_id IS NOT DISTINCT FROM ng.team_id JOIN players p ON p.xuid = mp.xuid "
             "WHERE ng.map IS NOT NULL AND ng.mode IS NOT NULL "
-            "GROUP BY ng.map, ng.mode, p.xuid, p.gamertag, p.gamerpic").fetchall()
+            f"GROUP BY {kind}, p.xuid, p.gamertag, p.gamerpic").fetchall()
         media = conn.execute(
             "SELECT mt.map_name, m.id FROM media m JOIN matches mt ON mt.match_id = m.match_id "
             "WHERE m.status = 'approved' AND mt.map_name IS NOT NULL "

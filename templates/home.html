@@ -87,6 +87,25 @@ a.tile:hover small { color: var(--leaf); }
 .more { color: var(--leaf); font: 600 14px var(--font-display); }
 
 /* Month + Most Wanted */
+/* Favorites: the 3 most played maps and modes (drawn art from /static/maps-art.js) */
+.favs { display: grid; gap: 14px; }
+.favs h2 small { font: 500 14px var(--font-display, inherit); color: var(--muted); letter-spacing: 0; text-transform: none; }
+.fav-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.fav { position: relative; display: block; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; text-decoration: none; color: #fff;
+       border: 1px solid var(--line); background: #0b1522; transition: transform .15s, border-color .15s; }
+.fav:hover { transform: translateY(-2px); border-color: var(--leaf); }
+.fav > img, .fav > svg.art, .fav > svg.rings { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fav::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, #000c 100%); }
+.fav.mode { background: radial-gradient(120% 90% at 50% 15%, color-mix(in srgb, var(--c) 45%, #0e1a29) 0%, #0b1522 75%); display: grid; place-items: center; }
+.fav.mode svg.ic { position: relative; width: 30%; margin-bottom: 22%; color: var(--c); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 60%, transparent)); }
+.fav .fr { position: absolute; top: 6px; left: 6px; z-index: 1; font: 700 12px/1 var(--font-display, inherit); background: var(--gold); color: #111; padding: 4px 6px; border-radius: 6px; }
+.fav .fp { position: absolute; top: 6px; right: 6px; z-index: 1; font: 700 12px/1 var(--font-display, inherit); background: #000a; padding: 4px 6px; border-radius: 6px; }
+.fav .fn { position: absolute; left: 8px; right: 8px; bottom: 6px; z-index: 1; line-height: 1.15; }
+.fav .fn b { display: block; font: 700 20px/1.1 var(--font-display, inherit); text-shadow: 0 2px 6px #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fav .fn small { display: block; font-size: 13px; opacity: .85; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 520px) { .fav .fn b { font-size: 14px; } .fav .fn small { font-size: 11px; } .fav .fz { display: none; }
+  .fav { aspect-ratio: 1 / 1; } .fav.mode svg.ic { width: 40%; margin-bottom: 30%; } .favs h2 small { display: block; } }
+@media (prefers-reduced-motion: reduce) { .fav { transition: none; } .fav:hover { transform: none; } }
 .duo { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 760px) { .duo { grid-template-columns: 1fr; } }
 .mgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -151,6 +170,12 @@ footer { color: var(--muted); font-size: 13px; }
 
   <section id="night-box" hidden></section>
 
+  <section class="panel favs" id="favs-box" hidden>
+    <h2><a href="/maps">⭐ Our favorites</a> <small id="favs-sub"></small></h2>
+    <div class="fav-row" id="fav-maps" aria-label="Most played maps"></div>
+    <div class="fav-row" id="fav-modes" aria-label="Most played modes"></div>
+  </section>
+
   <div class="duo">
     <section class="panel" id="month-box">
       <h2><a href="/calendar" id="month-title">This month</a></h2>
@@ -201,6 +226,7 @@ footer { color: var(--muted); font-size: 13px; }
   });
 })();
 </script>
+<script src="/static/maps-art.js"></script>
 <script>
 const DATA = {{ data_json | safe }};
 (() => {
@@ -294,6 +320,21 @@ $("wanted").innerHTML = W.length
       <span class="who"><b>${esc(c.gamertag)}${c.declared ? " ⭐" : ""}</b><small>${esc(c.record)}${c.label_text ? " · " + esc(c.label_text) : ""}</small></span>
       <span class="bounty">${num(c.bounty)} cR</span></a></li>`).join("")
   : `<li class="empty">No outlaws on the board yet.</li>`;
+
+// ---- favorites: most played maps and modes ----
+const F = DATA.favorites;
+if (F && F.maps.length) {
+  const sub = x => `${num(x.games)} games<span class="fz">${x.sizes.length ? ` · ${x.sizes.join(" ")}` : ""}</span>`;
+  const pct = x => x.win_pct != null ? `<span class="fp" title="Win rate">${x.win_pct}%</span>` : "";
+  $("fav-maps").innerHTML = F.maps.map((m, i) => `<a class="fav" href="/maps#${encodeURIComponent(m.slug)}">
+      ${m.thumb ? `<img src="${esc(m.thumb)}" alt="" loading="lazy" data-art="${esc(m.name)}">` : mapArt(m.name)}
+      <span class="fr">#${i + 1}</span>${pct(m)}<span class="fn"><b>${esc(m.name)}</b><small>${sub(m)}</small></span></a>`).join("");
+  $("fav-modes").innerHTML = F.modes.map((m, i) => `<a class="fav mode" href="/modes#${encodeURIComponent(m.slug)}" style="--c:${modeLook(m).color}">
+      ${rings()}${modeIcon(m)}<span class="fr">#${i + 1}</span>${pct(m)}<span class="fn"><b>${esc(m.name)}</b><small>${sub(m)}</small></span></a>`).join("");
+  $("favs-box").querySelectorAll("img[data-art]").forEach(img => img.addEventListener("error", () => { img.outerHTML = mapArt(img.dataset.art); }, {once: true}));
+  $("favs-sub").textContent = `the maps and modes we play the most`;
+  $("favs-box").hidden = false;
+}
 
 // ---- the Trees ----
 if (T && T.members.length) {
