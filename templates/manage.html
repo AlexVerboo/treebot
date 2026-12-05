@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>Gallery manager · Trees in Space</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Gallery manager (portal.py): same night-sky theme as /media. Mobile first: most Trees use a phone. */
+  --sky: #0c1424; --panel: #131e33; --panel2: #18263f; --line: #24324f; --text: #e6ecf5; --muted: #8d9bb5;
+  --leaf: #5fd08a; --gold: #f0b94a; --red: #e86a5f; --blue: #5fb6e8;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 15px/1.5 var(--font-body); }
+a { color: var(--leaf); }
+:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 120px; display: grid; gap: 18px; }
+.wrap > * { min-width: 0; }
+.kicker { font: 700 13px var(--font-display); letter-spacing: .3em; color: var(--gold); margin: 0; }
+h1 { font: 700 clamp(28px, 6vw, 42px)/1.05 var(--font-display); margin: 0; }
+h2 { font: 700 20px var(--font-display); margin: 0; }
+.muted { color: var(--muted); }
+.top { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between; }
+.me { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel);
+  border-radius: 99px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+.chip button { all: unset; cursor: pointer; color: var(--muted); padding: 0 2px; }
+.chip.admin { border-color: var(--gold); color: var(--gold); }
+button, .btn { font: 600 14px var(--font-display); letter-spacing: .03em; color: var(--text); background: var(--panel2);
+  border: 1px solid var(--line); border-radius: 99px; padding: 9px 16px; min-height: 40px; cursor: pointer; }
+button.primary { background: var(--leaf); border-color: var(--leaf); color: var(--sky); }
+button.danger { color: var(--red); border-color: var(--red); background: transparent; }
+button:disabled { opacity: .5; cursor: default; }
+input, select, textarea { font: 15px var(--font-body); color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 12px; min-height: 42px; width: 100%; }
+textarea { min-height: 70px; resize: vertical; }
+label.f { display: grid; gap: 4px; font: 700 12px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+label.f > span.hint { font: 400 13px var(--font-body); letter-spacing: 0; text-transform: none; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.login { max-width: 460px; margin: 20px auto; text-align: center; display: grid; gap: 14px; }
+.code { font: 700 46px var(--font-display); letter-spacing: .18em; color: var(--gold); }
+.cmd { font: 600 18px ui-monospace, monospace; background: var(--sky); border: 1px dashed var(--line); border-radius: 10px; padding: 10px; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; }
+.tabs button[aria-selected="true"] { background: var(--leaf); color: var(--sky); border-color: var(--leaf); }
+.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.filters .wide { grid-column: 1 / -1; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+.item { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  cursor: pointer; display: grid; grid-template-rows: auto 1fr; }
+.item.sel { outline: 3px solid var(--gold); }
+.item .th { aspect-ratio: 16/9; background: #000 center/cover no-repeat; position: relative; }
+.item .kind { position: absolute; left: 6px; bottom: 6px; font-size: 12px; background: #000a; border-radius: 6px; padding: 1px 6px; }
+.item .pick { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 8px; background: #000a;
+  border: 2px solid #fff8; display: grid; place-items: center; font-weight: 700; }
+.item.sel .pick { background: var(--gold); color: var(--sky); border-color: var(--gold); }
+.item .body { padding: 8px 10px 10px; display: grid; gap: 4px; align-content: start; }
+.item .t { font-weight: 600; font-size: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.item .m { font-size: 12px; color: var(--muted); }
+.st { font: 700 11px var(--font-display); letter-spacing: .06em; text-transform: uppercase; border-radius: 6px; padding: 1px 6px; }
+.st.approved { color: var(--leaf); } .st.hidden { color: var(--muted); border: 1px solid var(--line); }
+.st.awaiting_confirm, .st.uploading { color: var(--gold); } .st.expired, .st.cancelled, .st.failed { color: var(--red); }
+.flags { display: flex; gap: 4px; flex-wrap: wrap; }
+.flag { font-size: 11px; color: var(--gold); }
+.bulk { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel2); border-top: 1px solid var(--gold); padding: 10px 14px;
+  display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; overflow-x: auto; z-index: 20; }
+.bulk > * { flex: none; }
+.bulk select, .bulk input { width: 130px; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 0;
+  width: min(760px, 100vw - 16px); max-height: calc(100vh - 16px); }
+dialog::backdrop { background: #000b; }
+.dlg { display: grid; gap: 14px; padding: 16px; }
+.dlg header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.preview { background: #000; border-radius: 10px; overflow: hidden; display: grid; place-items: center; max-height: 360px; }
+.preview img, .preview video, .preview iframe { width: 100%; max-height: 360px; object-fit: contain; border: 0; display: block; }
+.preview iframe { aspect-ratio: 16/9; height: auto; }
+.two { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 640px) { .two { grid-template-columns: 1fr 1fr; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 400 14px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--text); }
+.chips input { width: auto; flex: 1; min-width: 140px; }
+.chip.sug { border-style: dashed; color: var(--muted); cursor: pointer; }
+.note { font-size: 13px; color: var(--muted); }
+.ok { color: var(--leaf); } .err { color: var(--red); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.log { display: grid; gap: 6px; }
+.log .row { display: flex; gap: 10px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 6px 0; font-size: 14px; }
+.drop { border: 2px dashed var(--line); border-radius: 14px; padding: 26px; text-align: center; cursor: pointer; }
+.drop.over { border-color: var(--leaf); }
+.queue { display: grid; gap: 8px; }
+.q { display: grid; grid-template-columns: 84px 1fr auto; gap: 10px; align-items: center; background: var(--panel2); border-radius: 10px; padding: 8px; }
+.q img { width: 84px; height: 48px; object-fit: cover; border-radius: 6px; background: #000; }
+.q input { min-height: 36px; padding: 6px 10px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 90px; background: var(--panel2); border: 1px solid var(--leaf);
+  border-radius: 12px; padding: 10px 16px; z-index: 40; max-width: 90vw; }
+.toast.bad { border-color: var(--red); }
+.tagrow { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0; }
+</style>
+</head>
+<body>
+{% set active = "media" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <div class="top">
+    <div>
+      <p class="kicker">TREES ON TAPE</p>
+      <h1 data-t="title">Gallery manager</h1>
+    </div>
+    <div class="me">
+      <button id="lang" type="button" aria-label="Español / English">ES</button>
+      <span id="who" hidden></span>
+      <button id="logout" type="button" hidden data-t="logout">Log out</button>
+    </div>
+  </div>
+
+  {% if not portal_on %}
+  <div class="card"><p data-t="off">The manager is off right now. Try later.</p></div>
+  {% endif %}
+
+  <section id="login" class="card login" hidden>
+    <h2 data-t="login_h">Log in with GroupMe</h2>
+    <p class="muted" data-t="login_p">No passwords: the bot knows you from the chat (iam!).</p>
+    <button id="getcode" class="primary" type="button" data-t="get_code">Get a code</button>
+    <div id="codebox" hidden>
+      <p class="muted" data-t="send_this">Send this in the Trees in Space GroupMe chat:</p>
+      <div class="code" id="code"></div>
+      <div class="cmd" id="cmd"></div>
+      <p><button id="copy" type="button" data-t="copy">Copy</button></p>
+      <p class="note" id="wait"></p>
+    </div>
+    <p class="err" id="loginerr" hidden></p>
+  </section>
+
+  <section id="app" hidden>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="lib" aria-selected="true" data-t="tab_lib">Library</button>
+      <button role="tab" data-tab="add" aria-selected="false" data-t="tab_add">＋ Add</button>
+      <button role="tab" data-tab="tags" aria-selected="false" data-t="tab_tags" id="tab-tags" hidden>Tags</button>
+      <button role="tab" data-tab="log" aria-selected="false" data-t="tab_log">History</button>
+    </div>
+
+    <!-- Library -->
+    <div id="pane-lib" style="display:grid;gap:12px;margin-top:12px">
+      <div class="filters">
+        <input class="wide" id="q" type="search" data-tp="search" placeholder="Search title, notes, #tags, Trees">
+        <select id="f-game"></select>
+        <select id="f-tag"></select>
+        <select id="f-tree"></select>
+        <select id="f-status"></select>
+        <select id="f-kind"></select>
+        <select id="f-month"></select>
+      </div>
+      <div class="quick" id="quick"></div>
+      <div class="bar">
+        <span class="muted" id="count"></span>
+        <span style="display:flex;gap:6px">
+          <button id="selall" type="button" data-t="select_all">Select all</button>
+          <button id="selnone" type="button" data-t="select_none" hidden>Clear</button>
+        </span>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="muted" id="empty" hidden data-t="empty">Nothing matches.</p>
+    </div>
+
+    <!-- Add -->
+    <div id="pane-add" hidden style="display:grid;gap:14px;margin-top:12px">
+      <div class="card" style="display:grid;gap:12px">
+        <h2 data-t="add_h">Captures</h2>
+        <label class="drop" id="drop">
+          <input id="files" type="file" accept="image/*" multiple hidden>
+          <b data-t="drop">Tap to pick captures (or drop them here)</b><br>
+          <span class="note" data-t="drop_note">They are shrunk on your phone before uploading; the date comes from the file.</span>
+        </label>
+        <div class="queue" id="queue"></div>
+      </div>
+      <div class="card" style="display:grid;gap:12px">
+        <h2 data-t="link_h">YouTube clip</h2>
+        <label class="f"><span data-t="link_l">Link</span>
+          <input id="ytlink" type="url" inputmode="url" placeholder="https://youtu.be/…"></label>
+        <p class="note" data-t="link_note">Public or unlisted videos from any channel. Videos of our channel come in by themselves: edit them in the Library.</p>
+      </div>
+      <div class="card" style="display:grid;gap:12px" id="assist">
+        <h2 data-t="assist_h">Who, when, what</h2>
+        <div class="two">
+          <label class="f"><span data-t="night">Night</span>
+            <input id="a-night" list="nightlist" autocomplete="off" data-tp="night_ph" placeholder="monday, dec 1, 2026-12-01">
+            <span class="hint" id="a-nightinfo"></span></label>
+          <label class="f"><span data-t="game">Game</span><select id="a-game"></select></label>
+        </div>
+        <label class="f"><span data-t="trees">Trees</span><div class="chips" id="a-trees"></div></label>
+        <label class="f"><span data-t="tags">Tags</span><div class="chips" id="a-tags"></div></label>
+        <label class="f" id="a-titlewrap" hidden><span data-t="title_l">Title</span><input id="a-title" maxlength="120"></label>
+        <div class="actions"><button id="send" class="primary" type="button" disabled data-t="publish_all">Publish</button></div>
+        <p class="note" id="sendnote"></p>
+      </div>
+    </div>
+
+    <!-- Tags (admins) -->
+    <div id="pane-tags" hidden style="margin-top:12px" class="card">
+      <h2 data-t="tags_h">Tags</h2>
+      <p class="note" data-t="tags_note">Rename fixes capitals and accents. Merge moves every item of a tag into another (for duplicates like #clutch and #cluth).</p>
+      <div id="taglist"></div>
+    </div>
+
+    <!-- History -->
+    <div id="pane-log" hidden style="margin-top:12px" class="card">
+      <h2 data-t="log_h">Latest changes</h2>
+      <div class="log" id="loglist"></div>
+    </div>
+  </section>
+</main>
+
+<div class="bulk" id="bulk" hidden>
+  <b id="bulkn"></b>
+  <select id="b-game"></select>
+  <input id="b-tag" list="taglist-dl" data-tp="tag_ph" placeholder="#tag">
+  <button type="button" id="b-tagadd" data-t="b_tagadd">＋ tag</button>
+  <button type="button" id="b-tagdel" data-t="b_tagdel">− tag</button>
+  <input id="b-tree" list="treelist" data-tp="tree_ph" placeholder="Tree">
+  <button type="button" id="b-treeadd" data-t="b_treeadd">＋ Tree</button>
+  <input id="b-night" list="nightlist" data-tp="night_ph" placeholder="night">
+  <button type="button" id="b-nightset" data-t="b_night">Move</button>
+  <button type="button" id="b-hide" data-t="hide">Hide</button>
+  <button type="button" id="b-show" data-t="publish">Publish</button>
+</div>
+
+<dialog id="dlg"><form method="dialog" class="dlg" id="edit"></form></dialog>
+<datalist id="nightlist"></datalist>
+<datalist id="treelist"></datalist>
+<datalist id="taglist-dl"></datalist>
+
+<script>
+"use strict";
+const PORTAL_ON = {{ "true" if portal_on else "false" }};
+const T = {
+  en: {
+    title: "Gallery manager", logout: "Log out", off: "The manager is off right now. Try later.",
+    login_h: "Log in with GroupMe", login_p: "No passwords: the bot knows you from the chat (iam!).",
+    get_code: "Get a code", send_this: "Send this in the Trees in Space GroupMe chat:", copy: "Copy", copied: "Copied",
+    waiting: s => `Waiting for the bot… the code works for ${s} more seconds.`, expired: "The code expired. Get a new one.",
+    tab_lib: "Library", tab_add: "＋ Add", tab_tags: "Tags", tab_log: "History",
+    search: "Search title, notes, #tags, Trees", all_games: "All games", no_game: "No game", all_tags: "All tags",
+    all_trees: "Everyone", all_status: "Any status", all_kinds: "Clips & captures", all_months: "All months",
+    st: {approved: "Published", hidden: "Hidden", awaiting_confirm: "Waiting confirm", expired: "Expired", cancelled: "Cancelled",
+         uploading: "Uploading", failed: "Failed", xbox_new: "Xbox (new)"},
+    kinds: {youtube: "YouTube", video: "GroupMe video", image: "Captures"},
+    q_mine: "Mine", q_nogame: "No game", q_notags: "No #tags", q_notrees: "No Trees", q_nonight: "No night",
+    items: n => `${n} item${n === 1 ? "" : "s"}`, select_all: "Select all", select_none: "Clear", empty: "Nothing matches.",
+    selected: n => `${n} selected`, set_game: "Game…", tag_ph: "#tag", tree_ph: "Tree", night_ph: "monday, dec 1, 2026-12-01",
+    b_tagadd: "＋ tag", b_tagdel: "− tag", b_treeadd: "＋ Tree", b_night: "Move", hide: "Hide", publish: "Publish",
+    bulk_done: (d, s) => `${d} changed` + (s ? ` · ${s} skipped (not yours)` : ""),
+    add_h: "Captures", drop: "Tap to pick captures (or drop them here)",
+    drop_note: "They are shrunk on your phone before uploading; the date comes from the file.",
+    link_h: "YouTube clip", link_l: "Link", link_note: "Public or unlisted videos from any channel. Videos of our channel come in by themselves: edit them in the Library.",
+    assist_h: "Who, when, what", night: "Night", game: "Game", trees: "Trees", tags: "Tags", title_l: "Title",
+    publish_all: "Publish", publish_n: n => `Publish ${n}`, add_tree: "＋ Tree", add_tag: "＋ #tag",
+    suggested: "Suggested:", from_file: "date from the file", taken: "taken",
+    night_info: (g, r) => `${g} group game${g === 1 ? "" : "s"} · ${r}`, no_games: "no group games that night",
+    match: m => `playing ${m.map || "?"}${m.mode ? " · " + m.mode : ""}${m.score ? " " + m.score : ""}`,
+    uploading: (i, n) => `Uploading ${i} of ${n}…`, done_n: n => `✅ ${n} published.`, link_added: "✅ Added.",
+    link_exists: "Already in the gallery: opening it.", pick_night: "Pick the night.",
+    edit_h: "Edit", ro: "You can add Trees and #tags. The rest is up to whoever uploaded it (or an admin).",
+    description: "Description", notes: "Notes", notes_public: "Show the notes in the gallery", save: "Save", saved: "Saved",
+    delete: "Delete", del_q: "Delete it for good? Pictures are removed from storage too.", deleted: "Deleted.",
+    unhide: "Show", status: "Status", uploaded_by: "Uploaded by", source: {feed: "YouTube channel", portal: "Manager", link: "YouTube link", groupme: "GroupMe", xbox: "Xbox"},
+    open: "Open", history: "History", undo: "Undo", undone: "undone", none_yet: "No changes yet.",
+    actions: {edit: "edited", bulk: "edited (several)", create: "added", delete: "deleted", undo: "undid a change", "tag-merge": "merged tags", "tag-rename": "renamed a tag"},
+    rename: "Rename", merge: "Merge into…", merge_q: (a, b) => `Move every #${a} to #${b} and delete #${a}?`,
+    code_l: "code", locked: "night set by a person", error: "Something failed. Try again.",
+    play_note: "Night pages: ", by: "by"
+  },
+  es: {
+    title: "Gestor de la galería", logout: "Salir", off: "El gestor está apagado ahorita. Intenta más tarde.",
+    login_h: "Entra con GroupMe", login_p: "Sin contraseñas: el bot te conoce por el chat (iam!).",
+    get_code: "Pedir código", send_this: "Manda esto en el chat de Trees in Space en GroupMe:", copy: "Copiar", copied: "Copiado",
+    waiting: s => `Esperando al bot… el código sirve ${s} segundos más.`, expired: "El código venció. Pide otro.",
+    tab_lib: "Biblioteca", tab_add: "＋ Agregar", tab_tags: "Tags", tab_log: "Historial",
+    search: "Buscar en título, notas, #tags, Trees", all_games: "Todos los juegos", no_game: "Sin juego", all_tags: "Todos los tags",
+    all_trees: "Todos", all_status: "Cualquier estado", all_kinds: "Clips y capturas", all_months: "Todos los meses",
+    st: {approved: "Publicado", hidden: "Oculto", awaiting_confirm: "Sin confirmar", expired: "Vencido", cancelled: "Cancelado",
+         uploading: "Subiendo", failed: "Falló", xbox_new: "Xbox (nuevo)"},
+    kinds: {youtube: "YouTube", video: "Video de GroupMe", image: "Capturas"},
+    q_mine: "Míos", q_nogame: "Sin juego", q_notags: "Sin #tags", q_notrees: "Sin Trees", q_nonight: "Sin noche",
+    items: n => `${n} elemento${n === 1 ? "" : "s"}`, select_all: "Seleccionar todo", select_none: "Limpiar", empty: "No hay nada con esos filtros.",
+    selected: n => `${n} seleccionado${n === 1 ? "" : "s"}`, set_game: "Juego…", tag_ph: "#tag", tree_ph: "Tree", night_ph: "lunes, 1 dic, 2026-12-01",
+    b_tagadd: "＋ tag", b_tagdel: "− tag", b_treeadd: "＋ Tree", b_night: "Mover", hide: "Ocultar", publish: "Publicar",
+    bulk_done: (d, s) => `${d} cambiado${d === 1 ? "" : "s"}` + (s ? ` · ${s} sin cambiar (no son tuyos)` : ""),
+    add_h: "Capturas", drop: "Toca para elegir capturas (o suéltalas aquí)",
+    drop_note: "Se achican en tu teléfono antes de subirlas; la fecha sale del archivo.",
+    link_h: "Clip de YouTube", link_l: "Enlace", link_note: "Videos públicos o no listados de cualquier canal. Los de nuestro canal entran solos: edítalos en la Biblioteca.",
+    assist_h: "Quién, cuándo, qué", night: "Noche", game: "Juego", trees: "Trees", tags: "Tags", title_l: "Título",
+    publish_all: "Publicar", publish_n: n => `Publicar ${n}`, add_tree: "＋ Tree", add_tag: "＋ #tag",
+    suggested: "Sugeridos:", from_file: "fecha del archivo", taken: "tomada",
+    night_info: (g, r) => `${g} partida${g === 1 ? "" : "s"} del grupo · ${r}`, no_games: "sin partidas del grupo esa noche",
+    match: m => `jugando ${m.map || "?"}${m.mode ? " · " + m.mode : ""}${m.score ? " " + m.score : ""}`,
+    uploading: (i, n) => `Subiendo ${i} de ${n}…`, done_n: n => `✅ ${n} publicada${n === 1 ? "" : "s"}.`, link_added: "✅ Agregado.",
+    link_exists: "Ya está en la galería: lo abro.", pick_night: "Elige la noche.",
+    edit_h: "Editar", ro: "Puedes agregar Trees y #tags. Lo demás le toca a quien lo subió (o a un admin).",
+    description: "Descripción", notes: "Notas", notes_public: "Mostrar las notas en la galería", save: "Guardar", saved: "Guardado",
+    delete: "Borrar", del_q: "¿Borrarlo para siempre? Las imágenes también se borran del almacenamiento.", deleted: "Borrado.",
+    unhide: "Mostrar", status: "Estado", uploaded_by: "Subido por", source: {feed: "Canal de YouTube", portal: "Gestor", link: "Enlace de YouTube", groupme: "GroupMe", xbox: "Xbox"},
+    open: "Abrir", history: "Historial", undo: "Deshacer", undone: "deshecho", none_yet: "Todavía no hay cambios.",
+    actions: {edit: "editó", bulk: "editó (varios)", create: "agregó", delete: "borró", undo: "deshizo un cambio", "tag-merge": "fusionó tags", "tag-rename": "renombró un tag"},
+    rename: "Renombrar", merge: "Fusionar en…", merge_q: (a, b) => `¿Mover todos los #${a} a #${b} y borrar #${a}?`,
+    code_l: "código", locked: "noche puesta por una persona", error: "Algo falló. Intenta otra vez.",
+    play_note: "Páginas de noche: ", by: "por"
+  }
+};
+let lang = (() => { try { return localStorage.getItem("tis-lang") || ""; } catch (e) { return ""; } })()
+  || ((navigator.language || "").toLowerCase().startsWith("es") ? "es" : "en");
+const tr = (k, ...a) => { const v = T[lang][k] ?? T.en[k]; return typeof v === "function" ? v(...a) : v; };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fold = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const dayLabel = iso => iso ? new Date(iso + "T12:00:00").toLocaleDateString(lang === "es" ? "es-MX" : "en-US",
+  {weekday: "short", month: "short", day: "numeric", year: "numeric"}) : "—";
+
+let D = null;              // /api/manage
+const sel = new Set();
+const F = { q: "", game: "", tag: "", tree: "", status: "", kind: "", month: "", mine: false, nogame: false, notags: false, notrees: false, nonight: false };
+
+function toast(msg, bad) {
+  const t = document.createElement("div");
+  t.className = "toast" + (bad ? " bad" : "");
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), bad ? 5000 : 2500);
+}
+
+async function api(path, opts = {}) {
+  const headers = {"X-Portal": "1", "X-Lang": lang, ...(opts.headers || {})};
+  let body = opts.body;
+  if (body && !(body instanceof FormData)) { headers["Content-Type"] = "application/json"; body = JSON.stringify(body); }
+  const r = await fetch(path, {method: opts.method || (body ? "POST" : "GET"), headers, body, credentials: "same-origin"});
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* empty */ }
+  if (r.status === 401) { showLogin(); }
+  if (!r.ok) throw Object.assign(new Error(j.message || tr("error")), {status: r.status, data: j});
+  return j;
+}
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  $("lang").textContent = lang === "es" ? "EN" : "ES";
+  document.querySelectorAll("[data-t]").forEach(el => { const v = tr(el.dataset.t); if (typeof v === "string") el.textContent = v; });
+  document.querySelectorAll("[data-tp]").forEach(el => { el.placeholder = tr(el.dataset.tp); });
+  if (D) { fillSelects(); render(); }
+}
+$("lang").onclick = () => { lang = lang === "es" ? "en" : "es"; try { localStorage.setItem("tis-lang", lang); } catch (e) {} applyLang(); };
+
+// ===== Login =====
+let pollTimer = null, codeEnd = 0;
+function showLogin() { $("app").hidden = true; $("bulk").hidden = true; $("login").hidden = !PORTAL_ON; $("who").hidden = true; $("logout").hidden = true; }
+$("getcode").onclick = async () => {
+  $("loginerr").hidden = true;
+  try {
+    const j = await api("/manage/login/start", {method: "POST", body: {}});
+    $("code").textContent = j.code.slice(0, 3) + " " + j.code.slice(3);
+    $("cmd").textContent = (lang === "es" ? "entrar! " : "login! ") + j.code;
+    $("codebox").hidden = false;
+    $("getcode").hidden = true;
+    codeEnd = Date.now() + j.expires_in * 1000;
+    clearInterval(pollTimer);
+    pollTimer = setInterval(poll, 2000);
+  } catch (e) { $("loginerr").textContent = e.message; $("loginerr").hidden = false; }
+};
+$("copy").onclick = () => { navigator.clipboard?.writeText($("cmd").textContent).then(() => toast(tr("copied"))); };
+async function poll() {
+  const left = Math.round((codeEnd - Date.now()) / 1000);
+  $("wait").textContent = left > 0 ? tr("waiting", left) : tr("expired");
+  if (left <= -5) { clearInterval(pollTimer); $("getcode").hidden = false; $("codebox").hidden = true; return; }
+  try {
+    const j = await api("/manage/login/poll", {method: "POST", body: {}});
+    if (j.status === "ok") { clearInterval(pollTimer); load(); }
+    else if (j.status !== "waiting") { clearInterval(pollTimer); $("getcode").hidden = false; $("codebox").hidden = true; $("loginerr").textContent = tr("expired"); $("loginerr").hidden = false; }
+  } catch (e) { /* keep polling */ }
+}
+$("logout").onclick = async () => { await api("/manage/logout", {method: "POST", body: {}}).catch(() => {}); D = null; showLogin(); $("getcode").hidden = false; $("codebox").hidden = true; };
+
+// ===== Data =====
+async function load() {
+  try { D = await api("/api/manage"); } catch (e) { if (e.status !== 401) toast(e.message, true); return; }
+  $("login").hidden = true; $("app").hidden = false;
+  $("who").innerHTML = `<span class="chip${D.user.admin ? " admin" : ""}">${D.user.admin ? "★ " : "🌲 "}${esc(D.user.gamertag)}</span>`;
+  $("who").hidden = false; $("logout").hidden = false;
+  $("tab-tags").hidden = !D.user.admin;
+  $("nightlist").innerHTML = D.nights.map(n => `<option value="${n.date}">${esc(dayLabel(n.date))} · ${n.games} · ${n.record}</option>`).join("");
+  $("treelist").innerHTML = D.players.map(p => `<option value="${esc(p.gamertag)}">`).join("");
+  $("taglist-dl").innerHTML = D.tags.map(t => `<option value="#${esc(t.name)}">`).join("");
+  fillSelects(); render(); setupAssist();
+}
+const byGt = gt => D.players.find(p => fold(p.gamertag) === fold(String(gt).replace(/^@/, "")));
+const gameShort = slug => (D.games.find(g => g.slug === slug) || {}).short || "";
+
+function fillSelects() {
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`;
+  $("f-game").innerHTML = opt("", tr("all_games"), F.game) + D.games.map(g => opt(g.slug, g.short, F.game)).join("");
+  $("f-tag").innerHTML = opt("", tr("all_tags"), F.tag) + D.tags.map(t => opt(t.slug, `#${t.name} (${t.count})`, F.tag)).join("");
+  $("f-tree").innerHTML = opt("", tr("all_trees"), F.tree) + D.players.map(p => opt(p.xuid, p.gamertag, F.tree)).join("");
+  $("f-status").innerHTML = opt("", tr("all_status"), F.status) + Object.keys(T.en.st).map(s => opt(s, tr("st")[s], F.status)).join("");
+  $("f-kind").innerHTML = opt("", tr("all_kinds"), F.kind) + Object.keys(T.en.kinds).map(k => opt(k, tr("kinds")[k], F.kind)).join("");
+  const months = [...new Set(D.items.map(i => i.month).filter(Boolean))].sort().reverse();
+  $("f-month").innerHTML = opt("", tr("all_months"), F.month) + months.map(m => opt(m,
+    new Date(m + "-15T12:00:00").toLocaleDateString(lang === "es" ? "es-MX" : "en-US", {month: "long", year: "numeric"}), F.month)).join("");
+  $("b-game").innerHTML = opt("", tr("set_game"), "") + D.games.map(g => opt(g.slug, g.short, "")).join("");
+  $("a-game").innerHTML = D.games.map(g => opt(g.slug, g.short, $("a-game").value || "halo-infinite")).join("");
+  $("quick").innerHTML = ["mine", "nogame", "notags", "notrees", "nonight"].map(k =>
+    `<button type="button" data-q="${k}" aria-pressed="${F[k]}">${tr("q_" + k)}</button>`).join("");
+  $("quick").querySelectorAll("button").forEach(b => b.onclick = () => { F[b.dataset.q] = !F[b.dataset.q]; b.setAttribute("aria-pressed", F[b.dataset.q]); render(); });
+}
+["game", "tag", "tree", "status", "kind", "month"].forEach(k => $("f-" + k).addEventListener("change", e => { F[k] = e.target.value; render(); }));
+$("q").addEventListener("input", e => { F.q = fold(e.target.value); render(); });
+
+function visible(i) {
+  if (F.game && i.game !== F.game) return false;
+  if (F.tag && !i.tags.some(t => t.slug === F.tag)) return false;
+  if (F.tree && !i.players.some(p => p.xuid === F.tree)) return false;
+  if (F.status && i.status !== F.status) return false;
+  if (F.kind && i.kind !== F.kind) return false;
+  if (F.month && i.month !== F.month) return false;
+  if (F.mine && !i.mine) return false;
+  if (F.nogame && i.game) return false;
+  if (F.notags && i.tags.length) return false;
+  if (F.notrees && i.players.length) return false;
+  if (F.nonight && i.night) return false;
+  if (F.q) {
+    const hay = fold([i.title, i.description, i.notes, i.uploader, ...i.tags.map(t => "#" + t.name), ...i.players.map(p => p.gamertag)].join(" "));
+    if (!F.q.split(/\s+/).every(w => hay.includes(w))) return false;
+  }
+  return true;
+}
+
+function card(i) {
+  const icon = i.kind === "image" ? "📸" : i.kind === "youtube" ? "▶" : "🎬";
+  const flags = [!i.game ? "🎮?" : "", !i.tags.length ? "#?" : "", !i.players.length ? "🌲?" : "", !i.night ? "📅?" : ""].filter(Boolean);
+  return `<div class="item${sel.has(i.id) ? " sel" : ""}" data-id="${i.id}">
+    <div class="th" style="background-image:url('${esc(i.thumbnail_url || "")}')">
+      <span class="kind">${icon} ${esc(gameShort(i.game))}</span>
+      <span class="pick" data-pick="${i.id}" role="checkbox" aria-checked="${sel.has(i.id)}" aria-label="select">${sel.has(i.id) ? "✓" : ""}</span>
+    </div>
+    <div class="body">
+      <span class="t">${esc(i.title)}</span>
+      <span class="m">${esc(dayLabel(i.night))}${i.players.length ? " · 🌲" + i.players.length : ""}${i.tags.length ? " · #" + i.tags.length : ""}</span>
+      <span class="flags"><span class="st ${esc(i.status)}">${esc(tr("st")[i.status] || i.status)}</span>${flags.map(f => `<span class="flag">${f}</span>`).join("")}</span>
+    </div></div>`;
+}
+
+function render() {
+  const rows = D.items.filter(visible);
+  $("count").textContent = tr("items", rows.length);
+  $("empty").hidden = rows.length > 0;
+  $("grid").innerHTML = rows.slice(0, 600).map(card).join("");
+  updateBulk();
+}
+$("grid").addEventListener("click", e => {
+  const pick = e.target.closest("[data-pick]");
+  const it = e.target.closest(".item");
+  if (!it) return;
+  const id = Number(it.dataset.id);
+  if (pick || sel.size) { sel.has(id) ? sel.delete(id) : sel.add(id); render(); return; }
+  openEditor(id);
+});
+$("selall").onclick = () => { D.items.filter(visible).forEach(i => sel.add(i.id)); render(); };
+$("selnone").onclick = () => { sel.clear(); render(); };
+function updateBulk() {
+  $("bulk").hidden = sel.size === 0 || $("pane-lib").hidden; $("selnone").hidden = sel.size === 0;
+  $("bulkn").textContent = tr("selected", sel.size);
+}
+
+// ===== Bulk =====
+async function bulk(changes) {
+  try {
+    const j = await api("/api/manage/bulk", {body: {ids: [...sel], changes}});
+    toast(tr("bulk_done", j.done.length, j.skipped.length));
+    sel.clear(); await load();
+  } catch (e) { toast(e.message, true); }
+}
+$("b-game").onchange = e => { if (e.target.value) bulk({game: e.target.value}); e.target.value = ""; };
+$("b-tagadd").onclick = () => { const v = $("b-tag").value.trim(); if (v) bulk({tags_add: [v]}); $("b-tag").value = ""; };
+$("b-tagdel").onclick = () => { const v = $("b-tag").value.trim(); if (v) bulk({tags_remove: [fold(v).replace(/^#/, "")]}); $("b-tag").value = ""; };
+$("b-treeadd").onclick = () => { const p = byGt($("b-tree").value); if (p) bulk({players_add: [p.xuid]}); $("b-tree").value = ""; };
+$("b-nightset").onclick = () => { const v = $("b-night").value.trim(); if (v) bulk({night: v}); $("b-night").value = ""; };
+$("b-hide").onclick = () => bulk({status: "hidden"});
+$("b-show").onclick = () => bulk({status: "approved"});
+
+// ===== Chips (Trees / tags) =====
+function chipEditor(box, kind, values, opts = {}) {
+  // values: Trees -> [xuid], tags -> [name]; opts.locked: values that cannot be removed
+  const state = {values: [...values], sugg: []};
+  const draw = () => {
+    const label = v => kind === "tree" ? (D.players.find(p => p.xuid === v) || {gamertag: v}).gamertag : "#" + v;
+    box.innerHTML = state.values.map(v => `<span class="chip">${esc(label(v))}${(opts.locked || []).includes(v) ? "" : `<button type="button" data-x="${esc(v)}" aria-label="remove">✕</button>`}</span>`).join("")
+      + state.sugg.filter(v => !state.values.includes(v)).map(v => `<span class="chip sug" data-s="${esc(v)}">＋ ${esc(label(v))}</span>`).join("")
+      + `<input list="${kind === "tree" ? "treelist" : "taglist-dl"}" placeholder="${esc(tr(kind === "tree" ? "add_tree" : "add_tag"))}">`;
+    box.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { state.values = state.values.filter(v => v !== b.dataset.x); draw(); opts.onchange?.(); });
+    box.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { state.values.push(b.dataset.s); draw(); opts.onchange?.(); });
+    const inp = box.querySelector("input");
+    const add = () => {
+      const raw = inp.value.trim(); if (!raw) return;
+      raw.split(/[,\s]+(?=[#@])|,/).map(s => s.trim()).filter(Boolean).forEach(s => {
+        if (kind === "tree") { const p = byGt(s); if (p && !state.values.includes(p.xuid)) state.values.push(p.xuid); }
+        else { const n = s.replace(/^#/, "").replace(/\s+/g, ""); if (n && !state.values.some(v => fold(v) === fold(n))) state.values.push(n); }
+      });
+      draw(); opts.onchange?.(); box.querySelector("input").focus();
+    };
+    inp.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } });
+    inp.addEventListener("change", add);
+  };
+  draw();
+  return { get: () => state.values, suggest: s => { state.sugg = s; draw(); }, set: v => { state.values = [...v]; draw(); } };
+}
+
+// ===== Editor =====
+function preview(i) {
+  if (i.kind === "image") return `<img src="${esc(i.image_url)}" alt="">`;
+  if (i.kind === "youtube") return `<iframe src="https://www.youtube-nocookie.com/embed/${esc(i.video_id)}" allowfullscreen title="YouTube"></iframe>`;
+  return `<video src="${esc(i.video_url)}" poster="${esc(i.thumbnail_url || "")}" controls playsinline preload="none"></video>`;
+}
+function openEditor(id) {
+  const i = D.items.find(x => x.id === id);
+  if (!i) return;
+  const full = i.can_edit;
+  const dis = full ? "" : " disabled";
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`;
+  $("edit").innerHTML = `
+    <header><h2>${esc(tr("edit_h"))}</h2><button value="cancel" aria-label="close">✕</button></header>
+    <div class="preview">${preview(i)}</div>
+    <p class="note">${esc(tr("source")[i.source] || i.source)}${i.uploader ? ` · ${esc(tr("uploaded_by"))} ${esc(i.uploader)}` : ""}
+      · <span class="st ${esc(i.status)}">${esc(tr("st")[i.status] || i.status)}</span>${i.code ? ` · ${tr("code_l")} [${esc(i.code)}]` : ""}
+      ${i.night ? ` · <a href="/night/${esc(i.night)}" target="_blank">${esc(dayLabel(i.night))}</a>` : ""}
+      ${i.url ? ` · <a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(tr("open"))}</a>` : ""}</p>
+    ${full ? "" : `<p class="note">${esc(tr("ro"))}</p>`}
+    <label class="f"><span>${esc(tr("title_l"))}</span><input name="title" maxlength="120" value="${esc(i.title)}"${dis}></label>
+    <div class="two">
+      <label class="f"><span>${esc(tr("night"))}</span><input name="night" list="nightlist" value="${esc(i.night || "")}"${dis} autocomplete="off">
+        <span class="hint">${i.night_locked ? esc(tr("locked")) : ""}</span></label>
+      <label class="f"><span>${esc(tr("game"))}</span><select name="game"${dis}>${opt("", tr("no_game"), i.game || "")}${D.games.map(g => opt(g.slug, g.short, i.game || "")).join("")}</select></label>
+    </div>
+    <label class="f"><span>${esc(tr("trees"))}</span><div class="chips" id="e-trees"></div></label>
+    <label class="f"><span>${esc(tr("tags"))}</span><div class="chips" id="e-tags"></div></label>
+    <label class="f"><span>${esc(tr("description"))}</span><textarea name="description"${dis}>${esc(i.description)}</textarea></label>
+    <label class="f"><span>${esc(tr("notes"))}</span><textarea name="notes"${dis}>${esc(i.notes)}</textarea></label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="notes_public" style="width:auto;min-height:0"${i.notes_public ? " checked" : ""}${dis}> ${esc(tr("notes_public"))}</label>
+    <div class="actions">
+      ${i.can_delete ? `<button type="button" class="danger" id="e-del">${esc(tr("delete"))}</button>` : ""}
+      ${full && i.status === "approved" ? `<button type="button" id="e-hide">${esc(tr("hide"))}</button>` : ""}
+      ${full && i.status !== "approved" ? `<button type="button" id="e-pub">${esc(tr("publish"))}</button>` : ""}
+      <button type="button" class="primary" id="e-save">${esc(tr("save"))}</button>
+    </div>
+    <details id="e-hist"><summary>${esc(tr("history"))}</summary><div class="log" id="e-log"></div></details>`;
+  const trees = chipEditor($("e-trees"), "tree", i.players.map(p => p.xuid), {locked: full ? [] : i.players.map(p => p.xuid)});
+  const tags = chipEditor($("e-tags"), "tag", i.tags.map(t => t.name), {locked: full ? [] : i.tags.map(t => t.name)});
+  const form = $("edit");
+  const save = async extra => {
+    const body = {};
+    const t0 = new Set(i.players.map(p => p.xuid)), g0 = new Set(i.tags.map(t => fold(t.name)));
+    const tv = trees.get(), gv = tags.get();
+    if (full) {
+      for (const k of ["title", "description", "notes"]) if (form[k].value !== (i[k] || "")) body[k] = form[k].value;
+      if (form.notes_public.checked !== i.notes_public) body.notes_public = form.notes_public.checked;
+      if ((form.game.value || "") !== (i.game || "")) body.game = form.game.value;
+      if ((form.night.value || "") !== (i.night || "")) body.night = form.night.value;
+      if (tv.length !== t0.size || tv.some(x => !t0.has(x))) body.players_set = tv;
+      if (gv.length !== g0.size || gv.some(x => !g0.has(fold(x)))) body.tags_set = gv;
+    } else {
+      const addT = tv.filter(x => !t0.has(x)), addG = gv.filter(x => !g0.has(fold(x)));
+      if (addT.length) body.players_add = addT;
+      if (addG.length) body.tags_add = addG;
+    }
+    Object.assign(body, extra || {});
+    if (!Object.keys(body).length) { $("dlg").close(); return; }
+    try {
+      const j = await api(`/api/manage/media/${i.id}`, {body});
+      Object.assign(i, j.item);
+      toast(tr("saved")); $("dlg").close(); await load();
+    } catch (e) { toast(e.message, true); }
+  };
+  $("e-save").onclick = () => save();
+  if ($("e-hide")) $("e-hide").onclick = () => save({status: "hidden"});
+  if ($("e-pub")) $("e-pub").onclick = () => save({status: "approved"});
+  if ($("e-del")) $("e-del").onclick = async () => {
+    if (!confirm(tr("del_q"))) return;
+    try { await api(`/api/manage/media/${i.id}/delete`, {body: {}}); toast(tr("deleted")); $("dlg").close(); await load(); }
+    catch (e) { toast(e.message, true); }
+  };
+  $("e-hist").addEventListener("toggle", async ev => {
+    if (!ev.target.open) return;
+    const j = await api(`/api/manage/log?media=${i.id}`).catch(() => ({log: []}));
+    drawLog($("e-log"), j.log, true);
+  }, {once: true});
+  $("dlg").showModal();
+}
+
+// ===== History =====
+function drawLog(box, rows, inItem) {
+  box.innerHTML = rows.length ? rows.map(r => `<div class="row"><span>
+      <b>${esc(r.gamertag || "?")}</b> ${esc(tr("actions")[r.action] || r.action)}
+      ${inItem ? "" : ` <a href="#" data-open="${r.media_id}">${esc(r.title || (r.after && r.after.slug ? "#" + r.after.slug : ""))}</a>`}
+      <span class="muted"> · ${esc(new Date(r.at).toLocaleString(lang === "es" ? "es-MX" : "en-US", {dateStyle: "short", timeStyle: "short"}))}</span>
+      ${r.undone ? ` <span class="muted">(${esc(tr("undone"))})</span>` : ""}</span>
+      ${r.can_undo ? `<button type="button" data-undo="${r.id}">${esc(tr("undo"))}</button>` : ""}</div>`).join("")
+    : `<p class="muted">${esc(tr("none_yet"))}</p>`;
+  box.querySelectorAll("[data-undo]").forEach(b => b.onclick = async () => {
+    try { await api(`/api/manage/undo/${b.dataset.undo}`, {body: {}}); toast(tr("saved")); if ($("dlg").open) $("dlg").close(); await load(); showLog(); }
+    catch (e) { toast(e.message, true); }
+  });
+  box.querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openEditor(Number(a.dataset.open)); });
+}
+async function showLog() {
+  const j = await api("/api/manage/log").catch(() => ({log: []}));
+  drawLog($("loglist"), j.log, false);
+}
+
+// ===== Tags (admins) =====
+function showTags() {
+  $("taglist").innerHTML = D.tags.map(t => `<div class="tagrow"><span>#${esc(t.name)} <span class="muted">(${t.count})</span></span>
+    <button type="button" data-rn="${esc(t.slug)}">${esc(tr("rename"))}</button>
+    <button type="button" data-mg="${esc(t.slug)}">${esc(tr("merge"))}</button></div>`).join("");
+  $("taglist").querySelectorAll("[data-rn]").forEach(b => b.onclick = async () => {
+    const t = D.tags.find(x => x.slug === b.dataset.rn);
+    const name = prompt(tr("rename"), t.name); if (!name) return;
+    try { const j = await api("/api/manage/tags", {body: {op: "rename", slug: t.slug, name}}); D.tags = j.tags; showTags(); fillSelects(); }
+    catch (e) { toast(e.message, true); }
+  });
+  $("taglist").querySelectorAll("[data-mg]").forEach(b => b.onclick = async () => {
+    const into = (prompt(tr("merge"), "#") || "").replace(/^#/, "").trim().toLowerCase(); if (!into) return;
+    if (!confirm(tr("merge_q", b.dataset.mg, into))) return;
+    try { const j = await api("/api/manage/tags", {body: {op: "merge", slug: b.dataset.mg, into}}); D.tags = j.tags; await load(); showTags(); }
+    catch (e) { toast(e.message, true); }
+  });
+}
+
+// ===== Tabs =====
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x === b));
+  ["lib", "add", "tags", "log"].forEach(p => $("pane-" + p).hidden = p !== b.dataset.tab);
+  updateBulk();
+  if (b.dataset.tab === "log") showLog();
+  if (b.dataset.tab === "tags") showTags();
+});
+
+// ===== Add: captures and links with the assistant =====
+const Q = [];      // {file, blob, url, taken, fromFile, title}
+let aTrees = null, aTags = null, linkInfo = null;
+function setupAssist() {
+  if (!aTrees) {
+    aTrees = chipEditor($("a-trees"), "tree", [String(D.user.xuid)]);
+    aTags = chipEditor($("a-tags"), "tag", []);
+  }
+}
+function exifDate(buf) {
+  // DateTimeOriginal (0x9003) or DateTime (0x0132) of a JPEG, as local time
+  const v = new DataView(buf);
+  if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return null;
+  let o = 2;
+  while (o + 4 < v.byteLength) {
+    const marker = v.getUint16(o), len = v.getUint16(o + 2);
+    if (marker === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {
+      const t = o + 10, le = v.getUint16(t) === 0x4949;
+      const u16 = p => v.getUint16(t + p, le), u32 = p => v.getUint32(t + p, le);
+      const read = (ifd, want) => {
+        const n = u16(ifd);
+        for (let k = 0; k < n; k++) {
+          const e = ifd + 2 + k * 12;
+          if (u16(e) === want) return u16(e + 2) === 2 ? u32(e + 8) : u32(e + 8);
+        }
+        return null;
+      };
+      const str = p => { let s = ""; for (let k = 0; k < 19; k++) s += String.fromCharCode(v.getUint8(t + p + k)); return s; };
+      const ifd0 = u32(4);
+      const exif = read(ifd0, 0x8769);
+      let at = exif ? read(exif, 0x9003) : null;
+      if (at == null) at = read(ifd0, 0x0132);
+      if (at == null) return null;
+      const m = str(at).match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+      return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+    }
+    if ((marker & 0xFF00) !== 0xFF00) break;
+    o += 2 + len;
+  }
+  return null;
+}
+function nameDate(name) {
+  // Xbox / phone capture names: 2026_12_03-21_45_10, 2026-12-03 21.45.10, 12_3_2026 9_45_10 PM, 20261203_214510
+  let m = name.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[ _T-]+(\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2})/);
+  if (m) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  m = name.match(/(\d{1,2})_(\d{1,2})_(20\d{2})[ _]+(\d{1,2})_(\d{2})_(\d{2})(?:[ _]?(AM|PM))?/i);
+  if (m) { let h = +m[4]; if (m[7]) h = (h % 12) + (/pm/i.test(m[7]) ? 12 : 0); return new Date(+m[3], m[1] - 1, +m[2], h, +m[5], +m[6]); }
+  return null;
+}
+async function shrink(file) {
+  // JPEG of at most 2560 px: smaller upload, and the canvas drops EXIF/GPS. Falls back to the file.
+  try {
+    const bmp = await createImageBitmap(file, {imageOrientation: "from-image"});
+    const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.92));
+    return blob && blob.size < file.size ? blob : file;
+  } catch (e) { return file; }
+}
+async function addFiles(list) {
+  for (const file of list) {
+    if (!file.type.startsWith("image/")) continue;
+    let taken = null, fromFile = true;
+    try { taken = exifDate(await file.slice(0, 256 * 1024).arrayBuffer()); } catch (e) {}
+    taken = taken || nameDate(file.name);
+    if (!taken && file.lastModified) { taken = new Date(file.lastModified); fromFile = false; }
+    const blob = await shrink(file);
+    Q.push({file, blob, url: URL.createObjectURL(blob), taken, fromFile, title: ""});
+  }
+  drawQueue();
+  if (Q.length && Q[0].taken) suggestFor(Q[0].taken.toISOString());
+}
+function drawQueue() {
+  $("queue").innerHTML = Q.map((q, k) => `<div class="q"><img src="${q.url}" alt="">
+    <div><input data-qt="${k}" value="${esc(q.title)}" placeholder="${esc(tr("title_l"))}" maxlength="120">
+    <span class="note">${q.taken ? esc(q.taken.toLocaleString(lang === "es" ? "es-MX" : "en-US", {dateStyle: "medium", timeStyle: "short"})) + (q.fromFile ? "" : " ?") : ""}</span></div>
+    <button type="button" data-qx="${k}" aria-label="remove">✕</button></div>`).join("");
+  $("queue").querySelectorAll("[data-qt]").forEach(inp => inp.oninput = () => { Q[inp.dataset.qt].title = inp.value; });
+  $("queue").querySelectorAll("[data-qx]").forEach(b => b.onclick = () => { Q.splice(Number(b.dataset.qx), 1); drawQueue(); });
+  $("send").disabled = !Q.length && !linkInfo;
+  $("send").textContent = Q.length > 1 ? tr("publish_n", Q.length) : tr("publish_all");
+  $("a-titlewrap").hidden = !linkInfo;
+}
+$("files").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+["dragover", "dragenter"].forEach(ev => $("drop").addEventListener(ev, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => $("drop").addEventListener(ev, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+$("drop").addEventListener("drop", e => addFiles([...e.dataTransfer.files]));
+
+let sugTimer = null;
+async function suggestFor(at, night) {
+  const q = new URLSearchParams(); if (at) q.set("at", at); if (night) q.set("night", night);
+  try {
+    const s = await api("/api/manage/suggest?" + q);
+    if (s.night && !night) $("a-night").value = s.night;
+    const info = [];
+    if (s.night) info.push(dayLabel(s.night));
+    info.push(s.night_info ? tr("night_info", s.night_info.games, `${s.night_info.wins}-${s.night_info.losses}`) : tr("no_games"));
+    if (s.match) info.push(tr("match", s.match));
+    $("a-nightinfo").textContent = info.join(" · ");
+    if (s.game) $("a-game").value = s.game;
+    aTrees.suggest(s.players || []);
+  } catch (e) { $("a-nightinfo").textContent = e.message; }
+}
+$("a-night").addEventListener("input", () => { clearTimeout(sugTimer); const v = $("a-night").value.trim(); if (v) sugTimer = setTimeout(() => suggestFor(null, v), 500); });
+
+$("ytlink").addEventListener("change", () => {
+  const v = $("ytlink").value.trim();
+  linkInfo = /youtu\.?be/.test(v) ? v : null;
+  drawQueue();
+});
+
+$("send").onclick = async () => {
+  if (!$("a-night").value.trim() && !Q.length) { toast(tr("pick_night"), true); return; }
+  $("send").disabled = true;
+  const common = {night: $("a-night").value.trim(), game: $("a-game").value, players: aTrees.get(), tags: aTags.get()};
+  let ok = 0;
+  try {
+    if (linkInfo) {
+      const j = await api("/api/manage/link", {body: {url: linkInfo, title: $("a-title").value, ...common}});
+      toast(j.existing ? tr("link_exists") : tr("link_added"));
+      linkInfo = null; $("ytlink").value = ""; $("a-title").value = "";
+      await load();
+      if (j.existing && j.item) openEditor(j.item.id);
+    }
+    const n = Q.length;
+    for (let k = 0; Q.length; k++) {
+      const q = Q[0];
+      $("sendnote").textContent = tr("uploading", k + 1, n);
+      const fd = new FormData();
+      fd.append("file", q.blob, (q.file.name || "capture").replace(/\.\w+$/, "") + (q.blob === q.file ? "" : ".jpg"));
+      fd.append("title", q.title);
+      fd.append("night", common.night);
+      fd.append("game", common.game);
+      fd.append("players", common.players.join(","));
+      fd.append("tags", common.tags.join(","));
+      if (q.taken) fd.append("captured_at", q.taken.toISOString());
+      await api("/api/manage/upload", {body: fd});
+      URL.revokeObjectURL(q.url); Q.shift(); ok++; drawQueue();
+    }
+    if (ok) { toast(tr("done_n", ok)); await load(); }
+    $("sendnote").textContent = "";
+  } catch (e) { toast(e.message, true); $("sendnote").textContent = ok ? tr("done_n", ok) : ""; }
+  $("send").disabled = !Q.length && !linkInfo;
+};
+
+// ===== Start =====
+$("edit").addEventListener("submit", e => { if (e.submitter?.value !== "cancel") e.preventDefault(); });
+applyLang();
+if (PORTAL_ON) load(); else showLogin();
+</script>
+</body>
+</html>

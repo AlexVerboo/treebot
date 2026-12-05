@@ -35,6 +35,7 @@ import search
 import shenanigans
 import snakemagic
 import soundboard
+import portal
 import r2
 import uploads
 
@@ -42,6 +43,7 @@ import uploads
 # CONFIGURACIÓN DEL BOT
 # ==============================
 app = Flask(__name__)
+portal.setup(app)   # /manage: gallery manager (login! code, edits, uploads)
 
 # ===== Logo: a different tree on every page load (static/logos, built by make_logos.py) =====
 _LOGO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "logos")
@@ -138,6 +140,7 @@ def show_help():
         "- upload! [title] [@Trees] [night <date>] [game <infinite|mcc|halo 5>] [#tags] → "
         "send it WITH a photo or video to add it to the gallery (then confirm!)\n"
         "- subir! … → lo mismo en español (luego confirmar!)\n"
+        "- login! <code> → log in to the gallery manager (treesinspace.net/manage) / entrar! <código>\n"
         "- menu! / help → This list"
     )
 
@@ -980,9 +983,11 @@ def handle_message(data):
         "records!": "btb",
     }
 
-    # Gallery uploads: upload!/subir!, confirm!/cancel! and replies to the bot's summaries
-    if not (name == "GroupMe" or data.get("system")) and uploads.handle(data, send_message):
-        return
+    # Gallery manager login (login! 123456 / entrar! 123456) and uploads: upload!/subir!,
+    # confirm!/cancel! and replies to the bot's summaries
+    if not (name == "GroupMe" or data.get("system")):
+        if portal.handle_login(data, send_message) or uploads.handle(data, send_message):
+            return
 
     # Mensaje del sistema de GroupMe cuando alguien cambia su nombre
     if name == "GroupMe" and "changed name to" in originaldata:

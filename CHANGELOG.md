@@ -2,6 +2,18 @@
 
 ## 2.0.0 (in development)
 
+### Gallery manager: /manage (5 Dec 2026)
+- **[`/manage`](portal.py)** (EN/ES, made for the phone): every gallery item in one place: YouTube channel videos, `upload!` photos and videos (also the unconfirmed and expired ones) and what is uploaded here. Search and filters by game, tag, Tree, status, type and month, plus quick filters **Mine / No game / No #tags / No Trees / No night**.
+- **Login with the GroupMe bot, no passwords:** the page shows a 6-digit code (5 minutes); you write **`login! 482913`** (or **`entrar! 482913`**) in the chat; the page logs you in for 30 days. The code works once and only in the browser that asked for it (signed session cookie). You need `iam!` first.
+- **Edit an item:** title, night (same flexible dates as `upload!`, or pick a played night), game, Trees, #tags, description, notes (private, or public with a switch), publish / hide; preview next to it. A night or game set by a person is locked: the channel relink never changes it. Publishing an `upload!` photo that was never confirmed copies it to R2 first (rescues expired uploads).
+- **Permissions:** every Tree edits what they uploaded and can **add Trees and #tags to anything** (that is how the channel videos get tagged); admins (`MEDIA_ADMINS`) edit, hide, publish and delete anything (deleting removes the R2 pictures; channel videos can only be hidden) and **rename / merge tags**.
+- **Select several:** set the game, add or remove a tag, add a Tree, move to a night, hide or publish (items you may not change are skipped and counted).
+- **History:** every change is stored with the item before and after (`media_log`); **Undo** puts it back (your own changes; admins any).
+- **＋ Add captures:** pick several pictures; the phone reads the date (EXIF, Xbox file name or file date), shrinks them to 2560 px (drops EXIF/GPS) and the server stores the same WebP 1920 px + 480 px thumbnail as `upload!`. The assistant proposes the night, the Infinite match you were playing then and its Trees (or who played that night) and the game; you confirm, add #tags, publish. Published right away (publishing is the confirmation). `PORTAL_DAILY_LIMIT` (50) per member per day. Uploads go through the server, so the R2 bucket needs no CORS rules.
+- **＋ Add a YouTube link** (any channel, public or unlisted): title and thumbnail from oEmbed, same assistant; a video already in the gallery (e.g. from our channel) is opened instead of duplicated.
+- `/media` links to the manager; `menu!` lists `login!`.
+- Settings on Render: **`SESSION_SECRET`** (required, a long random string: without it the manager is off), optional `PORTAL_DAILY_LIMIT`. Migration **`016_portal`**: `portal_logins`, `media_log`.
+
 ### New logos: ten trees in a cyan badge (4 Dec 2026)
 - **Logo:** the same badge as the YouTube channel (cyan ring, orbit and little ringed planet on deep navy) with **ten trees**: pine, oak, palm, willow, cypress, baobab, cherry, maple, saguaro and acacia (`static/logos/*.png`, 256 px). One at random on every page load in the browser tab, the top bar and the home page, as before.
 - **App icon and favicon are now the pine** (`logo.png` replaces `logo.svg`; `favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`). Installed apps may keep the old palm until the phone refreshes the icon.
