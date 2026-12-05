@@ -223,11 +223,12 @@ def test_quota_and_lock_keep_clips_waiting(xbox):
     assert result["youtube"]["skipped"] == "locked"
 
 
-def test_off_mode_and_dry_run(xbox):
+def test_off_mode_and_dry_run(xbox, monkeypatch):
     db.set_autoclips(int(A), "off")
     result, fake = _run({A: [raw("a1", IN_GAME)], B: [raw("b1", IN_GAME)]})
     assert A not in fake.listed and result["new"] == 1
     fake = FakeXbox({B: [raw("b2", IN_GAME + dt.timedelta(minutes=27))]})
+    monkeypatch.setenv("XBOX_PROBE_OWN", "0")
     dry = xbox_clips.run(dry_run=True, auth="XBL3.0 x=1;tok", http=fake, opener=opener)
     assert dry["new"] == 1 and "b2" not in _rows()
 
@@ -256,3 +257,12 @@ def test_clip_state_as_name_or_number():
     assert xbox_clips.published(6) and xbox_clips.published("6") and xbox_clips.published("Published")
     assert xbox_clips.published(None)
     assert not xbox_clips.published(2) and not xbox_clips.published("PendingUpload")
+
+
+def test_probe_own_never_raises():
+    class Boom:
+        def get(self, *a, **k):
+            raise RuntimeError("no network")
+        post = get
+    lines = xbox_clips.probe_own("XBL3.0 x=1;tok", Boom())
+    assert lines[0].startswith("own account: profile failed") and len(lines) == 4

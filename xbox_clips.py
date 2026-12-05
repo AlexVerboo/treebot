@@ -469,6 +469,63 @@ def describe(name, raw_clips, now, recent_hours=48):
     return line
 
 
+MEDIAHUB = "https://mediahub.xboxlive.com/gameclips/search"
+
+
+def probe_own(auth, http=requests):
+    """Dry run only: asks every Xbox capture service for the bot account's OWN clips (its owner
+    sees all of them, private or not), to find where recent clips live when the usual listing
+    stops early. Lines like 'me/clips c1: 200 · 4 clips · newest …'. Never raises."""
+    def head(contract):
+        return {"Authorization": auth, "x-xbl-contract-version": str(contract),
+                "Accept": "application/json", "Accept-Language": "en-US"}
+
+    def sums(items):
+        when = [parse_when(i.get("dateRecorded") or i.get("uploadDate")) for i in items]
+        when = [w for w in when if w]
+        newest = f"{max(when):%Y-%m-%d %H:%M} UTC" if when else "—"
+        titles = sorted({i.get("titleName") or "?" for i in items})[:6]
+        return f"{len(items)} clips · newest {newest} · {', '.join(titles)}"
+
+    out = []
+    xuid = None
+    try:
+        r = http.get("https://profile.xboxlive.com/users/me/profile/settings",
+                     params={"settings": "Gamertag"}, headers=head(2), timeout=30)
+        xuid = ((r.json() or {}).get("profileUsers") or [{}])[0].get("id") if r.status_code == 200 else None
+        out.append(f"own account: profile HTTP {r.status_code}, xuid {xuid}")
+    except Exception as e:  # noqa: BLE001
+        out.append(f"own account: profile failed {type(e).__name__}")
+    calls = [("me/clips c1", "GET", "https://gameclipsmetadata.xboxlive.com/users/me/clips", 1, None),
+             ("me/clips c2", "GET", "https://gameclipsmetadata.xboxlive.com/users/me/clips", 2, None),
+             ("me/clips c3", "GET", "https://gameclipsmetadata.xboxlive.com/users/me/clips", 3, None)]
+    if xuid:
+        calls += [("xuid/clips c2", "GET", CLIPS_URL.format(xuid=xuid), 2, None),
+                  ("mediahub c3", "POST", MEDIAHUB, 3,
+                   {"max": 100, "skip": 0, "query": f"OwnerXuid eq {xuid}"}),
+                  ("mediahub c3 by date", "POST", MEDIAHUB, 3,
+                   {"max": 100, "skip": 0, "query": f"OwnerXuid eq {xuid}",
+                    "orderby": "DateRecorded desc"})]
+    for name, method, url, contract, body in calls:
+        try:
+            if method == "GET":
+                r = http.get(url, params={"maxItems": MAX_ITEMS}, headers=head(contract), timeout=30)
+            else:
+                r = http.post(url, json=body, headers=head(contract), timeout=30)
+            data = r.json() if r.status_code == 200 else {}
+            items = []
+            for key in ("gameClips", "values", "results"):
+                if isinstance((data or {}).get(key), list):
+                    items = data[key]
+                    break
+            out.append(f"{name}: HTTP {r.status_code} · {sums(items)}")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"{name}: failed {type(e).__name__}: {str(e)[:80]}")
+    for line in out:
+        log(line)
+    return out
+
+
 def _summary(text):
     path = os.getenv("GITHUB_STEP_SUMMARY")
     if path:
@@ -585,6 +642,8 @@ def run(dry_run=False, auth=None, http=requests, opener=urllib.request.urlopen, 
             log(report[-1])
         time.sleep(0.3)
     log(f"Listing done: {total}")
+    if dry_run and os.getenv("XBOX_PROBE_OWN") != "0":
+        report += probe_own(auth, http)
     if dry_run:
         _summary("## What Xbox shows for each Tree (dry run)\n\n" + "\n".join(f"- {r}" for r in report))
         return total
