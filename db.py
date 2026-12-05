@@ -2466,3 +2466,27 @@ def active_players():
     with connection() as conn:
         return conn.execute("SELECT xuid, gamertag FROM players WHERE active "
                             "ORDER BY lower(gamertag)").fetchall()
+
+
+# ==============================
+# Photos and videos seen in the chat (migration 017), for upload! sent as a reply
+# ==============================
+def remember_groupme_media(message_id, sender_id, sender_name, created_at, text, attachments,
+                           keep_days=30):
+    """Stores one chat message with photos/videos (once) and forgets the old ones."""
+    with connection() as conn, conn.transaction():
+        conn.execute("INSERT INTO groupme_media (message_id, sender_id, sender_name, created_at, "
+                     "text, attachments) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                     (str(message_id), str(sender_id), sender_name or "", created_at, text or "",
+                      _jsonb(attachments)))
+        conn.execute("DELETE FROM groupme_media WHERE created_at < now() - make_interval(days => %s)",
+                     (int(keep_days),))
+
+
+def groupme_media(message_id):
+    """{message_id, sender_id, sender_name, created_at, text, attachments} or None."""
+    with connection() as conn:
+        row = conn.execute("SELECT message_id, sender_id, sender_name, created_at, text, attachments "
+                           "FROM groupme_media WHERE message_id = %s", (str(message_id),)).fetchone()
+    keys = ("message_id", "sender_id", "sender_name", "created_at", "text", "attachments")
+    return dict(zip(keys, row)) if row else None

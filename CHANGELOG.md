@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### upload! as a reply to a photo or video already in the chat (5 Dec 2026)
+- Reply **`upload!`** / **`subir!`** (with the usual title, @mentions, night, game, #tags) to a photo or video someone sent earlier and the bot adds *that* one: no need to send it again. The clip keeps the time it was sent to the chat (so the night and the match are right) and the person who sent it is added to its Trees; whoever says upload! confirms it, as usual.
+- GroupMe's reply only carries the id of the message answered and the bot cannot read the chat history, so the webhook now keeps every chat message with a photo or video for **30 days** (migration **`017_groupme_media`**; then deleted). It works for what is sent from this deploy on; older ones still need to be sent again (the bot says so).
+- Replying upload! to something already uploaded says where it is (or shows its pending summary again).
+
 ### Night pages show clips on nights without group games (4 Dec 2026)
 - `/night/<date>` (and `/api/night/<date>`) no longer says "No group games that night" when that night has clips or captures: it shows them (a Halo 5 or MCC night, or a capture sent another day), with the previous / next night links. `media_only: true` in the JSON.
 - A new or edited clip shows on its night page right away (`clips.clear_cache()` also forgets the cached night pages; before, it could take a few minutes).
