@@ -33,6 +33,7 @@ import roots_h5
 import scheduler
 import search
 import shenanigans
+import status as status_page
 import snakemagic
 import soundboard
 import portal
@@ -811,6 +812,32 @@ DB_HEALTH_TIMEOUT = float(os.getenv("DB_HEALTH_TIMEOUT", "4"))
 
 def _check_database():
     return db.health(timeout=DB_HEALTH_TIMEOUT)
+
+
+# ===== Status page for admins (status.py) =====
+def _status_user():
+    try:
+        user = portal.current_user()
+    except Exception:
+        user = None
+    return user if user and user.get("admin") else None, user
+
+
+@app.route("/status", methods=['GET'])
+def status_view():
+    admin, user = _status_user()
+    if not admin:
+        return render_template("status.html", data_json="null", user=user), (403 if user else 401)
+    data = status_page.cached(force=bool(request.args.get("refresh")))
+    return render_template("status.html", data_json=_json_for_page(data), user=admin)
+
+
+@app.route("/api/status", methods=['GET'])
+def api_status():
+    admin, user = _status_user()
+    if not admin:
+        return jsonify({"error": "admins only" if user else "login"}), (403 if user else 401)
+    return jsonify(status_page.cached(force=bool(request.args.get("refresh"))))
 
 
 @app.route("/health", methods=['GET'])

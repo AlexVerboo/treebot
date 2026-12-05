@@ -2767,3 +2767,38 @@ def portal_video_relink(media_id, source_url):
     with connection() as conn, conn.transaction():
         conn.execute("UPDATE media SET source_url = %s, updated_at = now() WHERE id = %s",
                      (source_url, media_id))
+
+
+# ==============================
+# Status page (status.py)
+# ==============================
+def status_overview(max_attempts=None):
+    """Numbers for /status: last ingestion runs, gallery counts, YouTube queue, full history."""
+    max_attempts = max_attempts or int(os.getenv("YT_MAX_ATTEMPTS", "3"))
+    with connection() as conn:
+        runs = [{"source": r[0], "started_at": r[1], "finished_at": r[2], "new_matches": r[3],
+                 "status": r[4]}
+                for r in conn.execute(
+                    "SELECT source, started_at, finished_at, new_matches, status "
+                    "FROM ingest_runs ORDER BY id DESC LIMIT 20").fetchall()]
+        row = conn.execute(
+            "SELECT count(*) FILTER (WHERE status = 'approved' AND kind IN ('youtube', 'video')), "
+            "count(*) FILTER (WHERE status = 'approved' AND kind = 'image'), "
+            "count(*) FILTER (WHERE status = 'hidden'), "
+            "count(*) FILTER (WHERE status = 'awaiting_confirm'), "
+            "count(*) FILTER (WHERE kind = 'video' AND status = 'approved' AND video_id IS NULL "
+            "                 AND source_url IS NOT NULL AND yt_attempts < %s), "
+            "count(*) FILTER (WHERE kind = 'video' AND status = 'approved' AND video_id IS NULL "
+            "                 AND yt_attempts >= %s), "
+            "min(added_at) FILTER (WHERE kind = 'video' AND status = 'approved' AND video_id IS NULL "
+            "                 AND source_url IS NOT NULL AND yt_attempts < %s) "
+            "FROM media", (max_attempts, max_attempts, max_attempts)).fetchone()
+        lock = conn.execute("SELECT payload FROM site_snapshots WHERE key = 'youtube_lock'").fetchone()
+    media = {"videos": row[0], "images": row[1], "hidden": row[2], "awaiting": row[3],
+             "yt_waiting": row[4], "yt_failed": row[5], "yt_oldest": row[6],
+             "yt_lock": (lock[0] or None) if lock else None}
+    try:
+        history = history_status()
+    except Exception:
+        history = None
+    return {"ingest_runs": runs, "media": media, "history": history}

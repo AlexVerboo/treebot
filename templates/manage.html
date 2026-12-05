@@ -397,7 +397,8 @@ $("logout").onclick = async () => { await api("/manage/logout", {method: "POST",
 async function load() {
   try { D = await api("/api/manage"); } catch (e) { if (e.status !== 401) toast(e.message, true); return; }
   $("login").hidden = true; $("app").hidden = false;
-  $("who").innerHTML = `<span class="chip${D.user.admin ? " admin" : ""}">${D.user.admin ? "★ " : "🌲 "}${esc(D.user.gamertag)}</span>`;
+  $("who").innerHTML = `<span class="chip${D.user.admin ? " admin" : ""}">${D.user.admin ? "★ " : "🌲 "}${esc(D.user.gamertag)}</span>`
+    + (D.user.admin ? ` <a class="chip" href="/status" title="Status page">🩺 Status</a>` : "");
   $("who").hidden = false; $("logout").hidden = false;
   $("tab-tags").hidden = !D.user.admin;
   $("nightlist").innerHTML = D.nights.map(n => `<option value="${n.date}">${esc(dayLabel(n.date))} · ${n.games} · ${n.record}</option>`).join("");

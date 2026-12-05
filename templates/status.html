@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>Status · Trees in Space</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root { --sky: #0c1424; --panel: #131e33; --line: #24324f; --text: #e6ecf5; --muted: #8d9bb5; --leaf: #5fd08a; --gold: #f0b94a; --red: #e86a5f;
+  --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif; --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 15px/1.5 var(--font-body); }
+a { color: var(--leaf); }
+.wrap { max-width: 900px; margin: 0 auto; padding: 28px 16px 64px; display: grid; gap: 18px; }
+.kicker { font: 700 13px var(--font-display); letter-spacing: .3em; color: var(--gold); margin: 0; }
+h1 { font: 700 clamp(30px, 6vw, 44px)/1.1 var(--font-display); margin: 0; }
+h2 { font: 700 13px var(--font-display); letter-spacing: .15em; text-transform: uppercase; color: var(--muted); margin: 8px 0 0; }
+.muted { color: var(--muted); }
+.hero { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+.hero .big { width: 54px; height: 54px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 26px; }
+.hero b { font: 700 20px/1.2 var(--font-display); display: block; }
+.hero > div { flex: 1 1 180px; min-width: 0; }
+.hero .spacer { display: none; }
+.hero .sub { display: block; font-size: 13.5px; }
+.btn { font: 600 14px var(--font-display); color: var(--text); background: var(--sky); border: 1px solid var(--line); border-radius: 99px;
+  padding: 8px 14px; min-height: 40px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+.btn:hover { border-color: var(--leaf); }
+.list { display: grid; gap: 8px; }
+.row { display: grid; grid-template-columns: 14px 1fr; gap: 4px 12px; align-items: start; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px 14px; }
+.row.bad { border-color: color-mix(in srgb, var(--red) 60%, var(--line)); }
+.row.warn { border-color: color-mix(in srgb, var(--gold) 50%, var(--line)); }
+.dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 5px; }
+.ok .dot, .big.ok { background: var(--leaf); } .warn .dot, .big.warn { background: var(--gold); }
+.bad .dot, .big.bad { background: var(--red); } .off .dot, .big.off { background: #4a5875; }
+.row b { font: 600 15px var(--font-display); }
+.row b a { color: inherit; text-decoration: none; } .row b a:hover { text-decoration: underline; }
+.row p { margin: 0; grid-column: 2; font-size: 14px; color: var(--muted); }
+.row p.hint { color: var(--text); font-size: 13.5px; }
+.row p.hint::before { content: "→ "; color: var(--gold); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 700 12px var(--font-display); letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+tr:last-child td { border-bottom: 0; }
+code { font-size: 13px; }
+.gate { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: grid; gap: 10px; max-width: 520px; }
+.gate b { font: 700 20px var(--font-display); }
+details summary { cursor: pointer; font: 600 14px var(--font-display); color: var(--muted); }
+</style>
+</head>
+<body>
+{% set active = "" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <header style="display:grid;gap:6px">
+    <p class="kicker">ADMINS ONLY</p>
+    <h1>🩺 Status</h1>
+    <p class="muted">Is everything alive? GitHub workflows, the Halo login, the database, TreesTV and Render, in one place. No secret values are shown here.</p>
+  </header>
+
+  {% if not user %}
+  <div class="gate"><b>🔒 Log in first</b><p class="muted">This page is for admins. Log in on the gallery manager with the GroupMe bot, then come back.</p>
+    <p><a class="btn" href="/manage">Log in at /manage</a></p></div>
+  {% elif not user.admin %}
+  <div class="gate"><b>🌲 Admins only</b><p class="muted">You are logged in as {{ user.gamertag }}, but this page is only for the admins.</p></div>
+  {% else %}
+  <div class="hero" id="hero">
+    <span class="big" id="big"></span>
+    <div><b id="headline"></b><span class="muted sub" id="sub"></span></div>
+    <span class="spacer"></span>
+    <a class="btn" href="/status?refresh=1" style="white-space:nowrap">↻ Check now</a>
+  </div>
+  <div id="groups"></div>
+  <details>
+    <summary>Render variables (names only)</summary>
+    <table style="margin-top:10px"><thead><tr><th>Variable</th><th>Set</th><th>Without it</th></tr></thead><tbody id="env"></tbody></table>
+  </details>
+  <details>
+    <summary>Jobs the bot starts itself (today)</summary>
+    <table style="margin-top:10px"><thead><tr><th>Job</th><th>Time (Mexico City)</th><th>Today</th></tr></thead><tbody id="jobs"></tbody></table>
+  </details>
+  <p class="muted" style="font-size:13px">Where each secret lives and how to renew it: <code>docs/secrets.md</code> in the repo.</p>
+  {% endif %}
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+if (DATA) {
+  const words = {ok: ["✓", "All good"], warn: ["!", "Something to look at"], bad: ["✕", "Something is broken"], off: ["–", "Nothing to check"]};
+  $("big").className = "big " + DATA.overall; $("big").textContent = words[DATA.overall][0];
+  $("headline").textContent = words[DATA.overall][1];
+  const c = DATA.counts;
+  const t = new Date(DATA.checked_at).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit", timeZone: "America/Mexico_City"});
+  $("sub").textContent = `${c.ok} ok · ${c.warn} warning · ${c.bad} broken · checked ${t} (Mexico City)`;
+  const order = {bad: 0, warn: 1, ok: 2, off: 3};
+  const groups = [...new Set(DATA.checks.map(x => x.group))];
+  $("groups").innerHTML = groups.map(g => {
+    const rows = DATA.checks.filter(x => x.group === g).sort((a, b) => order[a.light] - order[b.light]);
+    return `<h2>${esc(g)}</h2><div class="list">` + rows.map(x => `<div class="row ${x.light}"><span class="dot" title="${x.light}"></span>
+      <b>${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.name)} ↗</a>` : esc(x.name)}</b>
+      <p>${esc(x.detail)}</p>${x.hint ? `<p class="hint">${esc(x.hint)}</p>` : ""}</div>`).join("") + `</div>`;
+  }).join("");
+  $("env").innerHTML = DATA.env.map(v => `<tr><td><code>${esc(v.name)}</code>${v.required ? "" : " <span class=muted>(optional)</span>"}</td>
+    <td>${v.set ? "✓" : (v.required ? "✕" : "–")}</td><td class="muted">${esc(v.why)}</td></tr>`).join("");
+  const cdmx = utc => { const [h, m] = utc.split(":").map(Number); const d = new Date(Date.UTC(2026, 0, 1, h, m));
+    return d.toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit", timeZone: "America/Mexico_City"}); };
+  $("jobs").innerHTML = DATA.jobs.map(j => `<tr><td>${esc(j.label)}</td><td>${cdmx(j.at_utc)}</td><td>${j.done_today ? "✓ started / already ran" : "<span class=muted>not yet</span>"}</td></tr>`).join("");
+}
+</script>
+{% include "_sitefoot.html" %}
+</body>
+</html>
