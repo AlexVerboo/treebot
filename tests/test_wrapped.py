@@ -151,3 +151,10 @@ def test_pages(site, monkeypatch):  # noqa: F811
     say("wrapped!")
     assert site.posted[-1]["text"].endswith("/wrapped/Hidan%20MX")
     assert b"Trees Wrapped 2026" in anon.get("/").data
+
+
+def test_ex_members_get_no_story():
+    gone = [dict(r, active=(r["xuid"] != Z)) for r in ROWS]
+    w = wrapped.build(2026, dt.date(2026, 1, 1), dt.date(2026, 12, 17), gone, min_n=1)
+    assert [t["gamertag"] for t in w["trees"]] == ["Hidan MX", "Man Of War"]
+    assert "cam 680" not in w["others"] and w["group"]["games"] == 5 and w["group"]["trees"] == 2

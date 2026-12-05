@@ -11,7 +11,9 @@ What counts (same rules as ggs and the monthly recap):
   - Nights from Jan 1 to the night before the reveal (Dec 17). From the morning after the
     reveal night on, the data grows each day up to Dec 31, so the reveal night itself ends up
     in it too (the "finale").
-  - A Tree gets their own story with WRAPPED_MIN_NIGHTS (3) nights or more that year.
+  - A Tree gets their own story with WRAPPED_MIN_NIGHTS (3) nights or more that year. Only active
+    members: someone taken off the members list (or moved to Honorary Trees) still counts in the
+    group's games but gets no story, no title and is nobody's wingman.
 
 Everything is computed from the database on demand (a year is a few thousand rows) and kept in
 memory for CACHE_SECONDS; nothing new is stored.
@@ -277,7 +279,8 @@ def build(yr, first, last, rows, mvps=(), rival=None, sixty_nine=0, firsts=None,
 
     by_tree = defaultdict(list)
     for r in rows:
-        by_tree[r["xuid"]].append(r)
+        if r.get("active", True):          # ex-members (or not Trees anymore) get no story
+            by_tree[r["xuid"]].append(r)
     mvp_count = Counter(mvps)
     trees = []
     for x, rs in by_tree.items():
@@ -291,7 +294,7 @@ def build(yr, first, last, rows, mvps=(), rival=None, sixty_nine=0, firsts=None,
     for i, s in enumerate(trees):
         s["nights_rank"] = 1 + sum(o["nights"] > s["nights"] for o in trees)
 
-    pairs = wingmen(rows)
+    pairs = wingmen([r for r in rows if r.get("active", True)])
     names = {s["xuid"]: s["gamertag"] for s in trees}
     for s in trees:
         mates = pairs.get(s["xuid"], {})
@@ -316,7 +319,7 @@ def build(yr, first, last, rows, mvps=(), rival=None, sixty_nine=0, firsts=None,
         top = max(mvp_count.values())
         mvp = {"gamertags": sorted((g for g, n in mvp_count.items() if n == top), key=str.lower),
                "count": top}
-    bg = max(rows, key=lambda r: ((r.get("kills") or 0), -(r.get("deaths") or 0), r["start_time"]))
+    bg = max((r for r in rows if r.get("active", True)), key=lambda r: ((r.get("kills") or 0), -(r.get("deaths") or 0), r["start_time"]))
     group = {
         "nights": len(group_nights), "games": len(games), "wins": w, "losses": l, "ties": t,
         "win_pct": _pct(w, len(games)), "hours": round(seconds / 3600),

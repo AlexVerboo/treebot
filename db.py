@@ -2810,13 +2810,13 @@ def status_overview(max_attempts=None):
 def wrapped_rows(first, last):
     """Every member row on the group's team in the group games of nights [first, last]:
     [{night_date, match_id, start_time, duration_s, map, mode, outcome, xuid, gamertag,
-      kills, deaths, assists, damage_dealt, accuracy, personal_score, max_killing_spree}]
-    oldest first. Same "group game" as ggs (night_games)."""
+      kills, deaths, assists, damage_dealt, accuracy, personal_score, max_killing_spree, active}]
+    oldest first (active = still a member; ex-members count for the games, not as Trees). Same "group game" as ggs (night_games)."""
     with connection() as conn:
         cur = conn.execute(
             "SELECT ng.night_date, ng.match_id::text, ng.start_time, m.duration_s, ng.map, ng.mode, "
             "ng.outcome, mp.xuid::text, p.gamertag, mp.kills, mp.deaths, mp.assists, "
-            "mp.damage_dealt, mp.accuracy, mp.personal_score, mp.max_killing_spree "
+            "mp.damage_dealt, mp.accuracy, mp.personal_score, mp.max_killing_spree, p.active "
             "FROM night_games ng JOIN matches m ON m.match_id = ng.match_id "
             "JOIN match_players mp ON mp.match_id = ng.match_id AND mp.team_id IS NOT DISTINCT FROM ng.team_id "
             "JOIN players p ON p.xuid = mp.xuid "
