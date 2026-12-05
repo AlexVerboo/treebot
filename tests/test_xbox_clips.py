@@ -20,7 +20,7 @@ HALO = "Halo Infinite"
 def raw(cid, start, seconds=30, title=HALO, caption="", uri_type=2):
     return {"gameClipId": cid, "titleName": title, "titleId": 2043073184,
             "dateRecorded": start.strftime("%Y-%m-%dT%H:%M:%S.1234567Z"),
-            "durationInSeconds": seconds, "state": "Published", "userCaption": caption,
+            "durationInSeconds": seconds, "state": 6, "userCaption": caption,
             "gameClipUris": [{"uriType": "SmoothStreaming", "uri": f"https://x/{cid}/manifest"},
                              {"uriType": uri_type, "uri": f"https://dl.xbox/{cid}.MP4?sv=a%2Bb",
                               "expiration": "2026-12-05T00:00:00Z"}],
@@ -248,5 +248,11 @@ def test_dry_run_describes_what_xbox_lists():
     now = T + dt.timedelta(hours=5)
     line = xbox_clips.describe("Hidan MX", [raw("a1", IN_GAME), raw("c", IN_GAME, title="Call of Duty®")], now)
     assert line.startswith("Hidan MX: 2 clips") and "Halo Infinite (1)" in line
-    assert "HALO/Published" in line and "other/Published" in line
+    assert "HALO/6" in line and "other/6" in line
     assert xbox_clips.describe("X", [], now) == "X: no clips listed"
+
+
+def test_clip_state_as_name_or_number():
+    assert xbox_clips.published(6) and xbox_clips.published("6") and xbox_clips.published("Published")
+    assert xbox_clips.published(None)
+    assert not xbox_clips.published(2) and not xbox_clips.published("PendingUpload")
