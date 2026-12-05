@@ -619,8 +619,48 @@ def probe_own(auth, http=requests):
             out.append(f"{name}: HTTP {r.status_code} · {sums(items)}")
         except Exception as e:  # noqa: BLE001
             out.append(f"{name}: failed {type(e).__name__}: {str(e)[:80]}")
+    if xuid:
+        out += probe_by_title(xuid, head, sums, http)
     for line in out:
         log(line)
+    return out
+
+
+def probe_by_title(xuid, head, sums, http=requests):
+    """Dry run only: our Halos from the account's title history (real titleId and SCID), and
+    their clips asked per game three ways (title, SCID, mediahub filtered by title)."""
+    out = []
+    try:
+        r = http.get(f"https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titlehistory/"
+                     "decoration/scid,detail", params={"maxItems": 200}, headers=head(2), timeout=30)
+        titles = (r.json() or {}).get("titles") or [] if r.status_code == 200 else []
+        out.append(f"titlehub: HTTP {r.status_code} · {len(titles)} titles")
+    except Exception as e:  # noqa: BLE001
+        return out + [f"titlehub failed {type(e).__name__}"]
+    halos = [t for t in titles if game_of(t.get("name"))]
+    for t in halos:
+        tid, scid, name = t.get("titleId"), t.get("serviceConfigId"), t.get("name")
+        out.append(f"  {name}: titleId {tid} · scid {scid} · last played "
+                   f"{(t.get('titleHistory') or {}).get('lastTimePlayed')}")
+        calls = [("title", "GET", f"https://gameclipsmetadata.xboxlive.com/users/xuid({xuid})/titles/{tid}/clips", 1, None),
+                 ("title c3", "GET", f"https://gameclipsmetadata.xboxlive.com/users/xuid({xuid})/titles/{tid}/clips", 3, None),
+                 ("mediahub title", "POST", MEDIAHUB, 3,
+                  {"max": 100, "skip": 0, "query": f"OwnerXuid eq {xuid} and TitleId eq {tid}"})]
+        if scid:
+            calls.append(("scid", "GET", f"https://gameclipsmetadata.xboxlive.com/users/xuid({xuid})/scids/{scid}/clips", 1, None))
+        for label, method, url, contract, body in calls:
+            try:
+                if method == "GET":
+                    r = http.get(url, params={"maxItems": MAX_ITEMS}, headers=head(contract), timeout=30)
+                else:
+                    r = http.post(url, json=body, headers=head(contract), timeout=30)
+                data = r.json() if r.status_code == 200 else {}
+                items = next((data[k] for k in ("gameClips", "values", "results")
+                              if isinstance((data or {}).get(k), list)), [])
+                extra = "" if r.status_code == 200 else f" · {str(getattr(r, 'text', ''))[:120]}"
+                out.append(f"    {label}: HTTP {r.status_code} · {sums(items)}{extra}")
+            except Exception as e:  # noqa: BLE001
+                out.append(f"    {label}: failed {type(e).__name__}: {str(e)[:80]}")
     return out
 
 
