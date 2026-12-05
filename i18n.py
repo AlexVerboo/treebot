@@ -73,6 +73,9 @@ MESSAGES = {
         "p_bad_link": "That's not a YouTube link.",
         "p_video_private": "I can't see that video: it must be public or unlisted and allow embedding.",
         "p_need_night": "Pick the night of the clip.",
+        "p_video_too_big": "That video is too big ({mb} MB max). Trim it on the Xbox or the phone first.",
+        "p_not_video": "That file is not a video I can take (MP4, MOV, M4V, WebM, MKV).",
+        "p_video_missing": "The video didn't arrive. Try sending it again.",
     },
     "es": {
         "usage": ("🎬 Para agregar un clip o captura a la galería, manda el video o la foto con "
@@ -143,6 +146,9 @@ MESSAGES = {
         "p_bad_link": "Ese no es un enlace de YouTube.",
         "p_video_private": "No puedo ver ese video: debe ser público o no listado y permitir insertarse.",
         "p_need_night": "Elige la noche del clip.",
+        "p_video_too_big": "Ese video es muy grande (máx. {mb} MB). Recórtalo antes en el Xbox o en el teléfono.",
+        "p_not_video": "Ese archivo no es un video que pueda recibir (MP4, MOV, M4V, WebM, MKV).",
+        "p_video_missing": "El video no llegó. Intenta mandarlo otra vez.",
     },
 }
 

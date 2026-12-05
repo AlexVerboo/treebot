@@ -2417,13 +2417,14 @@ def portal_uploads_today(xuid, since):
 
 
 def create_portal_media(fields, players=(), tags=(), by=None):
-    """A new approved item from the portal (image in R2 or a YouTube link). fields: kind, source,
-    video_id, r2_key, thumb_key, width, height, thumbnail_url, title, description, game,
-    night_date, match_id, captured_at, published_at. Returns the new id, or None when the
+    """A new approved item from the portal (image in R2, video waiting in R2 for YouTube, or a
+    YouTube link). fields: kind, source, video_id, r2_key, thumb_key, width, height,
+    thumbnail_url, title, description, game, night_date, match_id, captured_at, published_at,
+    source_url, preview_url. Returns the new id, or None when the
     YouTube video is already stored."""
     cols = ("kind", "source", "video_id", "r2_key", "thumb_key", "width", "height",
             "thumbnail_url", "title", "description", "game", "night_date", "match_id",
-            "captured_at", "published_at")
+            "captured_at", "published_at", "source_url", "preview_url")
     vals = [fields.get(c) for c in cols]
     vals[cols.index("match_id")] = _uuid(fields.get("match_id"))
     with connection() as conn, conn.transaction():
@@ -2734,3 +2735,35 @@ def xbox_link_moment(media_id):
                      "  ORDER BY coalesce(duration_s, 0) DESC, id LIMIT 1)) "
                      "WHERE moment_id = %s", (moment, moment))
         return moment
+
+
+# ==============================
+# Portal videos waiting in R2 (tmp-video/) until yt_upload.py copies them to YouTube
+# ==============================
+def portal_video_cleanup():
+    """[(id, r2_key, thumb_key)] of portal videos already on YouTube whose temporary R2 copy is
+    still there. The caller deletes the objects, then calls portal_video_forget(id)."""
+    with connection() as conn:
+        return conn.execute("SELECT id, r2_key, thumb_key FROM media WHERE kind = 'youtube' "
+                            "AND r2_key LIKE 'tmp-video/%%'").fetchall()
+
+
+def portal_video_forget(media_id):
+    with connection() as conn, conn.transaction():
+        conn.execute("UPDATE media SET r2_key = NULL, thumb_key = NULL, source_url = NULL, "
+                     "preview_url = NULL WHERE id = %s", (media_id,))
+
+
+def portal_videos_waiting(older_than):
+    """[(id, r2_key)] of portal videos still waiting in R2 whose signed link was made before
+    `older_than` (it lives 7 days: refresh it before it dies)."""
+    with connection() as conn:
+        return conn.execute("SELECT id, r2_key FROM media WHERE kind = 'video' "
+                            "AND r2_key LIKE 'tmp-video/%%' AND video_id IS NULL "
+                            "AND coalesce(updated_at, added_at) < %s", (older_than,)).fetchall()
+
+
+def portal_video_relink(media_id, source_url):
+    with connection() as conn, conn.transaction():
+        conn.execute("UPDATE media SET source_url = %s, updated_at = now() WHERE id = %s",
+                     (source_url, media_id))

@@ -22,8 +22,16 @@ shrinks the picture to 2560 px (which also drops EXIF/GPS) and sends it to the s
 the same WebP 1920 px + 480 px thumbnail as upload! (r2.compress) and stores it in R2. Nothing goes
 straight from the browser to R2, so the bucket needs no CORS rules.
 
+Videos uploaded here go from the phone straight to R2 (tmp-video/, presigned PUT: they never
+pass through Render, which has little memory and a 60 s limit), so the bucket needs a CORS rule
+for treesinspace.net (docs/r2-cors.md). The row keeps a 7-day signed download link as its
+source_url, which is what the "Upload to YouTube" job (yt_upload.py) downloads, exactly like a
+GroupMe video; the site starts that job right away (GH_DISPATCH_TOKEN) and, once the video is on
+YouTube, deletes the temporary copy (housekeeping()).
+
 Settings (Render): SESSION_SECRET (required: without it the manager is off), MEDIA_ADMINS,
-PORTAL_DAILY_LIMIT (50 uploads per member per day), the R2_* of r2.py for images.
+PORTAL_DAILY_LIMIT (50 uploads per member per day), PORTAL_VIDEO_MAX_MB (1024), the R2_* of r2.py
+for images and videos, GH_DISPATCH_TOKEN (optional: start the YouTube job at once).
 """
 
 import datetime as dt
@@ -32,6 +40,8 @@ import os
 import re
 import secrets
 import time
+
+import threading
 
 import requests
 from flask import Blueprint, jsonify, render_template, request, session
@@ -50,6 +60,12 @@ CODE_MINUTES = 5
 SESSION_DAYS = 30
 DEFAULT_DAILY_LIMIT = 50
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+DEFAULT_VIDEO_MB = 1024
+VIDEO_TYPES = {"mp4": "video/mp4", "mov": "video/quicktime", "m4v": "video/x-m4v",
+               "webm": "video/webm", "mkv": "video/x-matroska"}
+PUT_SECONDS = 3 * 3600             # time to send the file from the phone
+LINK_SECONDS = 7 * 24 * 3600       # the signed download link the YouTube job uses
+RELINK_AFTER = dt.timedelta(days=5)
 EDIT_FIELDS = {"title", "description", "notes", "notes_public", "game", "night", "status",
                "players_set", "tags_set"}
 ANYONE_FIELDS = {"players_add", "tags_add"}
@@ -87,6 +103,14 @@ def daily_limit():
         return max(1, int(os.getenv("PORTAL_DAILY_LIMIT") or DEFAULT_DAILY_LIMIT))
     except ValueError:
         return DEFAULT_DAILY_LIMIT
+
+
+def video_max_bytes():
+    try:
+        mb = int(os.getenv("PORTAL_VIDEO_MAX_MB") or DEFAULT_VIDEO_MB)
+    except ValueError:
+        mb = DEFAULT_VIDEO_MB
+    return max(1, mb) * 1024 * 1024
 
 
 def _hash(nonce):
@@ -243,6 +267,7 @@ def manage_data(user):
                    for d, g, w, l, t in db.played_nights()],
         "r2": r2.configured(),
         "daily_limit": daily_limit(),
+        "video_max_mb": video_max_bytes() // (1024 * 1024),
     }
 
 
@@ -450,6 +475,7 @@ def api_manage():
     user, bad = _guard(write=False)
     if bad:
         return bad
+    _housekeeping_later()
     try:
         return jsonify(manage_data(user))
     except Exception as e:
@@ -767,3 +793,138 @@ def add_link():
         return jsonify({"existing": True, "item": _item_json(db.media_id_for_video(vid), user)})
     clips.clear_cache()
     return jsonify({"item": _item_json(mid, user)})
+
+
+# ==============================
+# Videos: phone -> R2 (presigned PUT) -> YouTube (yt_upload.py)
+# ==============================
+def video_key(xuid, name, now=None):
+    """tmp-video/<yyyy/mm>/p<xuid>-<time>-<random>.<ext>, or None for a file that is not a video."""
+    ext = (name or "").rsplit(".", 1)[-1].lower() if "." in (name or "") else ""
+    if ext not in VIDEO_TYPES:
+        return None
+    now = now or _now()
+    return f"tmp-video/{now:%Y/%m}/p{int(xuid) % 100000}-{int(now.timestamp())}-" \
+           f"{secrets.token_hex(4)}.{ext}"
+
+
+def start_youtube_job():
+    """Starts the "Upload to YouTube" workflow now instead of waiting for its schedule."""
+    token = (os.getenv("GH_DISPATCH_TOKEN") or "").strip()
+    if not token:
+        return False
+    try:
+        import scheduler
+        scheduler.dispatch(token, workflow="youtube.yml")
+        return True
+    except Exception as e:
+        log(f"portal: could not start Upload to YouTube: {e!r}")
+        return False
+
+
+_house = {"at": 0.0}
+_house_lock = threading.Lock()
+
+
+def housekeeping(force=False):
+    """Deletes the R2 copy of portal videos already on YouTube and renews the signed link of
+    those still waiting. At most every 10 minutes. Never raises."""
+    if not r2.configured() or not db.enabled():
+        return
+    with _house_lock:
+        if not force and time.time() - _house["at"] < 600:
+            return
+        _house["at"] = time.time()
+    try:
+        for mid, key, thumb in db.portal_video_cleanup():
+            for k in (key, thumb):
+                if k:
+                    r2.delete(k)
+            db.portal_video_forget(mid)
+            log(f"portal: video #{mid} is on YouTube, its R2 copy was deleted")
+        for mid, key in db.portal_videos_waiting(_now() - RELINK_AFTER):
+            db.portal_video_relink(mid, r2.signed_url(key, "GET", LINK_SECONDS))
+    except Exception as e:
+        log(f"portal: housekeeping failed: {e!r}")
+
+
+def _housekeeping_later():
+    threading.Thread(target=housekeeping, daemon=True).start()
+
+
+@bp.route("/api/manage/video/start", methods=["POST"])
+def video_start():
+    """The phone asks where to send a video: a presigned PUT URL to R2 (3 hours)."""
+    user, bad = _guard()
+    if bad:
+        return bad
+    if not r2.configured():
+        return _err("no_r2", 503)
+    if not _under_limit(user):
+        return _err("limit", 429, n=daily_limit())
+    body = request.get_json(silent=True) or {}
+    try:
+        size = int(body.get("size") or 0)
+    except (TypeError, ValueError):
+        size = 0
+    if size <= 0:
+        return _err("bad_request")
+    if size > video_max_bytes():
+        return _err("video_too_big", mb=video_max_bytes() // (1024 * 1024))
+    key = video_key(user["xuid"], body.get("name"))
+    if not key:
+        return _err("not_video")
+    keys = [k for k in session.get("videos") or [] if isinstance(k, str)][-4:] + [key]
+    session["videos"] = keys
+    _housekeeping_later()
+    return jsonify({"key": key, "url": r2.signed_url(key, "PUT", PUT_SECONDS)})
+
+
+@bp.route("/api/manage/video/finish", methods=["POST"])
+def video_finish():
+    """The video is in R2: create the gallery item (with the assistant's night, game, Trees and
+    tags, and the poster frame the phone made) and start the YouTube job."""
+    user, bad = _guard()
+    if bad:
+        return bad
+    key = request.form.get("key") or ""
+    if key not in (session.get("videos") or []):
+        return _err("forbidden", 403)
+    try:
+        size = r2.head(key)
+    except Exception as e:
+        log(f"portal: R2 HEAD failed: {e!r}")
+        return _err("image_failed", 502)
+    if not size:
+        return _err("video_missing")
+    if size > video_max_bytes():
+        r2.delete(key)
+        return _err("video_too_big", mb=video_max_bytes() // (1024 * 1024))
+    lang = _lang()
+    fields, people, tags, error = _new_fields(request.form, user, lang)
+    if error:
+        return _err(error)
+    if fields["night_date"] is None:
+        fields["night_date"] = nights.night_of(fields["captured_at"] or _now())
+    thumb = None
+    poster = request.files.get("poster")
+    if poster:
+        try:
+            out = r2.compress(poster.read(MAX_UPLOAD_BYTES))
+            thumb = key.rsplit(".", 1)[0] + "-poster.webp"
+            r2.put(thumb, out["main"])
+            fields.update({"width": out["width"], "height": out["height"]})
+        except Exception as e:
+            log(f"portal: poster skipped: {e!r}")
+            thumb = None
+    if not fields["title"]:
+        fields["title"] = f"{i18n.t(lang, 'clip')} · {dates.label(fields['night_date'], lang)}"
+    fields.update({"kind": "video", "source": "portal", "r2_key": key, "thumb_key": thumb,
+                   "source_url": r2.signed_url(key, "GET", LINK_SECONDS),
+                   "preview_url": r2.url_for(thumb) if thumb else None,
+                   "published_at": _now()})
+    mid = db.create_portal_media(fields, people, tags, by=user["xuid"])
+    session["videos"] = [k for k in session.get("videos") or [] if k != key]
+    clips.clear_cache()
+    started = start_youtube_job()
+    return jsonify({"item": _item_json(mid, user), "youtube_started": started})

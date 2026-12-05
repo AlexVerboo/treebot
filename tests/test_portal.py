@@ -353,3 +353,78 @@ def test_night_without_group_games_shows_its_media(site):
     calendar_page.clear_cache()
     full = anon.get("/api/night/2026-11-27").get_json()
     assert full["games"] == 2 and not full.get("media_only")
+
+
+# ==============================
+# Videos: phone -> R2 (presigned) -> YouTube job -> R2 copy deleted
+# ==============================
+def test_presign_matches_aws_example():
+    url = r2.presign("GET", "examplebucket.s3.amazonaws.com", "/test.txt", "AKIAIOSFODNN7EXAMPLE",
+                     "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+                     dt.datetime(2013, 5, 24, tzinfo=dt.timezone.utc), 86400, region="us-east-1")
+    assert url.startswith("https://examplebucket.s3.amazonaws.com/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256")
+    assert url.endswith("X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404")
+
+
+def test_video_key():
+    now = dt.datetime(2026, 12, 4, 23, 0, tzinfo=dt.timezone.utc)
+    assert portal.video_key(int(A), "Halo Infinite clip.MP4", now).startswith("tmp-video/2026/12/p")
+    assert portal.video_key(int(A), "Halo Infinite clip.MP4", now).endswith(".mp4")
+    assert portal.video_key(int(A), "notes.txt", now) is None
+
+
+def test_video_from_the_portal_to_youtube(site, monkeypatch):
+    import yt_upload
+    sizes, dispatched = {}, []
+    monkeypatch.setattr(r2, "head", lambda key: sizes.get(key))
+    monkeypatch.setattr(r2, "signed_url", lambda key, method="GET", expires=3600, now=None:
+                        f"https://r2.example/{key}?{method}")
+    import scheduler
+    monkeypatch.setattr(scheduler, "dispatch", lambda token, workflow=None, **kw: dispatched.append(workflow))
+    monkeypatch.setenv("GH_DISPATCH_TOKEN", "t")
+    c = site("222")
+    # too big, or not a video
+    assert c.post("/api/manage/video/start", headers=H,
+                  json={"size": 2 * 1024 ** 3, "name": "a.mp4"}).get_json()["error"] == "video_too_big"
+    assert c.post("/api/manage/video/start", headers=H,
+                  json={"size": 10, "name": "a.txt"}).get_json()["error"] == "not_video"
+    s = c.post("/api/manage/video/start", headers=H, json={"size": 5_000_000, "name": "Splatter.mp4"}).get_json()
+    assert s["url"] == f"https://r2.example/{s['key']}?PUT" and s["key"].startswith("tmp-video/")
+    # finishing before the file arrived, or a key this browser did not get
+    assert c.post("/api/manage/video/finish", headers=H, data={"key": s["key"]},
+                  content_type="multipart/form-data").get_json()["error"] == "video_missing"
+    assert c.post("/api/manage/video/finish", headers=H, data={"key": "tmp-video/other.mp4"},
+                  content_type="multipart/form-data").status_code == 403
+    sizes[s["key"]] = 5_000_000
+    r = c.post("/api/manage/video/finish", headers=H, data={
+        "key": s["key"], "captured_at": "2026-11-28T03:40:00Z", "tags": "funny",
+        "poster": (io.BytesIO(_png()), "poster.jpg")}, content_type="multipart/form-data")
+    j = r.get_json()
+    item = j["item"]
+    assert r.status_code == 200 and j["youtube_started"] and dispatched == ["youtube.yml"]
+    assert item["kind"] == "video" and item["source"] == "portal" and item["night"] == "2026-11-27"
+    assert item["video_url"] == f"https://r2.example/{s['key']}?GET" and item["match_id"]
+    assert item["thumbnail_url"].endswith("-poster.webp") and item["title"].startswith("Clip ·")
+    # the YouTube job sees it like a GroupMe video and downloads the signed link
+    rows = db.yt_pending(3, 10)
+    assert [r["id"] for r in rows] == [item["id"]] and rows[0]["source_url"].endswith("?GET")
+    db.yt_done(item["id"], "ytportal001", "https://i.ytimg.com/vi/ytportal001/hqdefault.jpg")
+    # the next housekeeping deletes the temporary copy and the poster
+    portal.housekeeping(force=True)
+    assert set(site.deleted) == {s["key"], s["key"].rsplit(".", 1)[0] + "-poster.webp"}
+    row = db.media_row(item["id"])
+    assert row["r2_key"] is None and row["source_url"] is None and row["video_id"] == "ytportal001"
+    assert yt_upload.video_title(rows[0])
+
+
+def test_waiting_video_link_is_renewed(site, monkeypatch):
+    monkeypatch.setattr(r2, "signed_url", lambda key, method="GET", expires=3600, now=None:
+                        f"https://r2.example/{key}?new")
+    mid = db.create_portal_media({"kind": "video", "source": "portal", "r2_key": "tmp-video/x.mp4",
+                                  "source_url": "https://r2.example/old", "title": "x", "description": "",
+                                  "night_date": dt.date(2026, 11, 27)}, by=int(A))
+    with db.connection() as conn:
+        conn.execute("UPDATE media SET updated_at = now() - interval '6 days', "
+                     "added_at = now() - interval '6 days' WHERE id = %s", (mid,))
+    portal.housekeeping(force=True)
+    assert db.media_row(mid)["source_url"] == "https://r2.example/tmp-video/x.mp4?new"
