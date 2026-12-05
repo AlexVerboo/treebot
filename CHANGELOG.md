@@ -4,6 +4,7 @@
 
 ### Maps & Modes by team size + favorites on the home page (5 Dec 2026)
 - **Team size** on `/maps` and `/modes`: a filter **All · 4v4 · 8v8 · 12v12 · Other** (`?size=12v12`) that recounts every card and sheet (record, modes / maps, Trees, records) for that size; with "All" each card shows the sizes it was played in. A game's size (`maps.team_size`) comes from its playlist (Big Team / Heavies → 12v12, Squad Battle → 8v8, Quick Play / Arena → 4v4; FFA, Doubles, Infection, Firefight → Other) or, in customs, from its roster (members + rivals: biggest of two teams, 3–5 → 4v4, 6–10 → 8v8, 11+ → 12v12).
+- **Records joins Maps & Modes**: `/records` is now the third tab of the same page (Maps · Modes · Records), with Big Team (12v12) · Squad Battle (8v8) · Heavies as a second toggle, the same map / mode / best-good filters, and each record shown with its map's picture or drawn art and its mode icon (tap it for the map's sheet). The Records tab works without the database and the Maps / Modes tabs without the sheet. The old `templates/index.html` was removed.
 - **⭐ Our favorites** on the home page, third section (after the last night): the 3 most played maps and the 3 most played modes with their picture or drawn art, games, win % and sizes; each opens its sheet in the catalog. The drawn art and mode icons moved to `static/maps-art.js`, shared by both pages.
 
 ### Maps & Modes catalog (5 Dec 2026)

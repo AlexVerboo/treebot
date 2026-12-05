@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 {% include "_head.html" %}
-<title>{{ "Modes" if tab == "modes" else "Maps" }} · Trees in Space</title>
+<title>{{ {"maps": "Maps", "modes": "Modes", "records": "Records"}[tab] }} · Trees in Space</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -28,6 +28,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body { background: var(--sky); color: var(--text); font: 500 17px/1.45 var(--font-display);
        background-image: radial-gradient(1200px 500px at 50% -200px, #12304a 0%, transparent 70%),
@@ -100,6 +101,27 @@ h1 span { color: var(--leaf); }
 .empty, .error { text-align: center; color: var(--muted); padding: 48px 12px; }
 .error p { font-size: 20px; }
 .note { color: var(--muted); font-size: 15px; text-align: center; margin: 28px auto 0; max-width: 720px; }
+
+/* Records tab */
+.rbar .selects { display: flex; flex-wrap: wrap; gap: 6px; }
+.rbar select { font: 600 14px var(--font-display); color: var(--text); background: var(--panel); border: 1px solid var(--line);
+               border-radius: 99px; padding: 7px 10px; max-width: 46vw; }
+.chip small { opacity: .7; margin-left: 4px; }
+.recs-list { display: grid; gap: 8px; }
+.rrow { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--panel);
+        border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+.rrow .rpic { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--panel2); }
+.rrow .rpic img, .rrow .rpic svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rrow .rwhat { min-width: 0; display: grid; gap: 2px; }
+.rrow .rwhat > b { font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rrow .rwhat a { color: var(--text); text-decoration: none; }
+.rrow .rmode { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; }
+.rrow .rmode svg { width: 18px; height: 18px; flex: none; }
+.rrow .rmeta { color: var(--muted); font-size: 13px; }
+.rrow .rres { text-align: right; display: grid; gap: 4px; justify-items: end; }
+.rrow .rres b { font-size: 24px; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1; }
+.rrow .rres a { font-size: 13px; }
+@media (max-width: 560px) { .rrow { grid-template-columns: 72px minmax(0, 1fr) auto; gap: 9px; } .rrow .rwhat > b { font-size: 16px; } .rrow .rres b { font-size: 20px; } }
 
 /* Detail sheet */
 dialog { padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text);
@@ -188,20 +210,18 @@ a.row:hover { border-color: var(--leaf); }
   <header>
     <div class="kicker">THE ATLAS · TREES IN SPACE</div>
     <h1>Maps <span>&amp;</span> Modes</h1>
-    <p class="sub">Every map and mode we have played together: where we win, who owns it, and the clips to prove it.</p>
+    <p class="sub">Every map and mode we have played together: where we win, who owns it, our records and the clips to prove it.</p>
     <div class="totals" id="totals"></div>
   </header>
 
   <div class="tabs" role="tablist" aria-label="Catalog">
     <button role="tab" id="tab-maps" data-tab="maps" aria-controls="panel" aria-selected="{{ 'true' if tab == 'maps' else 'false' }}">Maps</button>
     <button role="tab" id="tab-modes" data-tab="modes" aria-controls="panel" aria-selected="{{ 'true' if tab == 'modes' else 'false' }}">Modes</button>
+    <button role="tab" id="tab-records" data-tab="records" aria-controls="panel" aria-selected="{{ 'true' if tab == 'records' else 'false' }}">Records</button>
   </div>
 
-  {% if not error %}<div class="sizes" id="sizes" role="group" aria-label="Team size"></div>{% endif %}
-  {% if error %}
-  <div class="error"><p>{{ error }}</p></div>
-  {% else %}
-  <div class="bar">
+  <div class="sizes" id="sizes" role="group" aria-label="Team size"></div>
+  <div class="bar" id="catalog-bar">
     <div class="chips" role="group" aria-label="Sort">
       <button class="chip" data-sort="games">Most played</button>
       <button class="chip" data-sort="win">Win %</button>
@@ -210,17 +230,26 @@ a.row:hover { border-color: var(--leaf); }
     </div>
     <input class="find" id="find" type="search" placeholder="Find a map…" autocomplete="off" enterkeyhint="search" aria-label="Find">
   </div>
+  <div class="bar rbar" id="records-bar" hidden>
+    <div class="chips" id="kinds" role="group" aria-label="Playlist"></div>
+    <div class="selects">
+      <select id="f-map" aria-label="Map"></select>
+      <select id="f-mode" aria-label="Game mode"></select>
+      <select id="f-tier" aria-label="Record">
+        <option value="">Best and good</option><option value="best">Best only</option><option value="good">Good only</option>
+      </select>
+    </div>
+  </div>
   <div id="panel" role="tabpanel" aria-live="polite"></div>
   <p class="note" id="note"></p>
-  {% endif %}
 </div>
 
 <dialog id="sheet" aria-labelledby="sheet-title"><div class="sheet" id="sheet-body"></div></dialog>
 
-{% if not error %}
 <script src="/static/maps-art.js"></script>
 <script>
 const DATA = {{ data_json | safe }};
+const RECORDS = {{ records_json | safe }};
 let tab = {{ tab | tojson }};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -278,10 +307,20 @@ function card(x, i) {
     </div></button>`;
 }
 
+const TAB_NAMES = {maps: "Maps", modes: "Modes", records: "Records"};
 function render() {
-  const list = sorted([...(tab === "maps" ? DATA.maps : DATA.modes)]);
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.sort === state.sort)));
+  const isRec = tab === "records";
+  $("sizes").hidden = isRec || DATA.unavailable; $("catalog-bar").hidden = isRec || DATA.unavailable; $("records-bar").hidden = !isRec || !RECORDS;
+  $("panel").setAttribute("aria-labelledby", "tab-" + tab);
+  document.title = `${TAB_NAMES[tab]} · Trees in Space`;
+  if (isRec) return renderRecords();
+  if (DATA.unavailable) {
+    $("panel").innerHTML = `<div class="error"><p>The map catalog is unavailable right now 🗺️🔥 try later</p></div>`;
+    $("note").textContent = ""; return;
+  }
+  const list = sorted([...(tab === "maps" ? DATA.maps : DATA.modes)]);
+  document.querySelectorAll(".chip[data-sort]").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.sort === state.sort)));
   document.querySelectorAll(".size").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.size === state.size)));
   $("find").placeholder = tab === "maps" ? "Find a map…" : "Find a mode…";
   $("panel").setAttribute("aria-labelledby", "tab-" + tab);
@@ -290,7 +329,50 @@ function render() {
   const shown = list.reduce((n, x) => n + x.games, 0);
   $("note").textContent = (state.size === "all" ? "" : `${SIZE_LABEL[state.size]} only: ${shown.toLocaleString("en-US")} games. `) + NOTE;
   hookImages($("panel"));
-  document.title = `${tab === "maps" ? "Maps" : "Modes"} · Trees in Space`;
+}
+
+// ---------- records (Google Sheet): Big Team, Squad Battle, Heavies ----------
+const KINDS = [["btb", "Big Team", "12v12"], ["squad", "Squad Battle", "8v8"], ["heavies", "Heavies", "12v12"]];
+const mapByKey = Object.fromEntries(DATA.maps.map(m => [m.key, m]));
+const modeByKey = Object.fromEntries(DATA.modes.map(m => [m.key, m]));
+state.kind = KINDS.some(([k]) => k === params.get("kind")) ? params.get("kind") : "btb";
+const recKey = s => norm(s).replace(/^ctf$/, "capturetheflag");
+
+function fillSelect(sel, label, rows, field) {
+  const seen = new Map();
+  rows.forEach(r => { const k = recKey(r[field]); if (k && !seen.has(k)) seen.set(k, String(r[field]).trim()); });
+  const prev = sel.value;
+  const opts = [...seen].sort((a, b) => a[1].localeCompare(b[1]));
+  sel.innerHTML = `<option value="">All ${label}</option>` + opts.map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  sel.value = opts.some(([k]) => k === prev) ? prev : "";
+}
+
+function renderRecords() {
+  if (!RECORDS) {
+    $("panel").innerHTML = `<div class="error"><p>The records are unavailable right now 🏆🔥 try later</p></div>`;
+    $("note").textContent = ""; return;
+  }
+  $("kinds").innerHTML = KINDS.map(([k, label, size]) => `<button class="chip" data-kind="${k}" aria-pressed="${k === state.kind}">${label}<small>${size} · ${(RECORDS[k] || []).length}</small></button>`).join("");
+  const rows = RECORDS[state.kind] || [];
+  fillSelect($("f-map"), "maps", rows, "map");
+  fillSelect($("f-mode"), "modes", rows, "mode");
+  const m = $("f-map").value, g = $("f-mode").value, t = $("f-tier").value;
+  const list = rows.filter(r => (!m || recKey(r.map) === m) && (!g || recKey(r.mode) === g) && (!t || r.tier === t))
+    .sort((a, b) => recKey(a.map).localeCompare(recKey(b.map)) || recKey(a.mode).localeCompare(recKey(b.mode)) || (a.tier === "best" ? -1 : 1));
+  $("panel").innerHTML = list.length ? `<div class="recs-list">${list.map(r => {
+    const mp = mapByKey[recKey(r.map)], md = modeByKey[recKey(r.mode)] || {name: r.mode};
+    const pic = mp && mp.thumb ? `<img src="${esc(mp.thumb)}" alt="" loading="lazy" data-art="${esc(r.map)}">` : mapArt(String(r.map).trim());
+    const name = mp ? `<a href="/maps#${esc(mp.slug)}">${esc(String(r.map).trim())}</a>` : esc(String(r.map).trim());
+    return `<div class="rrow">
+      ${mp ? `<a class="rpic" href="/maps#${esc(mp.slug)}" aria-hidden="true" tabindex="-1">${pic}</a>` : `<span class="rpic">${pic}</span>`}
+      <div class="rwhat"><b>${name}</b><span class="rmode" style="color:${modeLook(md).color}">${modeIcon(md, "")}<span style="color:var(--muted)">${esc(r.mode)}</span></span>
+        <span class="rmeta">${esc(r.date || "")}</span></div>
+      <div class="rres"><b>${esc(r.result)}</b><span class="pill ${esc(r.tier)}">${r.tier === "best" ? "Best" : "Good"}</span>
+        ${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Stats ↗</a>` : ""}</div></div>`; }).join("")}</div>`
+    : `<div class="empty">No records match these filters.</div>`;
+  hookImages($("panel"));
+  $("note").innerHTML = `${list.length} of ${rows.length} records. Times are the fastest wins; Slayer shows the final score. From the Trees in Space game records sheet. `
+    + `The 69s live in <a href="/shenanigans#69">Shenanigans</a>.`;
 }
 
 function hookImages(root) {   // a picture that fails to load becomes the drawn map
@@ -384,12 +466,23 @@ function setTab(next) {
   history.replaceState(null, "", `/${tab}${location.search}`);
   render();
 }
+const TABS = ["maps", "modes", "records"];
+$("kinds").addEventListener("click", e => {
+  const b = e.target.closest("[data-kind]"); if (!b) return;
+  state.kind = b.dataset.kind; $("f-map").value = ""; $("f-mode").value = "";
+  const q = new URLSearchParams(location.search);
+  if (state.kind === "btb") q.delete("kind"); else q.set("kind", state.kind);
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
+  renderRecords();
+});
+["f-map", "f-mode", "f-tier"].forEach(id => $(id).addEventListener("change", renderRecords));
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
 document.querySelector(".tabs").addEventListener("keydown", e => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  setTab(tab === "maps" ? "modes" : "maps"); $("tab-" + tab).focus();
+  const i = TABS.indexOf(tab) + (e.key === "ArrowRight" ? 1 : -1);
+  setTab(TABS[(i + TABS.length) % TABS.length]); $("tab-" + tab).focus();
 });
-document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => {
+document.querySelectorAll(".chip[data-sort]").forEach(c => c.addEventListener("click", () => {
   state.sort = c.dataset.sort;
   const q = new URLSearchParams(location.search);
   if (state.sort === "games") q.delete("sort"); else q.set("sort", state.sort);
@@ -408,7 +501,7 @@ $("find").addEventListener("input", e => { state.q = norm(e.target.value); rende
 $("panel").addEventListener("click", e => { const c = e.target.closest(".card"); if (c) openItem(tab, c.dataset.slug); });
 
 const T = DATA.totals;
-$("totals").innerHTML = `<span><b>${T.maps}</b> maps</span><span><b>${T.modes}</b> modes</span><span><b>${T.games.toLocaleString("en-US")}</b> group games</span><a href="/records">Records →</a>`;
+$("totals").innerHTML = `<span><b>${T.maps}</b> maps</span><span><b>${T.modes}</b> modes</span><span><b>${T.games.toLocaleString("en-US")}</b> group games</span>`;
 const NOTE = `Group games only (2+ Trees on the same team), the same ones as the calendar. `
   + `Team size comes from the playlist or, in customs, from the teams' size. `
   + (T.with_art < T.maps ? `Maps without an official picture yet get a drawn one. ` : "")
@@ -418,11 +511,11 @@ $("sizes").innerHTML = ["all", ...DATA.sizes].filter(z => z === "all" || T.sizes
 render();
 if (location.hash) {
   const slug = decodeURIComponent(location.hash.slice(1));
-  if (byName[tab][slug]) openItem(tab, slug, false);
-  else if (byName[tab === "maps" ? "modes" : "maps"][slug]) { tab = tab === "maps" ? "modes" : "maps"; render(); openItem(tab, slug); }
+  const other = tab === "maps" ? "modes" : "maps";
+  if (byName[tab] && byName[tab][slug]) openItem(tab, slug, false);
+  else if (byName[other][slug]) { tab = other; render(); openItem(tab, slug); }
 }
 </script>
-{% endif %}
 {% include "_sitefoot.html" %}
 </body>
 </html>

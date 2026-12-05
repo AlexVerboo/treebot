@@ -39,7 +39,8 @@ def test_records_moved_to_their_own_page(web, monkeypatch):
     monkeypatch.setattr(bot, "site_data", lambda: {"records": {}, "members": [], "club69": [],
                                                     "updated": "now"})
     r = web.get("/records")
-    assert r.status_code == 200 and b"<title>Trees in Space Records</title>" in r.data
+    assert r.status_code == 200 and "<title>Records · Trees in Space</title>" in r.get_data(as_text=True)
+    assert b'data-tab="records"' in r.data and b'data-tab="maps"' in r.data    # a tab of Maps & Modes
     assert b'<a href="/records"><b>' in web.get("/").data            # reached from the home page cards
     assert b"<title>Trees in Space</title>" in web.get("/").data
 

@@ -401,6 +401,14 @@ def night_counts():
     return out
 
 
+def empty():
+    """The catalog without a database (the Records tab still works)."""
+    return {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "maps": [], "modes": [],
+            "totals": {"maps": 0, "modes": 0, "games": 0, "with_art": 0,
+                       "sizes": {sc: 0 for sc in SIZES}},
+            "sizes": list(SIZES), "min_tree_games": MIN_TREE_GAMES, "unavailable": True}
+
+
 _cache = {}
 _lock = threading.Lock()
 
