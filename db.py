@@ -2846,7 +2846,11 @@ def wrapped_media(first, last):
 
 
 def first_nights():
-    """{xuid: first night with group games ever} (to spot the Trees new this year)."""
+    """{xuid: when they became a Tree} to spot the Trees new this year: "Tree since"
+    (tree_since.py, counts Halo 5 too, or the sheet override); without it, their first
+    group night stored."""
     with connection() as conn:
         return {str(x): d for x, d in conn.execute(
-            "SELECT xuid, min(night_date) FROM night_attendance GROUP BY xuid").fetchall()}
+            "SELECT p.xuid, COALESCE(p.tree_since, min(a.night_date)) FROM players p "
+            "LEFT JOIN night_attendance a ON a.xuid = p.xuid "
+            "GROUP BY p.xuid, p.tree_since").fetchall() if d}

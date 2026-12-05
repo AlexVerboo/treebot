@@ -118,6 +118,11 @@ def test_compute_from_db(database, monkeypatch):
     assert {t["gamertag"] for t in w["trees"]} == {"Hidan MX", "Dark Samurai112"}
     assert w["group"]["best_night"]["date"] == NIGHT.isoformat()
     assert w["finale"] is False
+    assert sorted(w["group"]["new_trees"]) == ["Dark Samurai112", "Hidan MX"]   # first night: 2026
+    with db.connection() as conn:                                      # an old Tree (Halo 5)
+        conn.execute("UPDATE players SET tree_since = '2015-11-11' WHERE xuid = %s", (int(B),))
+    w = wrapped.compute(dt.datetime(2026, 12, 10, 12, tzinfo=C))
+    assert w["group"]["new_trees"] == ["Hidan MX"]
     hidan = wrapped.find_tree(w, "hidanmx")
     assert hidan["wingman"]["gamertag"] == "Dark Samurai112" and hidan["xuid"] == A
     assert wrapped.find_tree(w, "Dark Samurai112")["xuid"] == B
