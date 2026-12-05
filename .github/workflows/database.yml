@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe]
         default: status
       target:
         description: "Rama de Neon"
@@ -66,7 +66,7 @@ jobs:
         if: inputs.task == 'status'
         run: python migrate.py --status
       - name: Migrate
-        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe'
+        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe' && inputs.task != 'openxbl-probe'
         run: python migrate.py
       - name: Import from Google Sheets
         if: inputs.task == 'import-sheets'
@@ -220,6 +220,11 @@ jobs:
         run: python xbox_clips.py status
         env:
           XBOX_CLIPS: ${{ vars.XBOX_CLIPS || '' }}
+      - name: OpenXBL probe (does xbl.io list Halo Infinite clips? read-only, no URLs)
+        if: inputs.task == 'openxbl-probe'
+        run: python openxbl_probe.py
+        env:
+          OPENXBL_API_KEY: ${{ secrets.OPENXBL_API_KEY }}
       - name: Night awards preview (does not post)
         if: inputs.task == 'awards-preview'
         run: python awards.py --dry-run ${NIGHT:+--night "$NIGHT"}
