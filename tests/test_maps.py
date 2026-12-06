@@ -266,3 +266,38 @@ def test_home_favorites_come_from_the_catalog(web, database):
     assert fav["maps"][0]["sizes"] == ["4v4"] and fav["games"] == 6
     page = web.get("/").data
     assert b'id="favs-box"' in page and b"/static/maps-art.js" in page
+
+
+def test_map_variants_and_assault_names():
+    import maps as mp
+    assert mp.base_map("Thunderhead Assault") == "Thunderhead"
+    assert mp.base_map("Deadlock Sentry Defense") == "Deadlock"
+    assert mp.base_map("Breaker") == "Breaker"
+    assert mp.game_names("Fortitude Assault", "Minigame", "MINIGAME", "Big Team Battle",
+                         "Assault:Multi-Bomb BTB") == ("Fortitude", "Assault: Multibomb")
+    assert mp.game_names("Highpower Sentry Defense", "Minigame", "MINIGAME", "Big Team Battle",
+                         "BTB:Sentry Defense") == ("Highpower", "Minigame")
+    assert mp.team_size("Big Team Battle", "Assault:Multi-Bomb BTB", category="MINIGAME") == "12v12"
+    assert mp.team_size("Big Team Battle", "BTB:Sentry Defense", category="MINIGAME") == "other"
+    import datetime as dt
+    d1, d2 = dt.date(2026, 6, 1), dt.date(2026, 6, 2)
+    n = mp.nights_by_name([
+        ("Thunderhead", "Slayer", "SLAYER", "Big Team Battle", None, d1),
+        ("Thunderhead Assault", "Minigame", "MINIGAME", "Big Team Battle", "Assault:Multi-Bomb BTB", d2)])
+    assert n[("map", "Thunderhead")] == 2 and n[("mode", "Assault: Multibomb")] == 1
+
+
+def test_build_merges_assault_map_into_base():
+    import maps as mp
+    rows = {"games": [
+        ("Thunderhead", "Slayer", "SLAYER", "Big Team Battle", None, 12, 2, True,
+         10, 6, 4, 0, 3, None, None, 600),
+        ("Thunderhead Assault", "Minigame", "MINIGAME", "Big Team Battle", "Assault:Multi-Bomb BTB",
+         12, 2, True, 5, 4, 1, 0, 2, None, None, 300)],
+        "trees": [], "media": []}
+    out = mp.build(rows)
+    names = [m["name"] for m in out["maps"]]
+    assert names == ["Thunderhead"]
+    th = out["maps"][0]
+    assert th["games"] == 15 and th["sizes"]["12v12"]["games"] == 15
+    assert {m["name"] for m in out["modes"]} == {"Slayer", "Assault: Multibomb"}
