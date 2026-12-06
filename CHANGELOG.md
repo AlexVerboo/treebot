@@ -2,6 +2,10 @@
 
 ## 2.0.0 (in development)
 
+### Maps & Modes: one card per map, Assault by its name (6 Dec 2026)
+- Mode versions of a map count as the map: "Thunderhead Assault", "Fortitude Assault", "Deadlock Sentry Defense"... join Thunderhead, Fortitude, Deadlock (`maps.base_map`), media and night counts included.
+- Assault games stop showing as "Minigame": the catalog names them **Assault: Multibomb / Single Bomb / Neutral Bomb** (same as the records, so each card shows its Assault records) and counts them by their playlist size (12v12 / 8v8) instead of "Other". Other minigames stay as they were.
+
 ### Assault records: Multibomb, Single Bomb, Neutral Bomb (6 Dec 2026)
 - Halo files Assault under "Minigame"; the game variant says which one. `records_updater.assault_mode()` names them **Assault: Multibomb** (`Assault:Multi-Bomb BTB`), **Assault: Single Bomb** (`Assault:One Bomb ...`) and **Assault: Neutral Bomb**; ranked and legacy variants are not records, and other minigames (Sentry Defense, Invasion, Husky Raid...) stay out as before.
 - Ranked by time (fastest win), written like One Flag ("3-0 / 2:45"). Big Team → Best Times, Squad Battle → Squad Battle Best Times. Map names drop "Assault" ("Fortitude Assault" → Fortitude).

@@ -51,6 +51,34 @@ def key(name):
     return "".join((name or "").lower().split())
 
 
+# Mode-specific versions of a map are the same place: "Thunderhead Assault" and
+# "Deadlock Sentry Defense" count as Thunderhead and Deadlock.
+MAP_VARIANT_SUFFIXES = (" assault", " sentry defense")
+
+
+def base_map(name):
+    """'Thunderhead Assault' -> 'Thunderhead'; other names unchanged."""
+    n = (name or "").strip()
+    for suf in MAP_VARIANT_SUFFIXES:
+        if n.lower().endswith(suf) and len(n) > len(suf):
+            return n[:-len(suf)].strip()
+    return n
+
+
+def assault_mode(variant, playlist=None):
+    """'Assault: Multibomb' / 'Assault: Single Bomb' / 'Assault: Neutral Bomb' for the Assault
+    games Halo files as "Minigame" (same names as the records), else None."""
+    import records_updater
+    return records_updater.assault_mode(variant, playlist)
+
+
+def game_names(m, mode, cat, playlist, variant):
+    """(map, mode) as the catalog shows them: base map, and Assault by its real name."""
+    if (cat or "").upper().endswith("MINIGAME"):
+        mode = assault_mode(variant, playlist) or mode
+    return base_map(m), mode
+
+
 def slug(name):
     """URL fragment: 'Live Fire' -> 'live-fire'."""
     out = "".join(c if c.isalnum() else "-" for c in (name or "").lower())
@@ -252,6 +280,8 @@ def team_size(playlist=None, variant=None, biggest=None, teams=None, rivals_save
     other); otherwise the roster does (members + rivals): the biggest of two teams, with a little
     room for players joining in progress (3-5 -> 4v4, 6-10 -> 8v8, 11+ -> 12v12). Without a
     roster: 4v4 for a matchmade playlist, other for a custom game."""
+    if variant and assault_mode(variant, playlist):
+        category = None                  # Assault is a team mode, not an "other" minigame
     words = f"{playlist or ''} {variant or ''} {category or ''}".lower().replace("_", " ")
     if any(w in words for w in OTHER_WORDS):
         return "other"
@@ -299,6 +329,7 @@ def build(rows, art=None, records=None, media_items=None, item=None):
     for (m, mode, cat, playlist, variant, biggest, teams, saved,
          games, wins, losses, ties, nights, first, last, secs) in rows["games"]:
         size = team_size(playlist, variant, biggest, teams, saved, cat)
+        m, mode = game_names(m, mode, cat, playlist, variant)
         for sc in ("all", size):
             for table, name in ((maps[sc], m), (modes[sc], mode)):
                 acc = table.setdefault(name, _blank(name))
@@ -311,13 +342,14 @@ def build(rows, art=None, records=None, media_items=None, item=None):
     for (m, mode, cat, playlist, variant, biggest, teams, saved,
          gt, pic, games, wins, kills, deaths, assists) in rows["trees"]:
         size = team_size(playlist, variant, biggest, teams, saved, cat)
+        m, mode = game_names(m, mode, cat, playlist, variant)
         for sc in ("all", size):
             trees_by[sc]["map"][m].append((gt, pic, games, wins, kills, deaths, assists))
             trees_by[sc]["mode"][mode].append((gt, pic, games, wins, kills, deaths, assists))
 
     media_by_map = defaultdict(list)
     for m, mid in rows.get("media", []):
-        media_by_map[key(m)].append(mid)
+        media_by_map[key(base_map(m))].append(mid)
 
     def media_for(ids):
         out = []
@@ -390,15 +422,24 @@ def build(rows, art=None, records=None, media_items=None, item=None):
 
 
 def night_counts():
-    """{("map"|"mode", name): distinct nights} straight from the database."""
+    """{("map"|"mode", name): distinct nights} straight from the database, with the same names
+    as the catalog (game_names)."""
     with db.connection() as conn:
-        out = {}
-        for col in ("map", "mode"):
-            for name, n in conn.execute(
-                    f"SELECT {col}, count(DISTINCT night_date) FROM night_games "
-                    f"WHERE {col} IS NOT NULL GROUP BY {col}").fetchall():
-                out[(col, name)] = n
-    return out
+        rows = conn.execute(
+            "SELECT DISTINCT ng.map, ng.mode, m.mode_category, m.playlist_name, m.variant_name, "
+            "ng.night_date FROM night_games ng JOIN matches m ON m.match_id = ng.match_id "
+            "WHERE ng.map IS NOT NULL AND ng.mode IS NOT NULL").fetchall()
+    return nights_by_name(rows)
+
+
+def nights_by_name(rows):
+    """[(map, mode, category, playlist, variant, night_date)] -> {("map"|"mode", name): n}."""
+    seen = defaultdict(set)
+    for m, mode, cat, playlist, variant, night in rows:
+        m, mode = game_names(m, mode, cat, playlist, variant)
+        seen[("map", m)].add(night)
+        seen[("mode", mode)].add(night)
+    return {k: len(v) for k, v in seen.items()}
 
 
 def empty():
@@ -437,7 +478,7 @@ def compute():
         art = {}
     by_map = defaultdict(list)
     for m, mid in rows["media"]:
-        by_map[key(m)].append(mid)
+        by_map[key(base_map(m))].append(mid)
     wanted = {i for ids in by_map.values() for i in ids[:MEDIA_PER_ITEM]}
     try:
         items = {it["id"]: it for it in db.media_by_ids(wanted)}
