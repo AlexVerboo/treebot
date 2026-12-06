@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status]
         default: status
       target:
         description: "Rama de Neon"
@@ -20,7 +20,7 @@ on:
         default: "30"
         type: string
       gamertag:
-        description: "member-history: el miembro (obligatorio); backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear; halo5-probe: gamertags separados por coma (vacío = tabla players)"
+        description: "member-history: el miembro (obligatorio); backfill: solo este miembro (vacío = todos); history-probe: el miembro a sondear; halo5-probe / mcc-probe: gamertags separados por coma (vacío = tabla players)"
         default: ""
         type: string
       night:
@@ -66,7 +66,7 @@ jobs:
         if: inputs.task == 'status'
         run: python migrate.py --status
       - name: Migrate
-        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe' && inputs.task != 'openxbl-probe'
+        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe' && inputs.task != 'openxbl-probe' && inputs.task != 'mcc-probe'
         run: python migrate.py
       - name: Import from Google Sheets
         if: inputs.task == 'import-sheets'
@@ -225,6 +225,21 @@ jobs:
         run: python openxbl_probe.py
         env:
           OPENXBL_API_KEY: ${{ secrets.OPENXBL_API_KEY }}
+      - name: MCC status (stored MCC matches per member; read only)
+        if: inputs.task == 'mcc-status'
+        run: python mcc.py --status
+      - name: MCC probe (Halo Waypoint MCC stats; read only, never writes, no token in the output)
+        if: inputs.task == 'mcc-probe'
+        run: python mcc_probe.py ${GAMERTAG:+--gamertags "$GAMERTAG"}
+        env:
+          GAMERTAG: ${{ inputs.gamertag }}
+      - name: Keep the MCC probe report
+        if: always() && inputs.task == 'mcc-probe'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcc-probe
+          path: mcc_probe.json
+          if-no-files-found: ignore
       - name: Night awards preview (does not post)
         if: inputs.task == 'awards-preview'
         run: python awards.py --dry-run ${NIGHT:+--night "$NIGHT"}

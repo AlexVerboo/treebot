@@ -3025,3 +3025,60 @@ def media_by_ids(ids):
         rows = conn.execute(_MEDIA_SELECT + " WHERE m.status = 'approved' AND m.id = ANY(%s)",
                             (list(ids),)).fetchall()
     return [dict(zip(_MEDIA_KEYS, r)) for r in rows]
+
+
+# ==============================
+# Halo: MCC (migration 020, mcc.py)
+# ==============================
+MCC_COLS = ("played_at", "title", "map_id", "category_id", "duration_s", "won", "standing",
+            "score", "kills", "deaths", "assists", "headshots", "medals")
+
+
+def mcc_played_times(xuid):
+    """Set of played_at already stored for a member."""
+    with connection() as conn:
+        return {r[0] for r in conn.execute(
+            "SELECT played_at FROM mcc_matches WHERE xuid = %s", (int(xuid),)).fetchall()}
+
+
+def save_mcc_matches(xuid, rows):
+    """Inserts parsed matches (mcc.parse_match); existing ones are left alone. Returns how many."""
+    if not rows:
+        return 0
+    cols = ("xuid",) + MCC_COLS + ("data",)
+    sql = (f"INSERT INTO mcc_matches ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
+           "ON CONFLICT (xuid, played_at) DO NOTHING")
+    saved = 0
+    with connection() as conn:
+        with conn.cursor() as cur:
+            for r in rows:
+                cur.execute(sql, (int(xuid),) + tuple(r[c] for c in MCC_COLS) + (_jsonb(r["data"]),))
+                saved += cur.rowcount
+    return saved
+
+
+def mcc_service_record_age_hours(xuid, now=None):
+    """Hours since the member's MCC service record was saved (infinite if never)."""
+    with connection() as conn:
+        row = conn.execute("SELECT fetched_at FROM mcc_service_records WHERE xuid = %s",
+                           (int(xuid),)).fetchone()
+    if not row:
+        return float("inf")
+    now = now or dt.datetime.now(dt.timezone.utc)
+    return (now - row[0]).total_seconds() / 3600
+
+
+def save_mcc_service_record(xuid, data):
+    with connection() as conn:
+        conn.execute("INSERT INTO mcc_service_records (xuid, data, fetched_at) VALUES (%s, %s, now()) "
+                     "ON CONFLICT (xuid) DO UPDATE SET data = EXCLUDED.data, fetched_at = now()",
+                     (int(xuid), _jsonb(data)))
+
+
+def mcc_counts():
+    """{gamertag: (matches, newest, oldest)} for the status task."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT p.gamertag, count(*), max(m.played_at), min(m.played_at) FROM mcc_matches m "
+            "JOIN players p USING (xuid) GROUP BY p.gamertag ORDER BY lower(p.gamertag)").fetchall()
+    return {g: (n, new, old) for g, n, new, old in rows}
