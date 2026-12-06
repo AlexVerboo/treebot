@@ -324,6 +324,7 @@ def test_migration_021_renames_stored_games(database):
             ("Breaker", "Capture the Flag", "CTF", None, "Big Team Battle")]
     ids = [uuid.uuid4() for _ in rows]
     with database.connection() as conn:
+        conn.execute("INSERT INTO game_nights (night_date, games) VALUES (current_date, 5)")
         for mid, (m, mode, cat, var, pl) in zip(ids, rows):
             conn.execute("INSERT INTO matches (match_id, start_time, map_name, mode, mode_category, "
                          "variant_name, playlist_name) VALUES (%s, now(), %s, %s, %s, %s, %s)",
