@@ -165,6 +165,8 @@ def load(gamertag, roles_for=None, profile_for=None, now=None):
         data["tree"] = None
     import clips
     data["clips"] = clips.for_player(player[0])      # [] before migration 012 or on failure
+    import shenanigans
+    data["shenanigans"] = shenanigans.player_counts(player[1])   # None without database
     with _cache_lock:
         _cache[key] = (time.time(), data)
     return data

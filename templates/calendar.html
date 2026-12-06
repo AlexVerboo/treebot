@@ -137,6 +137,7 @@ footer { color: var(--muted); font-size: 13px; }
   .day .r, .day .w { display: none; }
   .day .g { font-size: 15px; }
 }
+.day .n .shen { font-size: 11px; letter-spacing: -2px; }
 </style>
 </head>
 <body>
@@ -278,6 +279,8 @@ function dayLabel(d, f) {
 
 function renderMonth() {
   const dows = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const SHEN_ICON = {perfect: "🏳️", hold: "🚩", sixty_nine: "😏"};
+  const SHEN_NAME = {perfect: "Perfect Game", hold: "Hold the Flag", sixty_nine: "69 Club"};
   const lead = (DATA.first_weekday + 1) % 7;            // weeks start on Sunday
   let html = dows.map(d => `<div class="dow">${d}</div>`).join("");
   html += `<div class="day blank"></div>`.repeat(lead);
@@ -287,9 +290,11 @@ function renderMonth() {
     const dim = F.active && d.games && !d.match;
     const cls = ["day", lvl ? "l" + lvl : "", d.today ? "today" : "", d.future ? "future" : "", dim ? "dim" : ""].join(" ");
     if (shown) {
-      const label = dayLabel(d, shown) + (d.clips ? `, ${d.clips} clip${d.clips === 1 ? "" : "s"}` : "");
+      const shen = (d.shenanigans || []).filter(k => SHEN_ICON[k]);
+      const label = dayLabel(d, shown) + (d.clips ? `, ${d.clips} clip${d.clips === 1 ? "" : "s"}` : "")
+        + (shen.length ? ", " + shen.map(k => SHEN_NAME[k]).join(", ") : "");
       html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}">
-        <span class="n">${d.day}${d.clips ? ' <span aria-hidden="true">🎬</span>' : ""}</span><span><span class="g">${shown.games}<span class="w"> game${shown.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(shown)}${F.active ? "" : ` · ${d.players} 🌴`}</span></span></a>`;
+        <span class="n">${d.day}${d.clips ? ' <span aria-hidden="true">🎬</span>' : ""}${shen.length ? ` <span class="shen" aria-hidden="true">${shen.map(k => SHEN_ICON[k]).join("")}</span>` : ""}</span><span><span class="g">${shown.games}<span class="w"> game${shown.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(shown)}${F.active ? "" : ` · ${d.players} 🌴`}</span></span></a>`;
     } else if (dim) {
       const label = `${d.date}: ${d.games} group games (not matching the filters)`;
       html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}"><span class="n">${d.day}</span><span><span class="g">${d.games}</span></span></a>`;
