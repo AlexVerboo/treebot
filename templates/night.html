@@ -174,10 +174,11 @@ function render() {
 
   let cards = "";
   const a = DATA.awards;
-  if (a && (a.mvp || a.improved || a.duo)) {
+  if (a && (a.mvp || a.improved || a.objective || a.duo)) {
     const rows = [];
     if (a.mvp) rows.push(`<li><span>👑 MVP: <a href="${player(a.mvp.gamertag)}">${esc(a.mvp.gamertag)}</a> ${calloutBtn(a.mvp.gamertag)}</span><span>${a.mvp.score_pg.toLocaleString("en-US")} score/game · ${a.mvp.kd.toFixed(2)} K/D</span></li>`);
     if (a.improved) rows.push(`<li><span>📈 Most improved: <a href="${player(a.improved.gamertag)}">${esc(a.improved.gamertag)}</a></span><span>KDA ${a.improved.kda_pg > 0 ? "+" : ""}${a.improved.kda_pg}/game vs ${a.improved.baseline_kda_pg > 0 ? "+" : ""}${a.improved.baseline_kda_pg}</span></li>`);
+    if (a.objective) rows.push(`<li><span>🛡️ Objective MVP: <a href="${player(a.objective.gamertag)}">${esc(a.objective.gamertag)}</a> ${calloutBtn(a.objective.gamertag)}</span><span>${esc(a.objective.highlights.join(" · "))}</span></li>`);
     if (a.duo) rows.push(`<li><span>🤝 Best duo: ${a.duo.gamertags.map(g => `<a href="${player(g)}">${esc(g)}</a>`).join(" + ")}</span><span>${a.duo.wins}-${a.duo.losses} together</span></li>`);
     cards += `<div class="panel"><h3>🏆 Night awards</h3><ul>${rows.join("")}</ul></div>`;
   }
@@ -185,6 +186,11 @@ function render() {
     cards += `<div class="panel"><h3 class="leaf">Leaders (per game)</h3><ul>` + DATA.leaders.map(l =>
       `<li><span>${l.emoji} ${esc(l.label)}: <a href="${player(l.gamertag)}">${esc(l.gamertag)}</a></span><span>${esc(l.text)}</span></li>`).join("") +
       `</ul><p class="note">Among the Trees who played at least half the night's group games.</p></div>`;
+  }
+  if ((DATA.objective || []).length) {
+    cards += `<div class="panel"><h3>🎯 Objective (per game of that mode)</h3><ul>` + DATA.objective.map(l =>
+      `<li><span>${l.emoji} ${esc(l.label)}: <a href="${player(l.gamertag)}">${esc(l.gamertag)}</a></span><span>${esc(l.text)}</span></li>`).join("") +
+      `</ul><p class="note">Only the modes played that night, among the Trees who played at least half of that mode's games.</p></div>`;
   }
   $("cards").innerHTML = cards;
   $("cards").hidden = !cards || !!DATA.media_only;

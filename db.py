@@ -458,9 +458,12 @@ def nemeses():
     return out
 
 
-def matches_since(since, xuids, until=None):
+def matches_since(since, xuids, until=None, with_mode_stats=False):
     """Matches in [since, until) with the given members' rows, oldest first.
-    [{match_id, start_time, map, mode, ranked, teams: [...], players: [...]}]"""
+    [{match_id, start_time, map, mode, ranked, teams: [...], players: [...]}]
+    with_mode_stats: each player row also carries its mode_stats (flag caps, zone time...),
+    for the objective leaders and the Objective MVP (objective.py). Off by default: the long
+    queries (Most Wanted, Wingmen) do not need it."""
     ids = [int(x) for x in xuids]
     until = until or dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
     sql = """
@@ -473,7 +476,7 @@ def matches_since(since, xuids, until=None):
                    'xuid', mp.xuid::text, 'gamertag', p.gamertag, 'team_id', mp.team_id,
                    'outcome', mp.outcome, 'kills', mp.kills, 'deaths', mp.deaths,
                    'assists', mp.assists, 'damage_dealt', mp.damage_dealt,
-                   'personal_score', mp.personal_score)
+                   'personal_score', mp.personal_score{extra})
                    ORDER BY mp.team_id, mp.xuid)
         FROM matches m
         JOIN match_players mp ON mp.match_id = m.match_id
@@ -481,7 +484,7 @@ def matches_since(since, xuids, until=None):
         WHERE m.start_time >= %s AND m.start_time < %s AND mp.xuid = ANY(%s)
         GROUP BY m.match_id
         ORDER BY m.start_time
-    """
+    """.replace("{extra}", ", 'mode_stats', mp.mode_stats" if with_mode_stats else "")
     with connection() as conn:
         rows = conn.execute(sql, (since, until, ids)).fetchall()
     return [{"match_id": str(r[0]), "start_time": r[1], "map": r[2], "mode": r[3],

@@ -28,6 +28,11 @@ The three awards (only positive things go public):
                     the previous AWARDS_BASELINE_DAYS days (all their matches). Needs
                     AWARDS_BASELINE_MIN_GAMES games in that period. Not given to the MVP when
                     someone else also improved, and never given if nobody improved.
+  🛡️ Objective MVP  most objective points per objective game (objective.py: flag caps,
+                    steals, returns, zone and skull time, seeds, extractions...), for the ones
+                    who win the game without topping the kills. Needs max(AWARDS_MIN_OBJ_GAMES,
+                    half the night's objective group games). Not given to the MVP when someone
+                    else also qualifies.
   🤝 Best duo       the pair with the best win % together tonight, with at least
                     AWARDS_DUO_MIN_GAMES games on the same team. Only shown at 50 % or more.
   To compete for MVP and most improved a player needs max(AWARDS_MIN_GAMES, half the group
@@ -46,6 +51,7 @@ Environment:
   AWARDS_MIN_PLAYERS             default GGS_MIN_PLAYERS or 2
   AWARDS_MIN_GAMES               default 3
   AWARDS_DUO_MIN_GAMES           default 5
+  AWARDS_MIN_OBJ_GAMES           default 2 (objective games for the Objective MVP)
   AWARDS_BASELINE_DAYS           default 30
   AWARDS_BASELINE_MIN_GAMES      default 10
   AWARDS_DEADLINE_HOUR           default 12
@@ -64,6 +70,7 @@ import requests
 import alerts
 import db
 import nights
+import objective
 
 CDMX = db.CDMX
 START_HOUR, END_HOUR = nights.START_HOUR, nights.END_HOUR
@@ -78,6 +85,7 @@ def config():
         "min_players": _int("AWARDS_MIN_PLAYERS", os.getenv("GGS_MIN_PLAYERS") or 2),
         "min_games": _int("AWARDS_MIN_GAMES", 3),
         "duo_min_games": _int("AWARDS_DUO_MIN_GAMES", 5),
+        "min_obj_games": _int("AWARDS_MIN_OBJ_GAMES", 2),
         "baseline_days": _int("AWARDS_BASELINE_DAYS", 30),
         "baseline_min_games": _int("AWARDS_BASELINE_MIN_GAMES", 10),
         "deadline_hour": _int("AWARDS_DEADLINE_HOUR", 12),
@@ -128,13 +136,15 @@ def squad_games(matches, min_players):
 def compute(matches, baseline, cfg):
     """matches: db.matches_since() rows of the night; baseline: db.player_totals() before it.
     Returns the payload (dict) or None when there were no group games."""
-    games = squad_games(matches, cfg["min_players"])
+    group = nights.group_games(matches, cfg["min_players"])
+    games = [(squad, outcome) for _, squad, outcome, _, _ in group]
     if not games:
         return None
     wins = sum(o == "win" for _, o in games)
     ties = sum(o == "tie" for _, o in games)
     payload = {"games": len(games), "wins": wins, "ties": ties,
-               "losses": len(games) - wins - ties, "mvp": None, "improved": None, "duo": None}
+               "losses": len(games) - wins - ties, "mvp": None, "improved": None,
+               "objective": None, "duo": None}
 
     totals, names = {}, {}
     for squad, outcome in games:
@@ -178,6 +188,8 @@ def compute(matches, baseline, cfg):
                                "kda_pg": round(kda(t), 1), "baseline_kda_pg": round(kda(base), 1),
                                "delta": round(delta, 1), "baseline_games": base["games"]}
 
+    payload["objective"] = objective.mvp(group, cfg.get("min_obj_games", 2), exclude=mvp_x)
+
     pairs = {}
     for squad, outcome in games:
         ids = sorted({p["xuid"] for p in squad})
@@ -212,6 +224,10 @@ def format_message(night_date, p):
         i = p["improved"]
         out.append(f"📈 Most improved: {i['gamertag']} (KDA {i['kda_pg']:+.1f}/game tonight "
                    f"vs. {i['baseline_kda_pg']:+.1f} their 30-day average)")
+    if p.get("objective"):
+        o = p["objective"]
+        out.append(f"🛡️ Objective MVP: {o['gamertag']} ({', '.join(o['highlights'])} "
+                   f"in {o['games']} objective game{'s' if o['games'] != 1 else ''})")
     if p["duo"]:
         d = p["duo"]
         out.append(f"🤝 Best duo: {d['gamertags'][0]} + {d['gamertags'][1]} "
@@ -239,7 +255,7 @@ def build(night_date, cfg=None):
     cfg = cfg or config()
     start, end = window(night_date)
     members = db.active_members()
-    payload = compute(db.matches_since(start, list(members), until=end),
+    payload = compute(db.matches_since(start, list(members), until=end, with_mode_stats=True),
                       db.player_totals(list(members),
                                        start - dt.timedelta(days=cfg["baseline_days"]), start),
                       cfg)
@@ -256,7 +272,8 @@ def recap_lines(night_date):
         return []
     try:
         payload, message = build(night_date)
-        if not payload or not (payload["mvp"] or payload["improved"] or payload["duo"]):
+        if not payload or not (payload["mvp"] or payload["improved"] or payload["objective"]
+                               or payload["duo"]):
             return []
         db.save_awards(night_date, payload["games"], payload, message)
         return award_lines(payload)
@@ -288,7 +305,8 @@ def run(night_date=None, now=None, dry_run=False, force=False, post_it=False, se
     if payload is None:
         log(f"No group games on the night of {night_date}: no awards.")
         return "no-games"
-    if not (payload["mvp"] or payload["improved"] or payload["duo"]):
+    if not (payload["mvp"] or payload["improved"] or payload["objective"]
+            or payload["duo"]):
         log(f"{payload['games']} group games on {night_date}, but nobody played enough: no awards.")
         return "no-awards"
     log("---- Night awards ----\n" + message)

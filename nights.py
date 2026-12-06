@@ -30,6 +30,7 @@ import sys
 from urllib.parse import quote
 
 import db
+import objective
 
 CDMX = db.CDMX
 START_HOUR, END_HOUR = 16, 10
@@ -126,7 +127,8 @@ def summarize(matches, min_count=None):
     {games, wins, losses, ties, first_game_at, last_game_at,
      matches: [{match_id, start_time, map, mode, ranked, outcome, score}],
      players: [{xuid, gamertag, games, wins, kills, deaths, assists, damage}],
-     leaders: [{key, emoji, label, gamertag, value, text}]}"""
+     leaders: [{key, emoji, label, gamertag, value, text}],
+     objective: [{key, emoji, label, gamertag, value, text, games}]}  (objective.py)"""
     games = group_games(matches, min_count)
     if not games:
         return None
@@ -156,7 +158,8 @@ def summarize(matches, min_count=None):
     plist = sorted(players.values(), key=lambda t: (-t["games"], t["gamertag"].lower()))
     return {"games": len(rows), "wins": wins, "ties": ties, "losses": len(rows) - wins - ties,
             "first_game_at": rows[0]["start_time"], "last_game_at": rows[-1]["start_time"],
-            "matches": rows, "players": plist, "leaders": leaders(plist, len(rows))}
+            "matches": rows, "players": plist, "leaders": leaders(plist, len(rows)),
+            "objective": objective.leaders(games)}
 
 
 def game_rows(matches, min_count=None):
@@ -227,8 +230,9 @@ def recap_extras(night_date):
 
 
 def format_recap(night_date, s, intro=None, extra=None):
-    """The GroupMe message (ggs and the 6 am post): title with the date, games, leaders, extra
-    lines (recap_extras(): Night awards, Most Wanted), link."""
+    """The GroupMe message (ggs and the 6 am post): title with the date, games, leaders, the
+    🎯 Objective leaders (nights saved before them have none), extra lines (recap_extras():
+    Night awards, Most Wanted), link."""
     out = []
     if intro:
         out.append(intro)
@@ -245,6 +249,10 @@ def format_recap(night_date, s, intro=None, extra=None):
         for ld in s["leaders"]:
             tail = " — thanks for your sacrifice" if ld["key"] == "deaths" else ""
             out.append(f"{ld['emoji']} {ld['label']}: {ld['gamertag']} ({ld['text']}){tail}")
+    if s.get("objective"):
+        out += ["", "🎯 Objective"]
+        for ld in s["objective"]:
+            out.append(f"{ld['emoji']} {ld['label']}: {ld['gamertag']} ({ld['text']})")
     if extra:
         out += [""] + list(extra)
     out += ["", f"Full night: {night_url(night_date)}"]
@@ -259,7 +267,8 @@ def recompute(night_date):
     Returns the summary (None without group games)."""
     start, end = window(night_date)
     with db.night_lock(night_date):            # one writer per night (history block vs ingest)
-        matches = db.matches_since(start, db.all_player_xuids(), until=end)
+        matches = db.matches_since(start, db.all_player_xuids(), until=end,
+                                     with_mode_stats=True)
         summary = summarize(matches)
         db.save_night(night_date, summary, game_rows(matches) if summary else [])
     return summary
@@ -287,7 +296,7 @@ def recompute_range(since, until=None, chunk=None):
         with db.nights_lock(part):
             start, end = window(part[0])[0], window(part[-1])[1]
             by_night = {}
-            for m in db.matches_since(start, xuids, until=end):
+            for m in db.matches_since(start, xuids, until=end, with_mode_stats=True):
                 d = night_of(m["start_time"])
                 if in_window(m["start_time"], d):
                     by_night.setdefault(d, []).append(m)

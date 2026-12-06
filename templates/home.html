@@ -273,6 +273,7 @@ if (N) {
   const aw = [];
   if (a.mvp) aw.push(`<li>👑 MVP <a href="${player(a.mvp.gamertag)}">${esc(a.mvp.gamertag)}</a> <small>${num(a.mvp.score_pg)} score/game</small></li>`);
   if (a.improved) aw.push(`<li>📈 Most improved <a href="${player(a.improved.gamertag)}">${esc(a.improved.gamertag)}</a></li>`);
+  if (a.objective) aw.push(`<li>🛡️ Objective MVP <a href="${player(a.objective.gamertag)}">${esc(a.objective.gamertag)}</a></li>`);
   if (a.duo) aw.push(`<li>🤝 Best duo ${a.duo.gamertags.map(g => `<a href="${player(g)}">${esc(g)}</a>`).join(" + ")}</li>`);
   const faces = N.attendance.map(p => `<a href="${player(p.gamertag)}" title="${esc(p.gamertag)} · ${p.games} game${p.games === 1 ? "" : "s"}">${pic(p.gamertag, p.gamerpic)}</a>`).join("");
   $("night-box").className = "panel night";
