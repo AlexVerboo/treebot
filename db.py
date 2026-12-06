@@ -1951,6 +1951,13 @@ def save_upload_image(media_id, r2_key, thumb_key, width, height):
                      (r2_key, thumb_key, width, height, media_id))
 
 
+def drop_pending_upload(message_id):
+    """Deletes the files of one upload still waiting for confirm! (a newer upload! replaces it)."""
+    with connection() as conn, conn.transaction():
+        return conn.execute("DELETE FROM media WHERE groupme_message_id = %s AND source = 'groupme' "
+                            "AND status = 'awaiting_confirm'", (str(message_id),)).rowcount
+
+
 def finish_upload(message_id, status, by=None):
     """awaiting_confirm -> approved | cancelled for every file of one upload. Returns the count.
     Approving locks the night and the game (the relink never changes what a person chose)."""
@@ -2558,6 +2565,33 @@ def xbox_near(xuid, start, end, pad_s=15):
                   "AND captured_at <= %s AND captured_at "
                   "    + make_interval(secs => coalesce(duration_s, 0)::float8) >= %s",
             (int(xuid), end + dt.timedelta(seconds=pad_s), start - dt.timedelta(seconds=pad_s)))
+
+
+def xbox_shared_twin(xuid, at, before_h=36, after_s=300):
+    """The one Xbox clip of this Tree that a video sent to GroupMe at `at` is probably a copy of:
+    recorded in [at - before_h, at + after_s] and offered, going up or on the channel. None when
+    there is none or more than one (then nobody can tell which)."""
+    with connection() as conn:
+        rows = _xbox_rows(
+            conn, "pov_xuid = %s AND status IN ('awaiting_confirm', 'uploading', 'approved') "
+                  "AND captured_at BETWEEN %s AND %s",
+            (int(xuid), at - dt.timedelta(hours=before_h), at + dt.timedelta(seconds=after_s)))
+    return rows[0] if len(rows) == 1 else None
+
+
+def shared_twin_of_clip(xuid, start, after_h=36, before_s=300):
+    """{id, source, status} of the one video this Tree sent through GroupMe or the portal in
+    [start - before_s, start + after_h] (waiting, going up or published): an Xbox clip recorded
+    at `start` is probably the same video. None when there is none or more than one."""
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT id, source, status FROM media WHERE source IN ('groupme', 'portal') "
+            "AND kind IN ('video', 'youtube') AND uploaded_by = %s "
+            "AND status IN ('awaiting_confirm', 'uploading', 'approved') "
+            "AND coalesce(published_at, captured_at, added_at) BETWEEN %s AND %s",
+            (int(xuid), start - dt.timedelta(seconds=before_s),
+             start + dt.timedelta(hours=after_h))).fetchall()
+    return dict(zip(("id", "source", "status"), rows[0])) if len(rows) == 1 else None
 
 
 def xbox_owner_rows(xuid, statuses):

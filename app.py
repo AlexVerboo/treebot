@@ -166,8 +166,11 @@ def show_help():
         "- upload! [title] [@Trees] [night <date>] [game <infinite|mcc|halo 5>] [#tags] → "
         "send it WITH a photo or video to add it to the gallery (then confirm!)\n"
         "- subir! … → lo mismo en español (luego confirmar!)\n"
+        "- just send a video (e.g. shared from the Xbox app) → I ask if it goes to TreesTV; "
+        "reply ok\n"
         "- autoclips! on | ask | off → your Halo clips from Xbox: added on their own / offered "
-        "in the morning post (confirm! <code>) / never (autoclips! sí | preguntar | no)\n"
+        "in the morning post (confirm! <code>) / never, also for videos you send (autoclips! "
+        "sí | preguntar | no)\n"
         "- login! <code> → log in to the gallery manager (treesinspace.net/manage) / entrar! <código>\n"
         + ("- wrapped! → Your Trees Wrapped (the year in Halo)\n" if wrapped.revealed() else "")
         + "- menu! / help → This list"

@@ -16,7 +16,8 @@ gets, with no typing at all:
   - a title ("Breaker · CTF · Nov 27"), or the name the Tree gave it on Xbox;
   - flags that keep it out of the chat and off the channel (only the manager shows it):
     short (< 6 s), outside (not in a group game / night), dup (the same Tree clipped the same
-    moment twice, or in a burst: the longest one stays).
+    moment twice, or in a burst: the longest one stays; or the Tree already sent that clip to
+    GroupMe / the portal, see uploads.py "Xbox twins").
 
 What happens next is each Tree's own choice (autoclips! in GroupMe, players.autoclips):
   auto  their clips inside a group game go to the channel with no question;
@@ -455,6 +456,22 @@ def _dup_check(xuid, clip):
     return flag
 
 
+def _shared_check(xuid, clip):
+    """'dup' if this Tree already sent this clip through GroupMe or the portal (one video of
+    theirs, waiting / going up / published, sent within XBOX_TWIN_HOURS after the clip was
+    recorded): the copy they sent stays, this one is kept only in the manager. Never raises."""
+    try:
+        import uploads
+        twin = db.shared_twin_of_clip(xuid, clip["start"], after_h=uploads.twin_hours())
+    except Exception as e:
+        log(f"  (shared twin lookup failed: {e!r})")
+        return None
+    if twin:
+        log(f"  clip {clip['id']} was already sent by its Tree ({twin['source']} #{twin['id']})")
+        return "dup"
+    return None
+
+
 def _code_for(xuid, night):
     import uploads
     return db.xbox_open_code(xuid, night) or uploads.new_code(db.upload_codes_in_use())
@@ -470,7 +487,7 @@ def store_clip(xuid, mode, clip, now=None):
     night, match, players, flag = _where(clip, xuid)
     if not flag and clip.get("seconds_known", True) and clip["seconds"] < MIN_SECONDS:
         flag = "short"
-    flag = flag or _dup_check(xuid, clip)
+    flag = flag or _dup_check(xuid, clip) or _shared_check(xuid, clip)
     status = status_for(mode, flag)
     row = {
         "xbox_clip_id": clip["id"], "xbox_title_id": clip["title_id"], "status": status,

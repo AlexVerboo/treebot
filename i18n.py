@@ -37,6 +37,12 @@ MESSAGES = {
         "cancelled": "🗑️ Dropped [{code}].",
         "expired": "⌛ [{code}] expired. Send upload! again with the photo or video.",
         "already": "👍 [{code}] is already in the gallery → {url}",
+        "spotted": ("🎬 Halo clip? Ready to add it to TreesTV [{code}]: “{title}”\n"
+                    "Reply ok to publish (or reply with title <text>, @Trees, night <date>, "
+                    "game <name>). Not Halo? Ignore me, it expires in {hours} h."),
+        "xbox_has_it": "👍 That clip already came from Xbox ({state}) → {url}",
+        "xbox_state_approved": "on TreesTV",
+        "xbox_state_uploading": "on its way to the channel",
         "nothing": "🤷 You have nothing waiting for confirm!.",
         "which": "🤔 You have several waiting: {codes}. Say confirm! <code> (or cancel! <code>).",
         "unknown_code": "🤷 I don't have anything waiting with the code {code}.",
@@ -108,6 +114,12 @@ MESSAGES = {
         "cancelled": "🗑️ Descartado [{code}].",
         "expired": "⌛ [{code}] ya venció. Manda subir! otra vez con la foto o el video.",
         "already": "👍 [{code}] ya está en la galería → {url}",
+        "spotted": ("🎬 ¿Clip de Halo? Listo para agregar a TreesTV [{code}]: “{title}”\n"
+                    "Responde ok para publicarlo (o responde con título <texto>, @Trees, "
+                    "noche <fecha>, juego <nombre>). ¿No es Halo? Ignórame, vence en {hours} h."),
+        "xbox_has_it": "👍 Ese clip ya llegó desde Xbox ({state}) → {url}",
+        "xbox_state_approved": "en TreesTV",
+        "xbox_state_uploading": "subiendo al canal",
         "nothing": "🤷 No tienes nada esperando confirmar!.",
         "which": ("🤔 Tienes varios esperando: {codes}. Di confirmar! <código> "
                   "(o cancelar! <código>)."),
