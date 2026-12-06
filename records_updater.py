@@ -22,6 +22,9 @@ Variables de entorno:
   MIN_GROUP_PLAYERS         (opcional, default 5) miembros mínimos en el equipo ganador
   MATCHES_PER_PLAYER        (opcional, default 25) partidas recientes a revisar por miembro
   DRY_RUN=1                 (opcional) solo muestra lo que haría, sin escribir
+
+  python records_updater.py --backfill-assault   llena los récords de Assault (Multibomb,
+                                                 Single Bomb, Neutral Bomb) desde la DB
 """
 
 import asyncio
@@ -59,6 +62,24 @@ MODE_NAMES = {
 }
 SCORE_MODES = {"slayer"}           # se mide por marcador (margen); el resto por tiempo
 MODE_ALIASES = {"ctf": "capture the flag"}
+
+# Assault: Halo files these under the "Minigame" category; the game variant says which one
+# ("Assault:Multi-Bomb BTB", "Assault:One Bomb Squad", "Assault:Neutral Bomb Squad").
+ASSAULT_VARIANTS = (("multi-bomb", "Assault: Multibomb"), ("multibomb", "Assault: Multibomb"),
+                    ("one bomb", "Assault: Single Bomb"), ("single bomb", "Assault: Single Bomb"),
+                    ("neutral bomb", "Assault: Neutral Bomb"))
+
+
+def assault_mode(variant, playlist=""):
+    """Record mode name for an Assault game variant, or None. Ranked and legacy (Halo 3
+    remake) variants are not records."""
+    v = f"{variant or ''} {playlist or ''}".lower()
+    if "ranked" in v or "legacy" in v:
+        return None
+    for key, name in ASSAULT_VARIANTS:
+        if key in (variant or "").lower():
+            return name
+    return None
 
 
 def log(msg):
@@ -115,12 +136,12 @@ def format_duration(td):
 
 
 def record_result(mode, mine, theirs, duration):
-    """(text for the sheet, comparable value). Slayer: score margin. One Flag: score and
-    time ("3-0 / 11:48"), ranked by time. Everything else: time."""
+    """(text for the sheet, comparable value). Slayer: score margin. One Flag and Assault:
+    score and time ("3-0 / 11:48"), ranked by time. Everything else: time."""
     secs = int(round(duration.total_seconds()))
     if norm_mode(mode) in SCORE_MODES:
         return f"{mine}-{theirs}", mine - theirs
-    if norm_mode(mode) == "one flag":
+    if norm_mode(mode) == "one flag" or norm_mode(mode).startswith("assault"):
         return f"{mine}-{theirs} / {format_duration(duration)}", -secs
     return format_duration(duration), -secs
 
@@ -239,12 +260,13 @@ def short_err(e):
 
 
 MAP_SUFFIXES = re.compile(r"\s*[-–:]?\s*\b(heavies|one flag|ctf|capture the flag|btb|big team|"
-                          r"slayer|stockpile|total control|king of the hill|koth|oddball|strongholds)\b.*$",
+                          r"slayer|stockpile|total control|king of the hill|koth|oddball|strongholds|assault)\b.*$",
                           re.I)
 
 
 def clean_map_name(name):
-    """'Refuge Heavies' -> 'Refuge'; 'Breaker One Flag CTF' -> 'Breaker'."""
+    """'Refuge Heavies' -> 'Refuge'; 'Breaker One Flag CTF' -> 'Breaker';
+    'Fortitude Assault' -> 'Fortitude'."""
     cleaned = MAP_SUFFIXES.sub("", name or "").strip()
     return cleaned or (name or "").strip()
 
@@ -296,6 +318,10 @@ async def collect_candidates(client, members):
             variant = await asset_name("variant", info.ugc_game_variant)
             if "heav" in f"{map_raw} {variant}".lower():
                 kind = "heavies"
+            category = info.game_variant_category.name
+            assault = assault_mode(variant, playlist_name)
+            if category.endswith("MINIGAME") and not assault:
+                continue                                 # Sentry Defense, Invasion, ranked...
 
             try:
                 stats = await api(client.stats.get_match_stats, mid)
@@ -311,10 +337,11 @@ async def collect_candidates(client, members):
             if len(ours) < MIN_GROUP_PLAYERS:
                 continue
 
-            category = info.game_variant_category.name
             mode = MODE_NAMES.get(category) or MODE_NAMES.get("MULTIPLAYER_" + category)
             if "one flag" in f"{variant} {map_raw}".lower():
                 mode = "One Flag"
+            if assault:
+                mode = assault
             if not mode:
                 continue
             mapa = clean_map_name(map_raw)
@@ -436,6 +463,61 @@ def announce(changes):
         notify(msg)
 
 
+ASSAULT_SQL = """
+WITH squad AS (
+    SELECT mp.match_id, mp.team_id, array_agg(p.gamertag ORDER BY lower(p.gamertag)) AS trees
+    FROM match_players mp
+    JOIN players p ON p.xuid = mp.xuid
+    JOIN matches m ON m.match_id = mp.match_id
+    WHERE m.mode_category = 'MINIGAME' AND m.lifecycle = 'matchmade'
+      AND m.variant_name ILIKE '%%bomb%%' AND m.duration_s IS NOT NULL
+    GROUP BY mp.match_id, mp.team_id HAVING count(*) >= %(min)s
+)
+SELECT m.match_id::text, m.start_time, m.duration_s, m.map_name, m.variant_name, m.playlist_name,
+       t.score, (SELECT max(o.score) FROM match_teams o
+                  WHERE o.match_id = m.match_id AND o.team_id <> s.team_id), s.trees
+FROM squad s
+JOIN matches m ON m.match_id = s.match_id
+JOIN match_teams t ON t.match_id = s.match_id AND t.team_id = s.team_id
+WHERE t.outcome = 'win'
+ORDER BY m.start_time
+"""
+
+
+def assault_candidates(rows):
+    """Candidates from stored matches (pure: rows as ASSAULT_SQL returns them)."""
+    out = []
+    for mid, start, secs, map_raw, variant, playlist, mine, theirs, trees in rows:
+        mode = assault_mode(variant, playlist)
+        kind = kind_for_playlist(playlist)
+        mapa = clean_map_name(map_raw)
+        if not mode or not kind or not mapa:
+            continue
+        result, value = record_result(mode, mine or 0, theirs or 0, dt.timedelta(seconds=secs))
+        out.append(Candidate(
+            kind=kind, map=mapa, mode=mode, result=result, value=value,
+            date=start.astimezone(dt.timezone(dt.timedelta(hours=-6))).strftime("%d/%m/%Y"),
+            link=MATCH_URL.format(mid), match_id=mid, members=list(trees)))
+    return out
+
+
+def backfill_assault():
+    """Fills the Assault records from the stored history (DATABASE_URL), without asking Halo.
+    Safe to run again: a record only changes when a faster win shows up."""
+    import db
+    with db.connection() as conn:
+        rows = conn.execute(ASSAULT_SQL, {"min": MIN_GROUP_PLAYERS}).fetchall()
+    candidates = assault_candidates(rows)
+    log(f"{len(candidates)} victorias de Assault con {MIN_GROUP_PLAYERS}+ Trees en la DB")
+    book = sheets._get_book()
+    changes = apply_candidates(
+        candidates, lambda kind: RecordSheet(book.worksheet(sheets.RECORD_SHEETS[kind])))
+    for cand, before in changes:
+        log(f"- {LABELS[cand.kind]} · {cand.map} – {cand.mode}: {cand.result}"
+            f"{f' (antes {before})' if before else ''} · {cand.date} · {cand.link}")
+    log(f"Listo: {len(changes)} récord(s) de Assault{' (DRY RUN, sin escribir)' if DRY_RUN else ''}")
+
+
 async def main():
     from aiohttp import ClientSession
     from spnkr import AzureApp, HaloInfiniteClient
@@ -465,4 +547,7 @@ async def main():
 if __name__ == "__main__":
     if sys.version_info < (3, 11):
         sys.exit("records_updater.py necesita Python 3.11+ (SPNKr)")
-    asyncio.run(main())
+    if "--backfill-assault" in sys.argv:
+        backfill_assault()
+    else:
+        asyncio.run(main())

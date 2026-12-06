@@ -144,3 +144,63 @@ def test_alerts_rate_limit(monkeypatch):
     assert alerts.send("again", key="k") is False   # same key within MIN_INTERVAL
     assert alerts.send("other", key="z") is True
     assert len(sent) == 2
+
+
+# ---------- Assault records ----------
+def test_assault_mode():
+    assert ru.assault_mode("Assault:Multi-Bomb BTB", "Big Team Battle") == "Assault: Multibomb"
+    assert ru.assault_mode("Assault:One Bomb Squad", "Squad Battle") == "Assault: Single Bomb"
+    assert ru.assault_mode("Assault:Neutral Bomb Squad", "Squad Battle") == "Assault: Neutral Bomb"
+    assert ru.assault_mode("Assault:One Bomb Squad Ranked", "Ranked Squad Battle") is None
+    assert ru.assault_mode("Assault:Legacy One Bomb", "Delta Arena: Halo 3 Legacy") is None
+    assert ru.assault_mode("BTB:Sentry Defense", "Big Team Battle") is None
+    assert ru.assault_mode(None, "Big Team Battle") is None
+
+
+def test_assault_result_and_map():
+    import datetime as dt
+    d = dt.timedelta(minutes=2, seconds=45)
+    assert ru.record_result("Assault: Multibomb", 3, 0, d) == ("3-0 / 2:45", -165)
+    assert ru.parse_result("Assault: Multibomb", "3-0 / 2:45") == -165
+    assert ru.clean_map_name("Fortitude Assault") == "Fortitude"
+    assert ru.clean_map_name("Command Assault") == "Command"
+    assert ru.clean_map_name("Deadlock") == "Deadlock"
+
+
+def test_assault_candidates_and_apply():
+    import datetime as dt
+    t = dt.datetime(2026, 8, 8, 4, 39, tzinfo=dt.timezone.utc)
+    rows = [
+        ("a", t, 165, "Fortitude Assault", "Assault:Multi-Bomb BTB", "Big Team Battle", 3, 0, ["A", "B"]),
+        ("b", t, 200, "Fortitude Assault", "Assault:Multi-Bomb BTB", "Big Team Battle", 3, 1, ["A"]),
+        ("c", t, 326, "Gyre", "Assault:Neutral Bomb Squad", "Squad Battle", 3, 0, ["A"]),
+        ("d", t, 100, "Breaker", "Assault:One Bomb Squad Ranked", "Ranked Squad Battle", 3, 0, ["A"]),
+    ]
+    cands = ru.assault_candidates(rows)
+    assert [(c.kind, c.map, c.mode, c.result) for c in cands] == [
+        ("btb", "Fortitude", "Assault: Multibomb", "3-0 / 2:45"),
+        ("btb", "Fortitude", "Assault: Multibomb", "3-1 / 3:20"),
+        ("squad", "Gyre", "Assault: Neutral Bomb", "3-0 / 5:26")]
+    assert cands[0].date == "07/08/2026"           # CDMX date
+
+    class WS:
+        def __init__(self):
+            self.writes = []
+
+        def get_all_values(self):
+            return [["Best Times"], ["Date", "GAME MODE", "MAP", "TIME / Points", "MAP IMAGE", "Link"],
+                    ["01/01/2023", "Slayer", "Fortitude", "100-44", "", "x"]]
+
+        def update(self, range_name, values, value_input_option):
+            self.writes.append((range_name, values[0]))
+
+    sheets_ = {}
+
+    def open_sheet(kind):
+        sheets_[kind] = ru.RecordSheet(WS())
+        return sheets_[kind]
+
+    changes = ru.apply_candidates(cands, open_sheet)
+    assert len(changes) == 2                        # the slower Fortitude win is not a record
+    btb = sheets_["btb"].ws.writes
+    assert btb[0][0] == "A4:F4" and btb[0][1][1:4] == ["Assault: Multibomb", "Fortitude", "3-0 / 2:45"]

@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, assault-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, assault-probe, assault-records, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status]
         default: status
       target:
         description: "Rama de Neon"
@@ -128,6 +128,9 @@ jobs:
           name: assault-probe
           path: assault_probe.json
           if-no-files-found: ignore
+      - name: Assault records from the stored history (Multibomb, Single Bomb, Neutral Bomb; safe to run again)
+        if: inputs.task == 'assault-records'
+        run: python records_updater.py --backfill-assault
       - name: Shenanigans backfill - rivals' participation and variant names of the group wins (safe to run again)
         if: inputs.task == 'shenanigans-backfill'
         run: |

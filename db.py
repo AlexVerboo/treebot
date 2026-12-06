@@ -1566,7 +1566,8 @@ def shenanigan_games(min_players, ctf_s, stockpile_s, since=None, until=None):
 def shenanigans_backfill_targets(min_players, ctf_s, stockpile_s, limit):
     """Match ids (str) to fetch again from Halo for /shenanigans, newest first:
     matchmade group wins whose other team has no rival stored with present_at_completion yet
-    (or no rivals stored at all), and Hold the Flag games without variant_name."""
+    (or no rivals stored at all), Hold the Flag games without variant_name, and Minigame wins
+    without variant_name (which Assault mode they were decides the Assault records)."""
     sql = """
     WITH squads AS (
         SELECT match_id, team_id, count(*) AS n FROM match_players
@@ -1583,7 +1584,8 @@ def shenanigans_backfill_targets(min_players, ctf_s, stockpile_s, limit):
                AND r.team_id <> g.team_id AND r.present_at_completion IS NULL)))
         OR (m.variant_name IS NULL AND (
             (m.mode_category = 'CTF' AND m.duration_s >= %(ctf)s) OR
-            (m.mode_category = 'STOCKPILE' AND m.duration_s >= %(stockpile)s))))
+            (m.mode_category = 'STOCKPILE' AND m.duration_s >= %(stockpile)s) OR
+            (m.mode_category = 'MINIGAME' AND t.outcome = 'win'))))
     ORDER BY m.start_time DESC LIMIT %(limit)s
     """
     with connection() as conn:
