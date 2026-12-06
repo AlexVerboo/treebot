@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, assault-probe, assault-records, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status]
         default: status
       target:
         description: "Rama de Neon"
@@ -66,7 +66,7 @@ jobs:
         if: inputs.task == 'status'
         run: python migrate.py --status
       - name: Migrate
-        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe' && inputs.task != 'openxbl-probe' && inputs.task != 'mcc-probe'
+        if: inputs.task != 'status' && inputs.task != 'history-probe' && inputs.task != 'halo5-probe' && inputs.task != 'shenanigans-probe' && inputs.task != 'assault-probe' && inputs.task != 'openxbl-probe' && inputs.task != 'mcc-probe'
         run: python migrate.py
       - name: Import from Google Sheets
         if: inputs.task == 'import-sheets'
@@ -118,6 +118,19 @@ jobs:
           name: shenanigans-probe
           path: shenanigans_probe.json
           if-no-files-found: ignore
+      - name: Assault probe (read only; SELECTs on the stored matches, never asks Halo)
+        if: inputs.task == 'assault-probe'
+        run: python assault_probe.py
+      - name: Keep the Assault probe report
+        if: always() && inputs.task == 'assault-probe'
+        uses: actions/upload-artifact@v4
+        with:
+          name: assault-probe
+          path: assault_probe.json
+          if-no-files-found: ignore
+      - name: Assault records from the stored history (Multibomb, Single Bomb, Neutral Bomb; safe to run again)
+        if: inputs.task == 'assault-records'
+        run: python records_updater.py --backfill-assault
       - name: Shenanigans backfill - rivals' participation and variant names of the group wins (safe to run again)
         if: inputs.task == 'shenanigans-backfill'
         run: |

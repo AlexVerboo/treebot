@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Assault records: Multibomb, Single Bomb, Neutral Bomb (6 Dec 2026)
+- Halo files Assault under "Minigame"; the game variant says which one. `records_updater.assault_mode()` names them **Assault: Multibomb** (`Assault:Multi-Bomb BTB`), **Assault: Single Bomb** (`Assault:One Bomb ...`) and **Assault: Neutral Bomb**; ranked and legacy variants are not records, and other minigames (Sentry Defense, Invasion, Husky Raid...) stay out as before.
+- Ranked by time (fastest win), written like One Flag ("3-0 / 2:45"). Big Team → Best Times, Squad Battle → Squad Battle Best Times. Map names drop "Assault" ("Fortitude Assault" → Fortitude).
+- Database → `assault-records` fills them from the stored history (no Halo calls; safe to run again). `assault-probe` (read only) reports how the bomb modes are stored. The `shenanigans-backfill` now also fetches the variant name of Minigame wins stored without it.
+
 ### Objective shout-outs in ggs + 🛡️ Objective MVP (5 Dec 2026)
 - **🎯 Objective** block in the ggs / 6 am recap and on the night page, right after the leaders: 🚩 most flag caps, 🏴 steals, ↩️ returns, ☠️ skull time, 🏰 zone caps, ⏱️ zone time, 🌱 seeds scored, 🥷 seeds stolen, 📡 extractions. Only the modes played that night; average per game **of that mode**, among the Trees who played at least half of that mode's group games, and only when the best value is above 0. 💀 Most deaths stays.
 - **🛡️ Objective MVP** in the Night awards (recap, night page, home page): most objective points per objective game (caps 3, steals / returns / carrier kills 1, zone caps 2, 1 per 30 s of flag / skull / zone time, seeds 2, extractions 3...). Needs `AWARDS_MIN_OBJ_GAMES` (2) or half the night's objective games; not given to the 👑 MVP when someone else qualifies. Shown with its top 3 highlights ("4 caps, 2 returns, 1:15 flag time").
