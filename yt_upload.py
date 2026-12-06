@@ -360,6 +360,12 @@ def status():
     lock = locked()
     print(f"Enabled (YOUTUBE_AUTO_UPLOAD=1): {enabled()}")
     print(f"Credentials present: {configured()}")
+    if configured():
+        try:
+            access_token()
+            print("Refresh token: OK (Google gave an access token)")
+        except Exception as e:
+            print(f"Refresh token: FAILED ({e}) → run get_youtube_token.py and update the secret")
     print(f"Privacy: {privacy()} · per run: {_int('YT_MAX_PER_RUN', 3)} · "
           f"attempts: {_int('YT_MAX_ATTEMPTS', 3)}")
     print(f"Lock: {json.dumps(lock) if lock else 'none'}")
