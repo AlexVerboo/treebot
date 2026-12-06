@@ -372,3 +372,31 @@ def test_two_xbox_clips_in_the_window_are_not_guessed(xbox):
     _run({A: [raw("a1", IN_GAME, 30), raw("a5", IN_GAME + dt.timedelta(minutes=27), 25)], B: []})
     offer = xbox.say("", attachments=[VID], at=LATER)     # which one? nobody can tell: offered
     assert offer.startswith("🎬 Halo clip?")
+
+
+MCC = "Halo: The Master Chief Collection"
+NO_GAMES = T - dt.timedelta(days=10)        # a night with no Infinite group games
+
+
+def test_mcc_clip_of_a_night_without_infinite_games_is_offered(xbox):
+    db.set_autoclips(int(B), "auto")
+    listing = {A: [raw("m1", NO_GAMES, 30, title=MCC)],
+               B: [raw("m2", NO_GAMES, 40, title=MCC),               # auto, but only offered
+                   raw("m3", IN_GAME, 30, title=MCC)]}               # group night: auto as before
+    result, _ = _run(listing)
+    rows = _rows()
+    assert (rows["m1"]["status"], rows["m1"]["flag"]) == ("awaiting_confirm", None)
+    assert rows["m1"]["night"] and rows["m1"]["code"]
+    assert (rows["m2"]["status"], rows["m2"]["flag"]) == ("awaiting_confirm", None)
+    assert rows["m3"]["status"] in ("uploading", "approved") and rows["m3"]["flag"] is None
+    assert result["flagged"] == 0
+
+
+def test_mcc_clip_flagged_by_the_old_rule_is_offered_on_the_next_run(xbox):
+    listing = {A: [raw("m1", NO_GAMES, 30, title=MCC)], B: []}
+    _run(listing)
+    db.xbox_update(_rows_id("m1"), status="xbox_new", xbox_flag="outside", confirm_code=None)
+    result, _ = _run(listing)
+    assert result["rechecked"] == 1
+    row = _rows()["m1"]
+    assert (row["status"], row["flag"]) == ("awaiting_confirm", None) and row["code"]
