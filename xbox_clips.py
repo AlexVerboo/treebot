@@ -12,10 +12,11 @@ gets, with no typing at all:
   - its night, and for Infinite the group match it was recorded in (map, mode, score) and the
     Trees of that match (the recording window [start, start + length] must touch
     [match start - 1 min, match end + 3 min]: the Xbox button saves what already happened);
-    MCC / Halo 5 have no stored match times: the night and that night's Trees;
+    MCC / Halo 5 have no stored match times: the night and that night's Trees (a night with no
+    Infinite games: just the night, and the clip is offered, never auto-published);
   - a title ("Breaker · CTF · Nov 27"), or the name the Tree gave it on Xbox;
   - flags that keep it out of the chat and off the channel (only the manager shows it):
-    short (< 6 s), outside (not in a group game / night), dup (the same Tree clipped the same
+    short (< 6 s), outside (Infinite, not in a group game), dup (the same Tree clipped the same
     moment twice, or in a burst: the longest one stays; or the Tree already sent that clip to
     GroupMe / the portal, see uploads.py "Xbox twins").
 
@@ -433,10 +434,22 @@ def _where(clip, xuid):
         if match:
             return night, match, [(x, "night") for x in match["xuids"] if int(x) != xuid], None
         return night, None, [], "outside"
+    # MCC / Halo 5: no stored match times. Group nights only count Infinite games, so a night of
+    # only MCC has none: the clip keeps its night with no other Trees tagged, and is offered
+    # (never auto-published, see store_clip) instead of being flagged 'outside'.
     row = db.get_night(night) or {}
     if not row.get("games"):
-        return night, None, [], "outside"
+        return night, None, [], None
     return night, None, [(x, "night") for x in db.night_players(night) if int(x) != xuid], None
+
+
+def _status(mode, flag, clip, players):
+    """status_for, except that an MCC / Halo 5 clip from a night with no group games is only
+    offered, even in auto mode: nothing says it was played with the group."""
+    status = status_for(mode, flag)
+    if status == "uploading" and clip["game"] != "halo-infinite" and not players:
+        status = "awaiting_confirm"
+    return status
 
 
 def _dup_check(xuid, clip):
@@ -488,7 +501,7 @@ def store_clip(xuid, mode, clip, now=None):
     if not flag and clip.get("seconds_known", True) and clip["seconds"] < MIN_SECONDS:
         flag = "short"
     flag = flag or _dup_check(xuid, clip) or _shared_check(xuid, clip)
-    status = status_for(mode, flag)
+    status = _status(mode, flag, clip, players)
     row = {
         "xbox_clip_id": clip["id"], "xbox_title_id": clip["title_id"], "status": status,
         "xbox_flag": flag, "xbox_seen_at": now, "duration_s": round(clip["seconds"], 2),
@@ -509,10 +522,24 @@ def store_clip(xuid, mode, clip, now=None):
 
 def recheck_outside(xuid, mode, now=None):
     """Infinite clips flagged 'outside' while the night's matches were not stored yet: if a group
-    match now covers them, they are offered / published like any other. Returns how many."""
+    match now covers them, they are offered / published like any other. MCC / Halo 5 clips
+    flagged 'outside' by the old rule (no Infinite games that night) are offered now, whatever
+    their age. Returns how many."""
     now = now or _now()
     fixed = 0
     for r in db.xbox_owner_rows(xuid, ["xbox_new"]):
+        if r["xbox_flag"] == "outside" and r["game"] in ("halo-mcc", "halo-5") and r["captured_at"]:
+            clip = {"start": r["captured_at"], "seconds": float(r["duration_s"] or 0), "game": r["game"]}
+            night, _, players, _ = _where(clip, xuid)
+            flag = "short" if clip["seconds"] < MIN_SECONDS else None
+            status = _status(mode, flag, clip, players)
+            cols = {"night_date": night, "xbox_flag": flag, "status": status}
+            if status == "awaiting_confirm":
+                cols["confirm_code"] = _code_for(xuid, night)
+                cols["confirm_expires_at"] = now + dt.timedelta(hours=confirm_hours())
+            db.xbox_update(r["id"], players=players, **cols)
+            fixed += 1
+            continue
         if r["xbox_flag"] != "outside" or r["game"] != "halo-infinite" or not r["captured_at"] \
                 or now - r["added_at"] > dt.timedelta(days=RECHECK_DAYS):
             continue
