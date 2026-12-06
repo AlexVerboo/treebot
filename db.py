@@ -1603,6 +1603,12 @@ def update_shenanigans_fields(match, rivals):
         if match.get("variant_name"):
             cur.execute("UPDATE matches SET variant_name = %s WHERE match_id = %s "
                         "AND variant_name IS NULL", (match["variant_name"], mid))
+            mode = match.get("mode")
+            if match.get("mode_category") == "MINIGAME" and mode and mode != "Minigame":
+                cur.execute("UPDATE matches SET mode = %s WHERE match_id = %s AND mode = 'Minigame'",
+                            (mode, mid))
+                cur.execute("UPDATE night_games SET mode = %s WHERE match_id = %s "
+                            "AND mode = 'Minigame'", (mode, mid))
         if rivals:
             cur.executemany("INSERT INTO rivals (xuid) VALUES (%s) ON CONFLICT DO NOTHING",
                             [(int(r["xuid"]),) for r in rivals])
