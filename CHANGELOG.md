@@ -2,6 +2,10 @@
 
 ## 2.0.0 (in development)
 
+### One name per map and Assault by name across the site (6 Dec 2026)
+- Stored games use the base map ("Thunderhead Assault", "Deadlock Sentry Defense" → Thunderhead, Deadlock) and the Assault name instead of "Minigame" (`ingest.stored_mode`), so night pages, player pages, calendar, search and Wrapped match the catalog and the records.
+- Migration 021 renames the stored matches and night_games; `shenanigans-backfill` also names the Assault games whose variant it fills in. Run `nights-backfill` to refresh the saved night summaries.
+
 ### Maps & Modes: one card per map, Assault by its name (6 Dec 2026)
 - Mode versions of a map count as the map: "Thunderhead Assault", "Fortitude Assault", "Deadlock Sentry Defense"... join Thunderhead, Fortitude, Deadlock (`maps.base_map`), media and night counts included.
 - Assault games stop showing as "Minigame": the catalog names them **Assault: Multibomb / Single Bomb / Neutral Bomb** (same as the records, so each card shows its Assault records) and counts them by their playlist size (12v12 / 8v8) instead of "Other". Other minigames stay as they were.

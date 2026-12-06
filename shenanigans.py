@@ -305,8 +305,11 @@ async def backfill(client, members, limit=1500):
         try:
             stats = await api(client.stats.get_match_stats, mid)
             info = stats.match_info
-            match = {"match_id": mid,
-                     "variant_name": (await names.get("variant", info.ugc_game_variant)) or None}
+            variant = (await names.get("variant", info.ugc_game_variant)) or None
+            playlist = (await names.get("playlist", info.playlist)) if info.playlist else ""
+            match = {"match_id": mid, "variant_name": variant,
+                     "mode_category": getattr(info.game_variant_category, "name", None),
+                     "mode": ingest.stored_mode(info.game_variant_category, variant, playlist)}
             db.update_shenanigans_fields(match, ingest.rival_rows(stats, members))
             done += 1
         except Exception as e:

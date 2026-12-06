@@ -49,7 +49,7 @@ import re
 import sys
 
 import db
-from records_updater import MODE_NAMES, api, clean_map_name, log, short_err
+from records_updater import MODE_NAMES, api, assault_mode, clean_map_name, log, short_err
 
 HOURS = float(os.getenv("INGEST_HOURS", "48"))
 NEW_MEMBER_DAYS = float(os.getenv("INGEST_NEW_MEMBER_DAYS", "30"))
@@ -86,6 +86,14 @@ def mode_name(category):
             or cat.replace("MULTIPLAYER_", "").replace("_", " ").title())
 
 
+def stored_mode(category, variant="", playlist=""):
+    """Display mode; Assault games (filed by Halo as "Minigame") get their real name."""
+    cat = category.name if hasattr(category, "name") else str(category)
+    if cat.endswith("MINIGAME"):
+        return assault_mode(variant, playlist) or mode_name(category)
+    return mode_name(category)
+
+
 def _plain(value):
     """Pydantic model / dict -> JSON-friendly dict (timedeltas as seconds)."""
     if hasattr(value, "model_dump"):
@@ -120,7 +128,7 @@ def match_row(stats, map_raw="", playlist_raw="", variant_raw=""):
         "map_asset_id": info.map_variant.asset_id if info.map_variant else None,
         "map_version_id": info.map_variant.version_id if info.map_variant else None,
         "map_name": clean_map_name(RANKED.sub("", map_raw or "")) or None,
-        "mode": mode_name(info.game_variant_category),
+        "mode": stored_mode(info.game_variant_category, variant_raw, playlist_raw),
         "mode_category": getattr(info.game_variant_category, "name", None),
         "playlist_id": info.playlist.asset_id if info.playlist else None,
         "playlist_name": playlist_raw or None,

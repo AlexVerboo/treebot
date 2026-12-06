@@ -260,7 +260,7 @@ def short_err(e):
 
 
 MAP_SUFFIXES = re.compile(r"\s*[-–:]?\s*\b(heavies|one flag|ctf|capture the flag|btb|big team|"
-                          r"slayer|stockpile|total control|king of the hill|koth|oddball|strongholds|assault)\b.*$",
+                          r"slayer|stockpile|total control|king of the hill|koth|oddball|strongholds|assault|sentry defense)\b.*$",
                           re.I)
 
 

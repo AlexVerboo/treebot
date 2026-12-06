@@ -301,3 +301,44 @@ def test_build_merges_assault_map_into_base():
     th = out["maps"][0]
     assert th["games"] == 15 and th["sizes"]["12v12"]["games"] == 15
     assert {m["name"] for m in out["modes"]} == {"Slayer", "Assault: Multibomb"}
+
+
+def test_stored_mode_names_assault():
+    import ingest
+    import records_updater as ru
+    assert ingest.stored_mode("MINIGAME", "Assault:Multi-Bomb BTB", "Big Team Battle") == "Assault: Multibomb"
+    assert ingest.stored_mode("MINIGAME", "BTB:Sentry Defense", "Big Team Battle") == "Minigame"
+    assert ingest.stored_mode("MINIGAME", "Assault:One Bomb Squad Ranked", "Ranked Squad Battle") == "Minigame"
+    assert ingest.stored_mode("CTF", "Assault:Multi-Bomb BTB", "") == "Capture the Flag"
+    assert ru.clean_map_name("Deadlock Sentry Defense") == "Deadlock"
+
+
+def test_migration_021_renames_stored_games(database):
+    import os
+    import uuid
+    import migrate
+    rows = [("Thunderhead Assault", "Minigame", "MINIGAME", "Assault:Multi-Bomb BTB", "Big Team Battle"),
+            ("Deadlock Sentry Defense", "Minigame", "MINIGAME", "BTB:Sentry Defense", "Big Team Battle"),
+            ("Refuge", "Minigame", "MINIGAME", "Assault:One Bomb Squad Ranked", "Ranked Squad Battle"),
+            ("Gyre", "Minigame", "MINIGAME", "Assault:Neutral Bomb Squad", "Squad Battle"),
+            ("Breaker", "Capture the Flag", "CTF", None, "Big Team Battle")]
+    ids = [uuid.uuid4() for _ in rows]
+    with database.connection() as conn:
+        conn.execute("INSERT INTO game_nights (night_date, games) VALUES (current_date, 5)")
+        for mid, (m, mode, cat, var, pl) in zip(ids, rows):
+            conn.execute("INSERT INTO matches (match_id, start_time, map_name, mode, mode_category, "
+                         "variant_name, playlist_name) VALUES (%s, now(), %s, %s, %s, %s, %s)",
+                         (mid, m, mode, cat, var, pl))
+            conn.execute("INSERT INTO night_games (night_date, match_id, start_time, team_id, map, "
+                         "mode, outcome) VALUES (current_date, %s, now(), 0, %s, %s, 'win')",
+                         (mid, m, mode))
+        conn.execute(open(os.path.join(migrate.MIGRATIONS_DIR, "021_assault_names.sql")).read())
+        got = {str(r[0]): r[1:] for r in conn.execute(
+            "SELECT m.match_id, m.map_name, m.mode, ng.map, ng.mode FROM matches m "
+            "JOIN night_games ng ON ng.match_id = m.match_id").fetchall()}
+    assert [got[str(i)] for i in ids] == [
+        ("Thunderhead", "Assault: Multibomb", "Thunderhead", "Assault: Multibomb"),
+        ("Deadlock", "Minigame", "Deadlock", "Minigame"),
+        ("Refuge", "Minigame", "Refuge", "Minigame"),
+        ("Gyre", "Assault: Neutral Bomb", "Gyre", "Assault: Neutral Bomb"),
+        ("Breaker", "Capture the Flag", "Breaker", "Capture the Flag")]
