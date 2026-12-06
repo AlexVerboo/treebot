@@ -398,6 +398,9 @@ async def main(args):
                   limit=args.limit)
         import maps                     # pictures of new maps for /maps (never raises)
         await maps.fetch_art(client, session)
+        if not args.gamertag and not args.rivals:
+            import mcc                  # Halo: MCC matches from Waypoint (never raises)
+            await asyncio.to_thread(mcc.ingest, player.spartan_token.token)
 
 
 def parse_args(argv):

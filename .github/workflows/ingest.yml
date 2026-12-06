@@ -68,6 +68,7 @@ jobs:
         env:
           HOURS: ${{ inputs.hours || vars.INGEST_HOURS || '48' }}
           WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
+          MCC_INGEST: ${{ vars.MCC_INGEST || '' }}
       - name: Sync clips (YouTube feed; never stops the run)
         run: python clips.py sync
         env:
