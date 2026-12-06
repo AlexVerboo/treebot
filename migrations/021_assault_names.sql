@@ -12,8 +12,8 @@ UPDATE matches SET mode = CASE
         WHEN variant_name ILIKE '%neutral bomb%' THEN 'Assault: Neutral Bomb'
         ELSE mode END
 WHERE mode_category = 'MINIGAME' AND mode = 'Minigame' AND variant_name IS NOT NULL
-  AND variant_name NOT ILIKE ANY (ARRAY['%ranked%', '%legacy%'])
-  AND coalesce(playlist_name, '') NOT ILIKE ANY (ARRAY['%ranked%', '%legacy%']);
+  AND NOT (variant_name ILIKE ANY (ARRAY['%ranked%', '%legacy%']))
+  AND NOT (coalesce(playlist_name, '') ILIKE ANY (ARRAY['%ranked%', '%legacy%']));
 
 UPDATE matches SET map_name = regexp_replace(map_name, '\s+(Assault|Sentry Defense)\s*$', '', 'i')
 WHERE map_name ~* '\S\s+(Assault|Sentry Defense)\s*$';
