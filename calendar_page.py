@@ -301,6 +301,7 @@ def build_night(row, attendance, awards):
         "ties": row["ties"], "record": nights.record(row),
         "first_game_at": _iso(row["first_game_at"]), "last_game_at": _iso(row["last_game_at"]),
         "attendance": who, "matches": s.get("matches", []), "leaders": s.get("leaders", []),
+        "objective": s.get("objective", []),
         "awards": (awards or {}).get("payload"),
         "prev": None, "next": None,
         "ggs": "said" if row.get("ggs_requested_at") else (
@@ -314,7 +315,7 @@ def media_night(night_date, media):
         "date": night_date.isoformat(), "title": nights.label(night_date), "media_only": True,
         "games": 0, "wins": 0, "losses": 0, "ties": 0, "record": "0-0",
         "first_game_at": None, "last_game_at": None, "attendance": [], "matches": [],
-        "leaders": [], "awards": None, "prev": None, "next": None, "ggs": None, "clips": media,
+        "leaders": [], "objective": [], "awards": None, "prev": None, "next": None, "ggs": None, "clips": media,
     }
 
 
