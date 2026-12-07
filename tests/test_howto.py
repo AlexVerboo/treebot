@@ -57,3 +57,10 @@ def test_page_shows_the_picture_with_preview():
     assert 'property="og:image" content="https://' in html
     assert c.get("/howto/upload").status_code == 200
     assert c.get("/howto/nope").status_code == 404
+
+
+def test_web_app_address_becomes_image_service_url(monkeypatch):
+    monkeypatch.setenv("HOWTO_UPLOAD_IMAGE",
+                       " https://m.groupme.com/uploads/fc35e41fb4184420aac0cff57311043d/1080x2122.original.png ")
+    assert howto.groupme_image("upload") == \
+        "https://i.groupme.com/1080x2122.png.fc35e41fb4184420aac0cff57311043d"

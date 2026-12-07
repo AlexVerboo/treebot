@@ -7,9 +7,11 @@ on TreesTV); howto! with no word shows it, and so does howto! upload / howto! vi
 GroupMe only shows pictures in a bot message when they are on GroupMe's own image service
 (i.groupme.com). Without that URL the bot sends a link to treesinspace.net/howto/<name>, whose
 preview card shows the picture. To make the bot post the picture itself, put the i.groupme.com
-URL of the PNG in Render as HOWTO_UPLOAD_IMAGE (HOWTO_<NAME>_IMAGE for other guides).
+URL of the PNG in Render as HOWTO_UPLOAD_IMAGE (the m.groupme.com/uploads/... address
+the web app shows also works: it is turned into the i.groupme.com one) (HOWTO_<NAME>_IMAGE for other guides).
 """
 import os
+import re
 
 GUIDES = {
     "upload": {
@@ -37,10 +39,24 @@ def guide_for(arg):
     return None
 
 
+# The URL GroupMe's web app shows (copy image address) → the image service URL bots must use:
+# m.groupme.com/uploads/<id>/1080x2122.original.png → i.groupme.com/1080x2122.png.<id>
+_WEB_URL = re.compile(r"^https?://m\.groupme\.com/uploads/([0-9a-f]+)/(\d+x\d+)(?:\.original)?\.(\w+)",
+                      re.I)
+
+
+def to_image_service(url):
+    m = _WEB_URL.match(url or "")
+    if m:
+        ident, size, ext = m.groups()
+        return f"https://i.groupme.com/{size}.{ext.lower()}.{ident}"
+    return url
+
+
 def groupme_image(name):
     """i.groupme.com URL of the picture if one is set in Render, else None."""
     url = (os.getenv(f"HOWTO_{name.upper()}_IMAGE") or "").strip()
-    return url or None
+    return to_image_service(url) or None
 
 
 def reply(arg, base_url):

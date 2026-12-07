@@ -5,7 +5,7 @@
 ### howto!: picture guide to send clips to TreesTV (6 Dec 2026)
 - **howto!** in GroupMe (also `howto! upload` / `videos` / `clips`) shows an infographic on how to put a clip on TreesTV: `iam!` once, share from the Xbox app to GroupMe, send it (reply **ok**) or type `upload!` with details, `confirm!` / `cancel!`, where it shows up. Listed in `menu!`.
 - New page **/howto** (and /howto/upload) with the picture and a preview card (og:image), so the link in GroupMe shows it.
-- GroupMe only shows bot pictures hosted on i.groupme.com: set `HOWTO_UPLOAD_IMAGE` in Render to that URL and the bot posts the picture itself; without it, it sends the link.
+- GroupMe only shows bot pictures hosted on i.groupme.com: set `HOWTO_UPLOAD_IMAGE` in Render to that URL (or the m.groupme.com/uploads/... address of the web app, turned into it) and the bot posts the picture itself; without it, it sends the link.
 - The picture is `static/howto/upload.png`, made from `howto_art/upload.html` with `python make_howto.py`. `howto.py`, `tests/test_howto.py`.
 
 ### One name per map and Assault by name across the site (6 Dec 2026)
