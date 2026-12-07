@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>{{ guide.title }} · Trees in Space</title>
+<meta name="description" content="{{ guide.description }}">
+<meta property="og:title" content="{{ guide.title }} · Trees in Space">
+<meta property="og:description" content="{{ guide.description }}">
+<meta property="og:image" content="{{ image_abs }}">
+<meta property="og:image:width" content="1080">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { --sky: #0c1424; --line: #24324f; --text: #e6ecf5; --leaf: #5fd08a; color-scheme: dark; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 15px/1.6 "Segoe UI", system-ui, sans-serif; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 16px 12px 48px; }
+.wrap img { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--line); }
+.more { text-align: center; margin-top: 14px; }
+.more a { color: var(--leaf); }
+</style>
+</head>
+<body>
+{% set active = "" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <h1 style="position:absolute;left:-9999px">{{ guide.title }}</h1>
+  <a href="{{ image_url }}"><img src="{{ image_url }}" alt="{{ guide.alt }}"></a>
+  <p class="more"><a href="/media">Open TreesTV →</a></p>
+</main>
+{% include "_sitefoot.html" %}
+</body>
+</html>

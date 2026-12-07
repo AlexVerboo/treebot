@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import requests
 from urllib.parse import quote
-from flask import Flask, Response, request, jsonify, render_template, url_for, redirect
+from flask import Flask, Response, request, jsonify, render_template, url_for, redirect, abort
 
 import alerts
 import callouts
@@ -39,6 +39,7 @@ import status as status_page
 import wrapped
 import snakemagic
 import soundboard
+import howto
 import portal
 import r2
 import uploads
@@ -173,6 +174,7 @@ def show_help():
         "sí | preguntar | no)\n"
         "- login! <code> → log in to the gallery manager (treesinspace.net/manage) / entrar! <código>\n"
         + ("- wrapped! → Your Trees Wrapped (the year in Halo)\n" if wrapped.revealed() else "")
+        + "- howto! → Picture guide: how to send your clips to TreesTV\n"
         + "- menu! / help → This list"
     )
 
@@ -249,6 +251,13 @@ def cmd_records(kind, query):
 def cmd_random_image():
     n, url = sheets.random_image()
     return send_image(f"Picking Random Image No{n} from Trees in Spaces Archive", url)
+
+def cmd_howto(arg):
+    """howto! [guide]: the picture guide (posted as a picture if HOWTO_<NAME>_IMAGE is set)."""
+    text, image = howto.reply(arg, nights.public_url())
+    if image and send_image(text, image):
+        return True
+    return send_message(text)
 
 def cmd_snakemagic():
     msg = snakemagic.random_video()
@@ -775,6 +784,17 @@ def terms_view():
                            contact=(os.getenv("CONTACT_EMAIL") or "").strip())
 
 
+# ===== Picture guides: /howto/<name> (howto.py; howto! in GroupMe links here) =====
+@app.route("/howto", methods=['GET'])
+@app.route("/howto/<name>", methods=['GET'])
+def howto_view(name=howto.DEFAULT):
+    if name not in howto.GUIDES:
+        abort(404)
+    image_url = url_for("static", filename=f"howto/{name}.png")
+    return render_template("howto.html", guide=howto.GUIDES[name], image_url=image_url,
+                           image_abs=nights.public_url() + image_url)
+
+
 # ===== Soundboard: every announcer clip of the group (soundboard.py) =====
 def _soundboard_data():
     pics = {}
@@ -1158,6 +1178,8 @@ def handle_message(data):
         cmd_iam(sender_id, name, originaldata.strip()[4:])
     elif text in comandos:
         comandos[text]()
+    elif text.split(" ", 1)[0] in ("howto!", "how-to!", "guide!"):
+        cmd_howto(text.split(" ", 1)[1] if " " in text else "")
     else:
         for prefix, kind in con_argumento.items():
             if text.startswith(prefix):
