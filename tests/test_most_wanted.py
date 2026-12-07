@@ -170,7 +170,15 @@ def test_rivals_backfill_limit_leaves_the_rest(database):
     assert res["fetched"] == 1
 
 
+def _no_carry(monkeypatch):
+    """These tests check the board flow, not the skill filter (fake kills are arbitrary)."""
+    monkeypatch.setenv("WANTED_MIN_CARRY", "0")
+    monkeypatch.setenv("WANTED_CARRY_MIN_MULT", "1")
+    monkeypatch.setenv("WANTED_CARRY_MAX_MULT", "1")
+
+
 def test_refresh_syncs_sheet_and_builds_board(database, monkeypatch):
+    _no_carry(monkeypatch)
     now = dt.datetime.now(dt.timezone.utc)
     games = [group_game(n, now - dt.timedelta(days=n), "win" if n % 3 == 0 else "loss")
              for n in range(1, 13)]
@@ -273,6 +281,7 @@ def test_pages_without_database_are_503(web, monkeypatch):
 
 
 def test_most_wanted_and_blacklist_pages(web, database, monkeypatch):
+    _no_carry(monkeypatch)
     now = dt.datetime.now(dt.timezone.utc)
     games = [group_game(n, now - dt.timedelta(days=n), "win" if n % 3 == 0 else "loss")
              for n in range(1, 13)]
@@ -315,6 +324,7 @@ def test_wanted_command(web, database, monkeypatch):
 
 
 def test_refresh_stores_snapshot_and_pages_read_it(web, database, monkeypatch):
+    _no_carry(monkeypatch)
     now = dt.datetime.now(dt.timezone.utc)
     games = [group_game(n, now - dt.timedelta(days=n), "win" if n % 3 == 0 else "loss")
              for n in range(1, 13)]
