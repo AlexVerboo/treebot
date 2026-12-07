@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, assault-probe, assault-records, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, assault-probe, assault-records, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wanted-skill-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status]
         default: status
       target:
         description: "Rama de Neon"
@@ -167,6 +167,12 @@ jobs:
       - name: Most Wanted preview (does not post)
         if: inputs.task == 'wanted-preview'
         run: python most_wanted.py --preview --top 25
+        env:
+          GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
+          WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
+      - name: Most Wanted skill preview (does not post)
+        if: inputs.task == 'wanted-skill-preview'
+        run: python wanted_skill_preview.py --top 30
         env:
           GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
           WANTED_MIN_ENCOUNTERS: ${{ vars.WANTED_MIN_ENCOUNTERS || '' }}
