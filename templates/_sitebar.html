@@ -51,7 +51,20 @@
 @media (max-width: 640px) {
   .ss { order: 4; flex-basis: 100%; max-width: none; }
   .ss input { font-size: 16px; padding-top: 8px; padding-bottom: 8px; }  /* 16px: iOS does not zoom */
+  /* Phones: bigger tap targets in the top links; the bar slides away while scrolling down
+     and comes back on the first scroll up (it is ~120px tall, 15% of a phone screen). */
+  .sitebar .links { gap: 0 18px; }
+  .sitebar .links a { display: inline-block; padding: 6px 0; }
+  .sitebar-in { padding-top: 8px; padding-bottom: 8px; row-gap: 4px; }
+  .sitebar { transition: transform .22s ease; will-change: transform; }
+  .sitebar.sb-away { transform: translateY(-100%); }
 }
+@media (prefers-reduced-motion: reduce) { .sitebar { transition: none; } }
+/* Every page: an element with the hidden attribute stays hidden even if a class gives it a display. */
+[hidden] { display: none !important; }
+/* Sideways-scrolling tables and chip rows: a fade on the right edge says there is more to swipe. */
+.sb-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+           mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
 </style>
 <div class="sitebar" role="navigation" aria-label="Site">
   <div class="sitebar-in">
@@ -150,5 +163,37 @@
       e.preventDefault(); input.focus(); input.select();
     }
   });
+})();
+
+// Phones: hide the top bar while scrolling down, show it again on scroll up or near the top.
+(() => {
+  const bar = document.querySelector(".sitebar");
+  const phone = window.matchMedia("(max-width: 640px)");
+  let lastY = window.scrollY, ticking = false;
+  const update = () => {
+    ticking = false;
+    const y = window.scrollY, dy = y - lastY;
+    const busy = document.activeElement && document.activeElement.id === "site-search";
+    if (!phone.matches || busy || y < 140) bar.classList.remove("sb-away");
+    else if (dy > 6) bar.classList.add("sb-away");
+    else if (dy < -6) bar.classList.remove("sb-away");
+    if (Math.abs(dy) > 6 || y < 140) lastY = y;
+  };
+  window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, {passive: true});
+  document.getElementById("site-search").addEventListener("focus", () => bar.classList.remove("sb-away"));
+})();
+
+// Sideways scrollers (.table-box, .scroll, .chips): fade the right edge while there is more to the right.
+(() => {
+  const SEL = ".table-box, .scroll, .chips";
+  const mark = el => el.classList.toggle("sb-more", el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  const all = () => document.querySelectorAll(SEL).forEach(mark);
+  document.addEventListener("scroll", e => { const t = e.target; if (t.matches && t.matches(SEL)) mark(t); }, {capture: true, passive: true});
+  window.addEventListener("resize", all);
+  window.addEventListener("load", all);
+  let t = 0;
+  new MutationObserver(() => { clearTimeout(t); t = setTimeout(all, 150); })
+    .observe(document.documentElement, {childList: true, subtree: true});
+  document.addEventListener("DOMContentLoaded", all);
 })();
 </script>
