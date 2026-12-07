@@ -8,7 +8,7 @@ on:
       task:
         description: "Qué hacer (migrate siempre corre primero)"
         type: choice
-        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, assault-probe, assault-records, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wanted-skill-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status, mcc-snapshot]
+        options: [status, migrate, import-sheets, members-audit, member-history, tree-since-report, tree-since, backfill, history-probe, halo5-probe, shenanigans-probe, assault-probe, assault-records, shenanigans-backfill, halo5-sync, halo5-history, rivals-backfill, nights-backfill, wanted-preview, wanted-skill-preview, wingmen-preview, awards-preview, morning-preview, recap-preview, recap-post, clips-sync, youtube-status, youtube-unlock, xbox-status, openxbl-probe, mcc-probe, mcc-status, mcc-snapshot, roots-h5-snapshot]
         default: status
       target:
         description: "Rama de Neon"
@@ -250,6 +250,9 @@ jobs:
       - name: MCC snapshot (group nights, /mcc, MCC on the calendar and in Roots)
         if: inputs.task == 'mcc-snapshot'
         run: python mcc_site.py
+      - name: Roots Halo 5 snapshot (Halo 5 era in Roots, Halo 5 days on the calendar)
+        if: inputs.task == 'roots-h5-snapshot'
+        run: python roots_h5.py
       - name: MCC probe (Halo Waypoint MCC stats; read only, never writes, no token in the output)
         if: inputs.task == 'mcc-probe'
         run: python mcc_probe.py ${GAMERTAG:+--gamertags "$GAMERTAG"}

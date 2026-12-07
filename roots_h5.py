@@ -137,11 +137,33 @@ def returns(games):
             for d, c in sorted(by_day.items())]
 
 
+def calendar_days(games):
+    """{date iso: {games, wins, losses, ties, infiltrations, trees, level}} for every Halo 5 group
+    day (era and later), for the calendar's Halo 5 color."""
+    by_day = defaultdict(Counter)
+    who = defaultdict(set)
+    for g in games:
+        c = by_day[g["day"]]
+        c["games"] += 1
+        res = outcome(r for _, r in g["players"])
+        if res:
+            c[res] += 1
+        who[g["day"]].update(x for x, _ in g["players"])
+    out = {}
+    for d, c in sorted(by_day.items()):
+        n = c["games"]
+        out[d.isoformat()] = {"games": n, "wins": c["W"], "losses": c["L"], "ties": c["T"],
+                              "infiltrations": c["X"], "trees": len(who[d]),
+                              "level": 1 if n <= 2 else 2 if n <= 5 else 3 if n <= 9 else 4}
+    return out
+
+
 def build(games, trees, pics):
     """games: db.roots_h5_games() (oldest first); trees: db.roots_trees(); pics: db.gamerpics().
     Returns the chapter JSON."""
     key = lambda gt: "".join(gt.lower().split())
     names = {t["xuid"]: t["gamertag"] for t in trees}
+    cal = calendar_days(games)
     later = [g for g in games if g["day"] >= INFINITE]
     games = [g for g in games if g["day"] < INFINITE]
     h5 = [t for t in trees if t["tree_era"] == "Halo 5" and t["tree_since"]]
@@ -185,6 +207,7 @@ def build(games, trees, pics):
         "days_by_tree": {gt: {str(y): len(ds) for y, ds in ys.items()}
                          for gt, ys in sorted(per_tree.items())},
         "arrivals": arrivals,
+        "calendar_days": cal,
         "since_launch": sum(1 for a in arrivals if a["since_launch"]),
         "bridge": {"from_h5": [person(t)["gamertag"] for t in
                                sorted(h5, key=lambda t: t["gamertag"].lower())],
@@ -243,6 +266,18 @@ def chapter():
     except Exception as e:
         log(f"Roots Halo 5 chapter unavailable: {e!r}")
         return None
+
+
+def day_summary(day):
+    """The Halo 5 group day of that date (from the chapter) or None. day: date."""
+    return ((chapter() or {}).get("calendar_days") or {}).get(day.isoformat())
+
+
+def calendar_range(first, last):
+    """{date iso: day} of the Halo 5 group days in [first, last]."""
+    days = (chapter() or {}).get("calendar_days") or {}
+    a, b = first.isoformat(), last.isoformat()
+    return {k: v for k, v in days.items() if a <= k <= b}
 
 
 ERRORS = {400: "That is not a date (use YYYY-MM-DD) 🌱",

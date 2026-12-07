@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Halo 5 days on the calendar, like MCC (7 Dec 2026)
+- **/calendar**: Halo 5 group days (2+ Halo 5-era Trees in the same match, as in Roots) in **blue**, month and year views, same intensity steps; badges (H5 / MCC) when a day has more than one game; navigation reaches back to Halo 5's launch (Oct 2015). Halo 5 counts days (the history has no time of day).
+- A blue day opens /roots/h5/<date> (which now links back to the calendar). /night/<date> mentions the Halo 5 day of the same date, and redirects there when there was no Infinite or MCC night.
+- The Roots Halo 5 snapshot now carries every group day (`calendar_days`, era and later). New Database task **`roots-h5-snapshot`** (`python roots_h5.py`) rebuilds it without recomputing Tree since; `tree-since` rebuilds it too.
+
 ### Roots: every game together, MCC included (7 Dec 2026)
 - MCC nights join Halo 5 and Infinite in the same "Year by year" list instead of their own section: each year's bar splits its group games three ways (Halo 5 blue, Infinite green, MCC purple), the month strip splits by game, and the record, splits and the hero tiles count all three.
 - "Days per Tree" adds each Tree's MCC nights per year (`roots.nights_by_tree` in the MCC snapshot). The MCC milestones stay.

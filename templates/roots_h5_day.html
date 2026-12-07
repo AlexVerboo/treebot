@@ -76,7 +76,7 @@ h3 { font: 700 13px var(--font-display); text-transform: uppercase; letter-spaci
 {% set active = "roots" %}{% include "_sitebar.html" %}
 <main class="wrap">
   <header class="hero">
-    <p class="nav"><a href="/roots">← Trees Roots</a><a href="/halo5">Halo 5 archive</a></p>
+    <p class="nav"><a href="/roots">← Trees Roots</a><a href="/halo5">Halo 5 archive</a><a href="/calendar?month={{ day[:7] }}">Calendar</a></p>
     <h1 id="title">Halo 5 · <span>{{ day }}</span></h1>
     <p class="sub" id="sub">Group games of the day: 2+ Halo 5 Trees in the same match.</p>
     <p class="sub arrived" id="arrived" hidden></p>
