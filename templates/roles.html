@@ -119,6 +119,16 @@ td.na { color: var(--muted); }
 .tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .tag.on { border-color: var(--leaf); color: var(--leaf); }
 .rank { color: var(--muted); width: 1%; }
+th button { padding: 6px 0; margin: -6px 0; }   /* taller tap area for sorting */
+/* Phones: the gamertag stays pinned while the stats scroll sideways; the tags column only shows
+   on "All Trees" (in a role tab the tab already says the role). */
+@media (max-width: 640px) {
+  th.rank, td.rank { display: none; }
+  th.gtc, td.gt { position: sticky; left: 0; z-index: 1; background: var(--panel);
+    box-shadow: 1px 0 0 var(--line); max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+  th, td { padding: 10px 10px; }
+  .role-tab th.tagc, .role-tab td.tagc { display: none; }
+}
 .note { color: var(--muted); font-size: 13px; margin: 0; }
 </style>
 </head>
@@ -203,7 +213,8 @@ function render() {
     if (vals.length > 1) best[k] = low(k) ? Math.min(...vals) : Math.max(...vals);
   });
   $("count").textContent = `${list.length} tree${list.length === 1 ? "" : "s"}`;
-  $("thead").innerHTML = `<tr><th class="rank">#</th><th>Gamertag</th><th>Tags</th>` + cols.map(k => {
+  document.querySelector(".table-box").classList.toggle("role-tab", !t.all);
+  $("thead").innerHTML = `<tr><th class="rank">#</th><th class="gtc">Gamertag</th><th class="tagc">Tags</th>` + cols.map(k => {
     const s = k === sortKey ? (sortDir < 0 ? "descending" : "ascending") : null;
     return `<th class="num"${s ? ` aria-sort="${s}"` : ""}><button data-k="${k}">${esc((DATA.stats[k] || {}).label || k)}${s ? (sortDir < 0 ? " ▼" : " ▲") : ""}</button></th>`;
   }).join("") + `</tr>`;
@@ -216,7 +227,7 @@ function render() {
   $("rows").innerHTML = list.length ? list.map((p, i) => `<tr>
       <td class="rank">${i + 1}</td>
       <td class="gt"><a href="/player/${encodeURIComponent(p.gamertag)}">${esc(p.gamertag)}</a></td>
-      <td><div class="tags">${p.roles.map(r => `<span class="tag${r.toLowerCase() === t.name.toLowerCase() ? " on" : ""}">${esc(r)}</span>`).join("")}</div></td>
+      <td class="tagc"><div class="tags">${p.roles.map(r => `<span class="tag${r.toLowerCase() === t.name.toLowerCase() ? " on" : ""}">${esc(r)}</span>`).join("")}</div></td>
       ${cols.map(k => { const v = value(p, k); return `<td class="num${v === null ? " na" : v === best[k] ? " top" : ""}">${fmt(k, v)}</td>`; }).join("")}
     </tr>`).join("")
     : `<tr><td colspan="${span}" class="empty">Nobody has the ${esc(t.name)} tag yet. Tick the ${esc(t.name)} box next to their gamertag in the “Roles” sheet.</td></tr>`;
