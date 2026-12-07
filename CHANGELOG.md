@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Roots: every game together, MCC included (7 Dec 2026)
+- MCC nights join Halo 5 and Infinite in the same "Year by year" list instead of their own section: each year's bar splits its group games three ways (Halo 5 blue, Infinite green, MCC purple), the month strip splits by game, and the record, splits and the hero tiles count all three.
+- "Days per Tree" adds each Tree's MCC nights per year (`roots.nights_by_tree` in the MCC snapshot). The MCC milestones stay.
+- Needs the MCC snapshot rebuilt once (Database → `mcc-snapshot`) for the per-Tree MCC nights.
+
 ### Halo: MCC v1: MCC nights, /mcc, the calendar and Roots (7 Dec 2026)
 - **MCC night** (decided 7 Dec): 2+ Trees in the same MCC game. Waypoint gives no match id, so a group game is the same game (haloTitleId) started by 2+ Trees within 10 s; the night is 16:00-10:00 Mexico City, as for Infinite. W = every Tree won, L = none did, 🕵️ split = some won and some did not (opposite teams or free-for-all), kept out of the record.
 - `mcc_site.py` builds everything from `mcc_matches` into one snapshot (`site_snapshots['mcc']`): after every ingestion with new MCC games (or when there is none yet), and with Database → **`mcc-snapshot`**. No migration.

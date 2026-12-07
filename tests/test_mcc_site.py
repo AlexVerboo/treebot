@@ -99,6 +99,7 @@ def test_build_archive_fame_roots_and_calendar():
     r = data["roots"]
     assert r["nights"] == t["nights"] and r["years"][0]["year"] == 2026
     assert r["years"][0]["months"][9]["nights"] >= 1 and r["years"][0]["months"][11]["future"] is False
+    assert r["nights_by_tree"]["Alpha"]["2026"] == t["nights"]
     days = mcc_site.calendar_days(data, D(2026, 10, 1), D(2026, 10, 31))
     assert "2026-10-17" in days and days["2026-10-17"]["level"] >= 1
     assert mcc_site.calendar_days(None, D(2026, 10, 1), D(2026, 10, 31)) == {}
