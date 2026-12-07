@@ -63,6 +63,8 @@ h2 small { color: var(--muted); font-weight: 600; font-size: 18px; letter-spacin
 .small .name { font-size: 21px; }
 .alias { font-size: 16px; font-style: italic; color: var(--ink2); }
 .tag { color: #fff6e3; font-size: 13px; font-weight: 700; letter-spacing: .12em; padding: 4px 10px; text-transform: uppercase; }
+.tag.carry { background: #b5651d; margin-left: 4px; }
+.kpg { font-size: 13px; letter-spacing: .06em; margin-top: 4px; opacity: .85; }
 .tag.dominates { background: #8a1c1c; } .tag.even { background: #5c4a1c; } .tag.customer { background: #1f5a3a; } .tag.none { background: #5e5a52; }
 .stats { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
          border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); padding: 8px 0; margin-top: 4px; }
@@ -143,7 +145,9 @@ function mug(c) {
   return `<span aria-hidden="true">${esc(initials(c.gamertag))}</span>` +
     (pic ? `<img src="${esc(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "");
 }
-const tag = c => `<span class="tag ${esc(c.label || "none")}">${esc(c.label_text || "Not met yet")}</span>`;
+const tag = c => `<span class="tag ${esc(c.label || "none")}">${esc(c.label_text || "Not met yet")}</span>` +
+  (c.carrier ? `<span class="tag carry" title="Carries their team: ${c.carry}× a teammate's kills">Carry</span>` : "");
+const kpg = c => c.kills_pg != null ? `<div class="kpg">Avg ${c.kills_pg} kills vs Trees</div>` : "";
 
 function poster(c, no, small) {
   const kind = c.declared ? "DECLARED" : "SUGGESTED";
@@ -153,7 +157,7 @@ function poster(c, no, small) {
   if (!small) html += `<div class="dor">DEAD OR RESPAWNED</div>`;
   html += `<div class="mug">${mug(c)}</div><div class="name">${esc(c.gamertag)}</div>`;
   if (c.alias) html += `<div class="alias">“${esc(c.alias)}”</div>`;
-  html += tag(c);
+  html += tag(c) + kpg(c);
   if (small) {
     html += `<div class="line">${esc(c.record)} · ${c.encounters} encounters</div>
       <div class="seen">Last seen ${day(c.last_seen)}</div>`;
@@ -176,7 +180,7 @@ function render() {
     ? DATA.declared.map((c, i) => poster(c, i + 1, false)).join("")
     : `<p class="empty">No declared nemeses yet. Write a gamertag in the “Most Wanted” sheet.</p>`;
   const base = DATA.declared.length;
-  $("earned-sub").textContent = `· ${r.min_encounters}+ group encounters in the last ${r.days} days`;
+  $("earned-sub").textContent = `· ${r.min_encounters}+ group encounters in the last ${r.days} days and they carry their team`;
   $("posters").innerHTML = DATA.posters.length
     ? DATA.posters.map((c, i) => poster(c, base + i + 1, true)).join("")
     : `<p class="empty">Nobody has earned a poster yet.</p>`;
@@ -187,7 +191,7 @@ function render() {
       <td class="n">${num(c.bounty)} cR</td><td class="n">${esc(c.record)}</td>
       <td class="n">${c.encounters}</td><td>${tag(c)}</td><td>${day(c.last_seen)}</td></tr>`).join("");
   }
-  $("rules").textContent = `Reward: ${r.per_encounter} cR per encounter + ${r.their_win} when they win − ${r.our_win} when we win. Never below 0. Encounter = group game (2+ Trees on one team) with them on the other side. Record = our W-L-T against them.`;
+  $("rules").textContent = `Reward: ${r.per_encounter} cR per encounter + ${r.their_win} when they win − ${r.our_win} when we win. Never below 0, then multiplied by their carry (${r.carry_min_mult}× to ${r.carry_max_mult}×). Carry = their kills ÷ an average teammate's kills; suggested rivals need ${r.min_carry}+. Encounter = group game (2+ Trees on one team) with them on the other side. Record = our W-L-T against them.`;
   $("updated").textContent = `Updated ${DATA.updated}`;
 }
 render();

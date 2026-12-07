@@ -348,3 +348,24 @@ def test_pages_build_live_without_snapshot_table(web, database, monkeypatch):
                                                       "earned": [_card("Big", R2, 4050)]})
     d = web.get("/api/most-wanted").get_json()
     assert d["posters"][0]["gamertag"] == "Big"
+
+
+def test_carry_filters_average_players_and_scales_bounty():
+    games_raw = [{"match_id": mid(9), "start_time": T0, "map": "Live Fire", "mode": "Slayer",
+                  "teams": [{"team_id": 0, "outcome": "loss", "score": 40},
+                            {"team_id": 1, "outcome": "win", "score": 50}],
+                  "players": [{"xuid": A, "gamertag": "Alpha", "team_id": 0, "outcome": "loss",
+                               "kills": 10, "deaths": 20},
+                              {"xuid": B, "gamertag": "Bravo", "team_id": 0, "outcome": "loss",
+                               "kills": 8, "deaths": 15}]}]
+    rows = [{"match_id": mid(9), "xuid": R1, "team_id": 1, "kills": 24, "deaths": 6},   # carry
+            {"match_id": mid(9), "xuid": R2, "team_id": 1, "kills": 6, "deaths": 10}]   # average
+    aggs = mw.encounters(nights.group_games(games_raw, 2), rows, members=[A, B])
+    assert mw._carry(aggs[R1]["them"]) == 1.6 and mw._carry(aggs[R2]["them"]) == 0.4
+    cfg = {**mw.config(), "min_encounters": 1}
+    b = mw.build_board(aggs, {R1: {"gamertag": "Sniper"}, R2: {"gamertag": "Filler"}}, [], cfg)
+    assert [c["gamertag"] for c in b["earned"]] == ["Sniper"]
+    c = b["earned"][0]
+    assert c["base_bounty"] == 350 and c["bounty"] == 550     # 350 x 1.6 = 560 -> 550
+    assert c["kills_pg"] == 24.0 and c["carrier"] is False
+    assert mw.carry_mult(None) == 1.0 and mw.carry_mult(5) == 2.0 and mw.carry_mult(0.1) == 0.5

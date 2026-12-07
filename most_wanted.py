@@ -14,6 +14,12 @@ killed whom), plus their stats in those games.
 Bounty: 100 cR per encounter + 250 for each game they won - 150 for each game we won, never
 below 0 (WANTED_BOUNTY_ENCOUNTER / _THEIR_WIN / _OUR_WIN).
 
+Skill (Dec 2026): average players kept earning posters just by running into us. Per encounter
+"carry" = their kills / the average kills of their own team in that game (1.0 = an average
+teammate, 2.0 = twice that). Earned rivals need carry >= WANTED_MIN_CARRY (1.3), and the bounty
+above is multiplied by their carry, capped to 0.5 .. 2.0 (WANTED_CARRY_MIN_MULT / _MAX_MULT).
+Carry >= WANTED_CARRY_TAG (1.75) shows a "Carry" tag. Rivals without kill data count as 1.0.
+
 Label by our win rate against them: <= 35 % "Dominates us", >= 65 % "Our customer",
 otherwise "Even rival".
 
@@ -60,7 +66,11 @@ def config():
             "profile_max_per_run": int(_num("WANTED_PROFILE_MAX_PER_RUN", 600)),
             "per_encounter": int(_num("WANTED_BOUNTY_ENCOUNTER", 100)),
             "their_win": int(_num("WANTED_BOUNTY_THEIR_WIN", 250)),
-            "our_win": int(_num("WANTED_BOUNTY_OUR_WIN", 150))}
+            "our_win": int(_num("WANTED_BOUNTY_OUR_WIN", 150)),
+            "min_carry": _num("WANTED_MIN_CARRY", 1.3),
+            "carry_min_mult": _num("WANTED_CARRY_MIN_MULT", 0.5),
+            "carry_max_mult": _num("WANTED_CARRY_MAX_MULT", 2.0),
+            "carry_tag": _num("WANTED_CARRY_TAG", 1.75)}
 
 
 # ==============================
@@ -71,6 +81,24 @@ def bounty(wins, losses, ties, cfg=None):
     cfg = cfg or config()
     enc = wins + losses + ties
     return max(0, cfg["per_encounter"] * enc + cfg["their_win"] * losses - cfg["our_win"] * wins)
+
+
+def carry_mult(carry, cfg=None):
+    """Bounty multiplier from carry (None = no kill data = 1.0)."""
+    cfg = cfg or config()
+    if carry is None:
+        return 1.0
+    return min(cfg["carry_max_mult"], max(cfg["carry_min_mult"], carry))
+
+
+def skilled_bounty(wins, losses, ties, carry, cfg=None):
+    """bounty() x carry, rounded to 50 cR."""
+    cfg = cfg or config()
+    return int(round(bounty(wins, losses, ties, cfg) * carry_mult(carry, cfg) / 50) * 50)
+
+
+def _carry(t):
+    return round(t["carry_sum"] / t["carry_games"], 2) if t.get("carry_games") else None
 
 
 def label(wins, encounters):
@@ -108,6 +136,10 @@ def encounters(games, rival_rows, members=(), recent_since=None):
         res = _outcome(outcome)
         idx = {"win": 0, "loss": 1, "tie": 2}[res]
         when = m.get("start_time")
+        team_kills = {}
+        for p in list(by_match.get(str(m["match_id"]), [])) + list(m.get("players") or []):
+            if p.get("kills") is not None:
+                team_kills.setdefault(p.get("team_id"), []).append(p.get("kills") or 0)
         for r in by_match.get(str(m["match_id"]), []):
             x = str(r["xuid"])
             if x in members or r.get("team_id") == team:
@@ -118,7 +150,8 @@ def encounters(games, rival_rows, members=(), recent_since=None):
                               "first_seen": when, "last_seen": when,
                               "recent": {"encounters": 0, "wins": 0, "losses": 0, "ties": 0},
                               "them": {"games": 0, "kills": 0, "deaths": 0, "assists": 0,
-                                       "damage": 0, "score": 0},
+                                       "damage": 0, "score": 0, "carry_sum": 0.0,
+                                       "carry_games": 0},
                               "us": {"player_games": 0, "kills": 0, "deaths": 0},
                               "faced": Counter(), "modes": {}, "maps": {}, "matches": []}
             a["encounters"] += 1
@@ -137,6 +170,11 @@ def encounters(games, rival_rows, members=(), recent_since=None):
                 t["assists"] += r.get("assists") or 0
                 t["damage"] += r.get("damage_dealt") or 0
                 t["score"] += r.get("personal_score") or 0
+                mates = team_kills.get(r.get("team_id")) or []
+                avg = sum(mates) / len(mates) if mates else 0
+                if avg:
+                    t["carry_sum"] += (r.get("kills") or 0) / avg
+                    t["carry_games"] += 1
             for p in squad:
                 a["faced"][p["gamertag"]] += 1
                 if p.get("kills") is not None:
@@ -188,6 +226,7 @@ def _card(a, profile, cfg, nemesis=None):
               "maps": {}, "matches": []}
     t, u = a["them"], a["us"]
     lab = label(a["wins"], a["encounters"])
+    carry = _carry(t)
     gamertag = nemesis.get("gamertag") or profile.get("gamertag") or None
     return {
         "xuid": a["xuid"], "gamertag": gamertag, "gamerpic": profile.get("gamerpic"),
@@ -195,16 +234,22 @@ def _card(a, profile, cfg, nemesis=None):
         "declared_by": nemesis.get("declared_by"), "declared_on": nemesis.get("declared_on"),
         "encounters": a["encounters"], "wins": a["wins"], "losses": a["losses"],
         "ties": a["ties"], "record": f"{a['wins']}-{a['losses']}-{a['ties']}",
-        "bounty": bounty(a["wins"], a["losses"], a["ties"], cfg),
+        "bounty": skilled_bounty(a["wins"], a["losses"], a["ties"], carry, cfg),
+        "base_bounty": bounty(a["wins"], a["losses"], a["ties"], cfg),
+        "carry": carry, "carrier": carry is not None and carry >= cfg["carry_tag"],
+        "kills_pg": round(t["kills"] / t["games"], 1) if t["games"] else None,
         "label": lab, "label_text": LABELS.get(lab),
         "first_seen": _iso(a["first_seen"]), "last_seen": _iso(a["last_seen"]),
         "recent": a["recent"],
-        "them": {**t, "kd": round(t["kills"] / max(t["deaths"], 1), 2) if t["games"] else None,
+        "them": {**{k: v for k, v in t.items() if k not in ("carry_sum", "carry_games")},
+                 "carry": carry,
+                 "kd": round(t["kills"] / max(t["deaths"], 1), 2) if t["games"] else None,
                  "kills_pg": round(t["kills"] / t["games"], 1) if t["games"] else None},
         "us": {**u, "kd": round(u["kills"] / max(u["deaths"], 1), 2) if u["player_games"]
                else None},
         "faced": a["faced"], "modes": a["modes"], "maps": a["maps"],
-        "history": bounty_history(a["matches"], cfg),
+        "history": [int(round(v * carry_mult(carry, cfg) / 50) * 50)
+                    for v in bounty_history(a["matches"], cfg)],
         "encounters_list": [{**e, "start_time": _iso(e["start_time"]),
                              "night": _night(e["start_time"])}
                             for e in reversed(a["matches"][-10:])],
@@ -236,6 +281,9 @@ def build_board(aggs, profiles, nemeses, cfg=None):
     earned = []
     for x, a in aggs.items():
         if x in taken or a["encounters"] < cfg["min_encounters"]:
+            continue
+        carry = _carry(a["them"])
+        if carry is not None and carry < cfg["min_carry"]:
             continue
         p = profiles.get(x) or {}
         if not p.get("gamertag"):
@@ -401,7 +449,7 @@ def public_url():
 
 _POSTER_KEYS = ("xuid", "gamertag", "gamerpic", "declared", "alias", "declared_by",
                 "declared_on", "encounters", "wins", "losses", "ties", "record", "bounty",
-                "label", "label_text", "last_seen")
+                "label", "label_text", "last_seen", "carry", "carrier", "kills_pg")
 
 
 def page_json(b, cfg=None):
@@ -414,7 +462,9 @@ def page_json(b, cfg=None):
             "earned_total": len(b["earned"]),
             "rules": {"days": int(cfg["days"]), "min_encounters": cfg["min_encounters"],
                       "per_encounter": cfg["per_encounter"], "their_win": cfg["their_win"],
-                      "our_win": cfg["our_win"]},
+                      "our_win": cfg["our_win"], "min_carry": cfg["min_carry"],
+                      "carry_tag": cfg["carry_tag"], "carry_min_mult": cfg["carry_min_mult"],
+                      "carry_max_mult": cfg["carry_max_mult"]},
             "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
 
 
