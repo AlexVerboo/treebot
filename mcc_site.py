@@ -285,6 +285,10 @@ def roots_chapter(nights, today):
              "games": by_month[(year, mo)][1], "first_night": by_month[(year, mo)][2],
              "level": month_level(by_month[(year, mo)][0]),
              "future": dt.date(year, mo, 1) > today} for mo in range(1, 13)]})
+    by_tree = defaultdict(lambda: defaultdict(int))   # gamertag -> year -> MCC nights
+    for n in nights:
+        for a in n["attendance"]:
+            by_tree[a["gamertag"]][n["date"][:4]] += 1
     big = max(nights, key=lambda n: (n["games"], n["date"]))
     wins = sum(n["wins"] for n in nights)
     losses = sum(n["losses"] for n in nights)
@@ -294,6 +298,7 @@ def roots_chapter(nights, today):
         "splits": sum(n["splits"] for n in nights), **_rec(wins, losses),
         "biggest": {k: big[k] for k in ("date", "games", "wins", "losses", "trees")},
         "years": years,
+        "nights_by_tree": {gt: dict(ys) for gt, ys in sorted(by_tree.items())},
     }
 
 

@@ -171,7 +171,7 @@ footer { color: var(--muted); font-size: 13px; }
 /* Combined story: Halo 5 blue, Infinite green */
 .split { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--line); }
 .split span { display: block; height: 100%; }
-.split .s-h5 { background: var(--h5); } .split .s-inf { background: var(--leaf); }
+.split .s-h5 { background: var(--h5); } .split .s-inf { background: var(--leaf); } .split .s-mcc { background: var(--mcc); }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 6px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .c-h5 { color: var(--h5); } .c-inf { color: var(--leaf); }
@@ -220,13 +220,7 @@ footer { color: var(--muted); font-size: 13px; }
 }
 td.h5n { color: var(--h5); } td.infn { color: var(--leaf); }
 .c-mcc { color: var(--mcc); }
-.mccy { display: grid; gap: 8px; }
-.mccy .row { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 6px 12px; align-items: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
-.mccy .y { font: 700 20px var(--font-display); }
-.mccy .nums { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; grid-column: 2; }
-.mccy .nums b { color: var(--text); font-weight: 600; }
-.mccy .m2 { grid-column: 1 / -1; }
 td .both { display: grid; line-height: 1.2; }
 </style>
 </head>
@@ -248,14 +242,8 @@ td .both { display: grid; line-height: 1.2; }
   {% else %}
   <section>
     <h2>Year by year</h2>
-    <p class="sub">Each bar splits the year's group games by game. Open a year for its months, record and infiltrations. <span class="c-h5">Halo 5</span> counts days (the game only gives the date), <span class="c-inf">Infinite</span> counts game nights.</p>
+    <p class="sub">Each bar splits the year's group games by game. Open a year for its months, record and infiltrations. <span class="c-h5">Halo 5</span> counts days (the game only gives the date), <span class="c-inf">Infinite</span> and <span class="c-mcc">MCC</span> count game nights. <span id="mcc-note" hidden>MCC only goes as far back as each Tree's last ~100 MCC games reach: <a href="/mcc" style="color:var(--mcc)">the MCC archive →</a></span></p>
     <div class="years2" id="years"></div>
-  </section>
-
-  <section id="mcc-sec" hidden>
-    <h2>Halo: <span class="c-mcc">MCC</span> nights</h2>
-    <p class="sub" id="mcc-sub">Nights with 2+ Trees in the same Master Chief Collection game, in purple. Halo only keeps each player's last ~100 MCC games, so this goes as far back as those windows reach. <a href="/mcc" style="color:var(--mcc)">The MCC archive →</a></p>
-    <div class="mccy" id="mcc-years"></div>
   </section>
 
   <section>
@@ -271,7 +259,7 @@ td .both { display: grid; line-height: 1.2; }
 
   <section>
     <h2>Days per Tree</h2>
-    <p class="sub">Group days each Tree played per year: <span class="c-h5">Halo 5 days</span> and <span class="c-inf">Infinite nights</span>.</p>
+    <p class="sub">Group days each Tree played per year: <span class="c-h5">Halo 5 days</span>, <span class="c-inf">Infinite nights</span> and <span class="c-mcc">MCC nights</span>.</p>
     <div class="table-box"><table id="per-year"></table></div>
   </section>
   {% endif %}
@@ -287,7 +275,7 @@ const day = iso => new Date(iso + "T12:00:00");
 const fmt = iso => day(iso).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"});
 const mon = iso => day(iso).toLocaleDateString("en-US", {month: "short", year: "numeric"});
 const MON = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
-const H5C = "#5fd8ff", INFC = "#5fd08a";
+const H5C = "#5fd8ff", INFC = "#5fd08a", MCCC = "#b892ff";
 const initials = gt => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
 const keyOf = gt => String(gt).toLowerCase().replace(/\s+/g, "");
 function pic(gt, url) {
@@ -310,6 +298,7 @@ const tint = (c, lv) => `color-mix(in srgb, ${c} ${ALPHA[lv]}%, var(--panel))`;
 
 if (DATA) {
   const D = DATA, H = (D.halo5 && D.halo5.games) ? D.halo5 : null;
+  const MC = (D.mcc && D.mcc.nights) ? D.mcc : null;
   const P = D.progress || {};
   if (P.complete === false) {
     $("note").textContent = `⏳ Still digging the Infinite history: loaded back to ${P.loaded_from ? fmt(P.loaded_from) : "—"}` +
@@ -317,9 +306,9 @@ if (DATA) {
     $("note").hidden = false;
   }
 
-  // ---- one list of years: {year, h5: {...}|null, inf: {...}|null}
+  // ---- one list of years: {year, h5: {...}|null, inf: {...}|null, mcc: {...}|null}
   const Y = {};
-  const slot = y => (Y[y] = Y[y] || {year: y, h5: null, inf: null, h5m: Array(12).fill(0), infm: Array(12).fill(0), h5first: Array(12).fill(null)});
+  const slot = y => (Y[y] = Y[y] || {year: y, h5: null, inf: null, mcc: null, h5m: Array(12).fill(0), infm: Array(12).fill(0), mccm: Array(12).fill(0), h5first: Array(12).fill(null)});
   for (const y of D.years || []) {
     const o = slot(y.year); o.inf = y;
     y.months.forEach((m, i) => { o.infm[i] = m.nights; o.future = o.future || []; o.future[i] = m.future; });
@@ -338,18 +327,30 @@ if (DATA) {
       o.h5r.days += 1;
     }
   }
+  if (MC) {
+    for (const y of MC.years) {
+      if (!y.nights) continue;
+      const o = slot(y.year); o.mcc = y;
+      y.months.forEach((m, i) => { o.mccm[i] = m.nights; });
+    }
+    $("mcc-note").hidden = false;
+  }
   const years = Object.values(Y).sort((a, b) => b.year - a.year);
   const stat = o => {
-    const h = o.h5 || o.h5r || {}, f = o.inf || {};
-    const g5 = h.games || 0, gi = f.games || 0;
-    return {g5, gi, games: g5 + gi, d5: h.days || 0, di: f.nights || 0, days: (h.days || 0) + (f.nights || 0),
-            wins: (h.wins || 0) + (f.wins || 0), losses: (h.losses || 0) + (f.losses || 0),
-            ties: (h.ties || 0) + (f.ties || 0), x: h.infiltrations || 0};
+    const h = o.h5 || o.h5r || {}, f = o.inf || {}, m = o.mcc || {};
+    const g5 = h.games || 0, gi = f.games || 0, gm = m.games || 0;
+    return {g5, gi, gm, games: g5 + gi + gm, d5: h.days || 0, di: f.nights || 0, dm: m.nights || 0,
+            days: (h.days || 0) + (f.nights || 0) + (m.nights || 0),
+            wins: (h.wins || 0) + (f.wins || 0) + (m.wins || 0), losses: (h.losses || 0) + (f.losses || 0) + (m.losses || 0),
+            ties: (h.ties || 0) + (f.ties || 0), x: (h.infiltrations || 0) + (m.splits || 0)};
   };
+  // a bar split by game: Halo 5, Infinite, MCC
+  const bar = s => [["s-h5", s.g5], ["s-inf", s.gi], ["s-mcc", s.gm]]
+    .map(([c, g]) => `<span class="${c}" style="width:${s.games ? 100 * g / s.games : 0}%"></span>`).join("");
   const all = years.reduce((t, o) => { const s = stat(o); for (const k in s) t[k] = (t[k] || 0) + s[k]; return t; }, {});
   const decided = all.wins + all.losses + all.ties;
-  const first = H ? H.first_day : D.first_night;
-  if (first) $("sub").textContent = `The story of Trees in Space since ${fmt(first)}` + (H ? ", from Halo 5 to Halo Infinite." : " in Halo Infinite.");
+  const first = [H ? H.first_day : D.first_night, MC && MC.first_night].filter(Boolean).sort()[0];
+  if (first) $("sub").textContent = `The story of Trees in Space since ${fmt(first)}` + (H ? ", from Halo 5 to Halo Infinite" : " in Halo Infinite") + (MC ? ", with MCC along the way." : ".");
   const treesN = H ? H.arrivals.length + H.bridge.joined_infinite.length : D.joined.length;
   $("tiles").innerHTML = [
     [num(years.length ? new Date().getFullYear() - Math.min(...years.map(o => o.year)) + 1 : 0), "years together"],
@@ -357,50 +358,40 @@ if (DATA) {
     [decided ? Math.round(100 * all.wins / decided) + "%" : "—", "games won"],
     [num(treesN), "Trees"], ...(H ? [[num(all.x), "🕵️ infiltrations"]] : []),
   ].map(([b, s]) => `<div class="tile"><b>${b}</b><small>${s}</small></div>`).join("");
-  if (H && all.games) {
-    const p5 = Math.round(100 * all.g5 / all.games);
+  if ((H || MC) && all.games) {
     $("mix").hidden = false;
-    $("mix-bar").innerHTML = `<span class="s-h5" style="width:${p5}%"></span><span class="s-inf" style="width:${100 - p5}%"></span>`;
-    $("mix-legend").innerHTML = `<span><i style="background:${H5C}"></i>Halo 5 · ${num(all.g5)} games · ${num(all.d5)} days</span>` +
-      `<span><i style="background:${INFC}"></i>Infinite · ${num(all.gi)} games · ${num(all.di)} nights</span>`;
+    $("mix-bar").innerHTML = bar(all);
+    $("mix-legend").innerHTML = (all.g5 ? `<span><i style="background:${H5C}"></i>Halo 5 · ${num(all.g5)} games · ${num(all.d5)} days</span>` : "") +
+      (all.gi ? `<span><i style="background:${INFC}"></i>Infinite · ${num(all.gi)} games · ${num(all.di)} nights</span>` : "") +
+      (all.gm ? `<span><i style="background:${MCCC}"></i>MCC · ${num(all.gm)} games · ${num(all.dm)} nights</span>` : "");
   }
 
   // ---- years: collapsed rows, months on demand
   const rec = s => `<span class="w">${s.wins}W</span>-<span class="l">${s.losses}L</span>` + (s.ties ? `-<span class="t">${s.ties}T</span>` : "");
   $("years").innerHTML = years.length ? years.map(o => {
-    const s = stat(o), p5 = s.games ? 100 * s.g5 / s.games : 0, dec = s.wins + s.losses + s.ties;
+    const s = stat(o), dec = s.wins + s.losses + s.ties;
     const months = MON.map((M, i) => {
-      const a = o.h5m[i], b = o.infm[i], lv = level(a + b);
+      const a = o.h5m[i], b = o.infm[i], c = o.mccm[i], lv = level(a + b + c);
       const fut = o.future && o.future[i] ? " future" : "";
-      const label = `${o.year}-${String(i + 1).padStart(2, "0")}: ` + [a ? `${a} Halo 5 day${a === 1 ? "" : "s"}` : "", b ? `${b} Infinite night${b === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
-      if (!a && !b) return `<span class="${fut}" title="no group games">${M}</span>`;
-      const bg = a && b ? `linear-gradient(90deg, ${tint(H5C, lv)} 50%, ${tint(INFC, lv)} 50%)` : tint(a ? H5C : INFC, lv);
-      const href = b ? `/calendar?month=${o.year}-${String(i + 1).padStart(2, "0")}` : `/roots/h5/${o.h5first[i]}`;
-      return `<a class="${lv >= 3 ? "on" : ""}${fut}" style="background:${bg};border-color:${a && b ? "var(--line)" : tint(a ? H5C : INFC, Math.max(lv, 2))}" href="${href}" title="${label}" aria-label="${label}">${M}</a>`;
+      const ym = `${o.year}-${String(i + 1).padStart(2, "0")}`;
+      const label = `${ym}: ` + [a ? `${a} Halo 5 day${a === 1 ? "" : "s"}` : "", b ? `${b} Infinite night${b === 1 ? "" : "s"}` : "",
+                                 c ? `${c} MCC night${c === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+      const cols = [[a, H5C], [b, INFC], [c, MCCC]].filter(([n]) => n).map(([, col]) => col);
+      if (!cols.length) return `<span class="${fut}" title="no group games">${M}</span>`;
+      const w = 100 / cols.length;
+      const bg = cols.length > 1 ? `linear-gradient(90deg, ${cols.map((col, k) => `${tint(col, lv)} ${k * w}% ${(k + 1) * w}%`).join(", ")})` : tint(cols[0], lv);
+      const href = (b || c) ? `/calendar?month=${ym}` : `/roots/h5/${o.h5first[i]}`;
+      return `<a class="${lv >= 3 ? "on" : ""}${fut}" style="background:${bg};border-color:${cols.length > 1 ? "var(--line)" : tint(cols[0], Math.max(lv, 2))}" href="${href}" title="${label}" aria-label="${label}">${M}</a>`;
     }).join("");
     const parts = [s.g5 ? `<span class="c-h5">Halo 5</span>: <b>${num(s.d5)}</b> days · <b>${num(s.g5)}</b> games` : "",
-                   s.gi ? `<span class="c-inf">Infinite</span>: <b>${num(s.di)}</b> nights · <b>${num(s.gi)}</b> games` : ""].filter(Boolean).join("<br>");
+                   s.gi ? `<span class="c-inf">Infinite</span>: <b>${num(s.di)}</b> nights · <b>${num(s.gi)}</b> games` : "",
+                   s.gm ? `<span class="c-mcc">MCC</span>: <b>${num(s.dm)}</b> nights · <b>${num(s.gm)}</b> games` : ""].filter(Boolean).join("<br>");
     return `<details><summary><span class="y">${o.year}</span>
-        <span class="split" aria-hidden="true"><span class="s-h5" style="width:${p5}%"></span><span class="s-inf" style="width:${s.games ? 100 - p5 : 0}%"></span></span>
+        <span class="split" aria-hidden="true">${bar(s)}</span>
         <span class="d">${num(s.days)} days</span><span class="chev" aria-hidden="true">▾</span></summary>
-      <div class="body"><div class="nums">${parts || "No group games stored"}${dec ? `<br>${rec(s)} · ${Math.round(100 * s.wins / dec)}% won` : ""}${s.x ? ` · <span class="x">🕵️ ${num(s.x)} infiltration${s.x === 1 ? "" : "s"}</span>` : ""}</div>
+      <div class="body"><div class="nums">${parts || "No group games stored"}${dec ? `<br>${rec(s)} · ${Math.round(100 * s.wins / dec)}% won` : ""}${s.x ? ` · <span class="x">🕵️ ${num(s.x)} infiltration${s.x === 1 ? "" : "s"}${s.gm ? " / split" + (s.x === 1 ? "" : "s") : ""}</span>` : ""}</div>
         <div class="m2">${months}</div></div></details>`;
   }).join("") : `<p class="empty">No group games stored yet.</p>`;
-
-  // ---- Halo: MCC nights (their own section, purple)
-  const MC = D.mcc;
-  if (MC && MC.nights) {
-    const MCC_C = "#b892ff";
-    $("mcc-sec").hidden = false;
-    $("mcc-years").innerHTML = MC.years.filter(y => y.nights).map(y => {
-      const months = y.months.map((m, i) => {
-        const lab = `${m.month}: ${m.nights} MCC night${m.nights === 1 ? "" : "s"}, ${m.games} games`;
-        if (!m.nights) return `<span class="${m.future ? "future" : ""}" title="no MCC nights">${MON[i]}</span>`;
-        return `<a class="${m.level >= 3 ? "on" : ""}" style="background:${tint(MCC_C, m.level)};border-color:${tint(MCC_C, Math.max(m.level, 2))}" href="/calendar?month=${m.month}" title="${lab}" aria-label="${lab}">${MON[i]}</a>`;
-      }).join("");
-      return `<div class="row"><span class="y">${y.year}</span><span class="nums"><b>${num(y.nights)}</b> night${y.nights === 1 ? "" : "s"} · <b>${num(y.games)}</b> games · ${y.wins}W-${y.losses}L${y.win_pct != null ? ` (${y.win_pct}% won)` : ""}${y.splits ? ` · 🕵️ ${y.splits}` : ""}</span><div class="m2">${months}</div></div>`;
-    }).join("");
-  }
 
   // ---- one timeline: Halo 5 arrivals, the Infinite launch, Infinite joins, later Halo 5 days
   const pics = {};
@@ -455,18 +446,20 @@ if (DATA) {
 
   // ---- days per Tree per year, both games
   const T = {};
-  for (const r of D.by_year || []) T[r.gamertag] = {inf: r.years, h5: {}};
-  for (const [gt, ys] of Object.entries((H && H.days_by_tree) || {})) (T[gt] = T[gt] || {inf: {}, h5: {}}).h5 = ys;
+  const blank = () => ({inf: {}, h5: {}, mcc: {}});
+  for (const r of D.by_year || []) T[r.gamertag] = {...blank(), inf: r.years};
+  for (const [gt, ys] of Object.entries((H && H.days_by_tree) || {})) (T[gt] = T[gt] || blank()).h5 = ys;
+  for (const [gt, ys] of Object.entries((MC && MC.nights_by_tree) || {})) (T[gt] = T[gt] || blank()).mcc = ys;
   const ys2 = years.map(o => String(o.year));
-  const rows = Object.entries(T).map(([gt, r]) => ({gt, r, total: ys2.reduce((t, y) => t + (r.h5[y] || 0) + (r.inf[y] || 0), 0)}))
+  const rows = Object.entries(T).map(([gt, r]) => ({gt, r, total: ys2.reduce((t, y) => t + (r.h5[y] || 0) + (r.inf[y] || 0) + (r.mcc[y] || 0), 0)}))
     .sort((a, b) => b.total - a.total || a.gt.localeCompare(b.gt));
   $("per-year").innerHTML = rows.length
     ? `<thead><tr><th scope="col">Tree</th>${ys2.map(y => `<th scope="col">${y}</th>`).join("")}<th scope="col">Total</th></tr></thead><tbody>` +
       rows.map(({gt, r, total}) => `<tr><td><a href="${player(gt)}">${esc(gt)}</a></td>${ys2.map(y => {
-        const a = r.h5[y] || 0, b = r.inf[y] || 0;
-        if (!a && !b) return `<td class="n n0">·</td>`;
-        if (a && b) return `<td class="n"><span class="both"><span class="c-h5">${num(a)}</span><span class="c-inf">${num(b)}</span></span></td>`;
-        return `<td class="n ${a ? "h5n" : "infn"}">${num(a || b)}</td>`;
+        const v = [[r.h5[y] || 0, "c-h5"], [r.inf[y] || 0, "c-inf"], [r.mcc[y] || 0, "c-mcc"]].filter(([n]) => n);
+        if (!v.length) return `<td class="n n0">·</td>`;
+        if (v.length > 1) return `<td class="n"><span class="both">${v.map(([n, c]) => `<span class="${c}">${num(n)}</span>`).join("")}</span></td>`;
+        return `<td class="n ${v[0][1]}">${num(v[0][0])}</td>`;
       }).join("")}<td class="n">${num(total)}</td></tr>`).join("") + "</tbody>"
     : `<tbody><tr><td class="empty">No group days stored yet.</td></tr></tbody>`;
   $("foot").textContent = `Updated ${D.updated} · only current Trees count`;
