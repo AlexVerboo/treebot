@@ -201,6 +201,9 @@ function treeSlides(W, t) {
     ${t.media ? `<p class="p">🎬 You're in <b>${plural(t.media, "clip")}</b> on TreesTV.</p>` : ""}` });
   if (t.title) S.push({ html: `<p class="k">Your ${Y} title</p><div class="medal">${t.title.emoji}</div><p class="huge" style="font-size:clamp(40px,12vw,64px)">${esc(t.title.name)}</p>
     <p class="p">${esc(t.title.why)}${t.title.rank === 1 ? " — <b>#1 among the Trees</b>" : ` — #${t.title.rank} among the Trees`}.</p>` });
+  if (t.tips && t.tips.length) S.push({ html: `<p class="k">Your ${Y + 1} game plan</p><h2 class="h">${t.tips.length === 1 ? "One thing" : t.tips.length + " things"} for next year</h2>
+    <ul class="list">${t.tips.map(x => `<li><span class="n">${esc(x.icon)}</span><span class="t"><b>${esc(x.head)}</b><span>${esc(x.body)}</span></span></li>`).join("")}</ul>
+    <p class="p" style="font-size:13px">Made from your ${Y} numbers. See you online. 🌲</p>` });
   S.push({ card: true, html: `<p class="k">Screenshot it 📸</p><div class="card"><div class="who">${pic(t, "ini")}<div><b>${esc(t.gamertag)}</b><span class="p" style="font-size:13px">Trees Wrapped ${Y}</span></div></div>
     ${t.title ? `<div class="chips"><span class="chip">${t.title.emoji} ${esc(t.title.name)}</span></div>` : ""}
     <dl><div><dt>Nights</dt><dd>${t.nights}</dd></div><div><dt>Wins</dt><dd>${t.win_pct}%</dd></div><div><dt>Kills</dt><dd>${fmt(t.kills)}</dd></div><div><dt>K/D</dt><dd>${t.kd}</dd></div>
