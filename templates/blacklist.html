@@ -148,6 +148,7 @@ function dossier(c) {
     <div class="tile"><b>Last 30 days</b><span>${r.encounters ? rec(r) : "—"}</span> <em>${r.encounters || 0} games</em></div>
     <div class="tile"><b>Encounters</b><span>${c.encounters}</span> <em>since ${day(c.first_seen)}</em></div>
     <div class="tile"><b>Their K/D vs us</b><span>${c.them.kd ?? "—"}</span> <em>${c.them.kills_pg ?? "—"} kills/game</em></div>
+    <div class="tile"><b>Carry</b><span>${c.carry != null ? c.carry + "×" : "—"}</span> <em>vs an average teammate</em></div>
     <div class="tile"><b>Our K/D in those games</b><span>${c.us.kd ?? "—"}</span></div>
   </div>
   <div class="trend"><h3>Reward trend</h3>${spark(c.history)}</div>
@@ -172,7 +173,7 @@ function render() {
   $("list").innerHTML = DATA.nemeses.length ? DATA.nemeses.map(dossier).join("")
     : `<p class="empty">The Black List is empty. Write a gamertag in the “Most Wanted” sheet of the Trees in Space spreadsheet; it shows up here after the next night run.</p>`;
   const r = DATA.rules;
-  $("footer").textContent = `Last ${r.days} days. Encounter = group game (2+ Trees on one team) with them on the other side. Reward: ${r.per_encounter} cR per encounter + ${r.their_win} when they win − ${r.our_win} when we win. The sheet is synced every night. Updated ${DATA.updated}.`;
+  $("footer").textContent = `Last ${r.days} days. Encounter = group game (2+ Trees on one team) with them on the other side. Reward: ${r.per_encounter} cR per encounter + ${r.their_win} when they win − ${r.our_win} when we win, multiplied by their carry (${r.carry_min_mult}× to ${r.carry_max_mult}×). The sheet is synced every night. Updated ${DATA.updated}.`;
 }
 render();
 if (location.hash) {                  // the dossiers are drawn by JS: scroll to the one asked for
