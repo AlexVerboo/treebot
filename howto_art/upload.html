@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<!-- Source of static/howto/upload.png (howto! in GroupMe, /howto on the site).
+     Edit this file, then run: python make_howto.py -->
+<html lang="en"><head><meta charset="utf-8">
+<style>
+  :root { --sky:#0c1424; --panel:#131e33; --line:#24324f; --text:#e6ecf5; --muted:#a9b6cc;
+          --leaf:#5fd08a; --gold:#f0b94a; --red:#e86a5f; --chat:#1b2a47; --bot:#173826; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { width:1080px; background:var(--sky); color:var(--text);
+         font-family:"Inter","Noto Color Emoji",sans-serif; }
+  .wrap { padding:56px 56px 44px;
+          background:radial-gradient(900px 500px at 85% -5%, #1d3b2c 0%, transparent 60%),
+                     radial-gradient(700px 400px at -10% 30%, #14284a 0%, transparent 60%); }
+  header { display:flex; align-items:center; gap:26px; margin-bottom:34px; }
+  header img { width:118px; height:118px; }
+  .kicker { color:var(--leaf); font-weight:800; letter-spacing:4px; font-size:22px; }
+  h1 { font-size:58px; line-height:1.02; font-weight:900; letter-spacing:-1px; }
+  h1 span { color:var(--gold); }
+  .sub { color:var(--muted); font-size:25px; margin-top:8px; }
+
+  .step { display:flex; gap:24px; background:var(--panel); border:2px solid var(--line);
+          border-radius:26px; padding:26px 28px; margin-bottom:20px; }
+  .num { flex:0 0 66px; height:66px; border-radius:50%; background:var(--leaf); color:#08130c;
+         font-weight:900; font-size:36px; display:flex; align-items:center; justify-content:center; }
+  .num.zero { background:transparent; border:3px dashed var(--muted); color:var(--muted); }
+  .body { flex:1; }
+  h2 { font-size:33px; font-weight:800; margin-bottom:8px; }
+  p { font-size:24px; line-height:1.38; color:var(--muted); }
+  p b, li b { color:var(--text); }
+  code { font-family:"DejaVu Sans Mono",monospace; background:#0a1120; color:var(--gold);
+         border:1px solid var(--line); border-radius:8px; padding:1px 9px; font-size:22px; }
+
+  .flow { display:flex; align-items:center; gap:12px; margin-top:14px; flex-wrap:wrap; }
+  .chip { background:#0a1120; border:2px solid var(--line); border-radius:14px;
+          padding:9px 16px; font-size:22px; font-weight:700; }
+  .arrow { color:var(--leaf); font-size:28px; font-weight:900; }
+
+  .opts { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+  .opt { background:#0d1629; border:2px solid var(--line); border-radius:18px; padding:16px 18px; }
+  .opt .tag { display:inline-block; font-size:18px; font-weight:900; letter-spacing:2px;
+              border-radius:8px; padding:3px 10px; margin-bottom:10px; }
+  .opt.a .tag { background:var(--leaf); color:#08130c; }
+  .opt.b .tag { background:var(--gold); color:#1d1404; }
+  .opt h3 { font-size:25px; margin-bottom:10px; }
+  .bubble { border-radius:16px; padding:10px 14px; font-size:20px; line-height:1.35; margin-top:8px; }
+  .me { background:var(--chat); border:1px solid #2d4370; margin-left:28px; }
+  .bot { background:var(--bot); border:1px solid #2a6a45; margin-right:28px; }
+  .who { font-size:15px; font-weight:800; letter-spacing:1.5px; color:var(--muted); display:block;
+         margin-bottom:3px; }
+  .vid { display:inline-block; width:94px; height:56px; border-radius:8px; vertical-align:middle;
+         background:linear-gradient(135deg,#3a5a8a,#1b2a47); position:relative; margin-right:8px; }
+  .vid:after { content:""; position:absolute; left:38px; top:16px; border-left:22px solid #fff;
+               border-top:12px solid transparent; border-bottom:12px solid transparent; }
+
+  ul.fix { list-style:none; margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; }
+  ul.fix li { font-size:20px; }
+
+  .tips { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:6px; }
+  .tip { background:transparent; border:2px dashed var(--line); border-radius:18px; padding:16px 18px; }
+  .tip h4 { font-size:22px; margin-bottom:6px; }
+  .tip p { font-size:20px; }
+  footer { text-align:center; margin-top:28px; color:var(--muted); font-size:22px; }
+  footer b { color:var(--leaf); }
+</style></head>
+<body><div class="wrap">
+
+<header>
+  <img src="../static/logo.png" alt="">
+  <div>
+    <div class="kicker">TREES IN SPACE · HOWTO</div>
+    <h1>Put your clip on <span>TreesTV</span></h1>
+    <div class="sub">Send a Halo video to the GroupMe chat and the bot does the rest</div>
+  </div>
+</header>
+
+<div class="step">
+  <div class="num zero">0</div>
+  <div class="body">
+    <h2>Only once: tell the bot who you are</h2>
+    <p>Write <code>iam! YourGamertag</code> in the chat. Without it the bot ignores your videos.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">1</div>
+  <div class="body">
+    <h2>Get the clip on your phone</h2>
+    <div class="flow">
+      <span class="chip">🎮 Xbox app</span><span class="arrow">→</span>
+      <span class="chip">Captures</span><span class="arrow">→</span>
+      <span class="chip">Share</span><span class="arrow">→</span>
+      <span class="chip">💬 GroupMe</span>
+    </div>
+    <p style="margin-top:12px">No share button? <b>Save</b> it to your phone and attach it from GroupMe
+      (<b>+</b>&nbsp;→&nbsp;Photo/Video).</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">2</div>
+  <div class="body">
+    <h2>Send it to the Trees in Space chat</h2>
+    <div class="opts">
+      <div class="opt a">
+        <span class="tag">EASY</span>
+        <h3>Just send the video</h3>
+        <div class="bubble me"><span class="who">YOU</span><span class="vid"></span>Ninja on Breaker</div>
+        <div class="bubble bot"><span class="who">TREE BOT</span>🎬 Halo clip? Ready to add it to TreesTV [K7]</div>
+        <div class="bubble me"><span class="who">YOU · REPLY</span><b>ok</b></div>
+      </div>
+      <div class="opt b">
+        <span class="tag">WITH DETAILS</span>
+        <h3>Type upload! in the same message</h3>
+        <div class="bubble me"><span class="who">YOU</span><span class="vid"></span><b>upload!</b>
+          Killtacular 🔥 @Hidan night monday #clutch</div>
+        <p style="margin-top:10px;font-size:19px">All optional: title · <b>@Trees</b> ·
+          <b>night</b> &lt;date&gt; · <b>game</b> infinite|mcc|halo 5 · <b>#tags</b></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">3</div>
+  <div class="body">
+    <h2>Confirm it</h2>
+    <p>The bot answers with a code like <b>[K7]</b>, the night and who's in it.
+      <b>Reply</b> to that message (hold it → Reply):</p>
+    <div class="flow">
+      <span class="chip" style="border-color:var(--leaf)">✅ <code>confirm!</code> or <code>ok</code> → publish</span>
+      <span class="chip" style="border-color:var(--red)">🗑️ <code>cancel!</code> → drop it</span>
+    </div>
+    <p style="margin-top:12px">Something wrong? Reply with the fix:</p>
+    <ul class="fix">
+      <li><code>night yesterday</code></li><li><code>game mcc</code></li>
+      <li><code>title Clutch flag</code></li><li><code>@Luke</code></li><li><code>#funny</code></li>
+    </ul>
+    <p style="margin-top:10px">⌛ Not confirmed in <b>24 h</b> = it expires and never shows up.</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">4</div>
+  <div class="body">
+    <h2>Watch it on the site</h2>
+    <p>It shows up in <b>TreesTV</b>, on that <b>night's page</b> and on the
+      <b>player page</b> of every Tree in it. 📺 <b>treesinspace.net/media</b></p>
+  </div>
+</div>
+
+<div class="tips">
+  <div class="tip"><h4>🎮 Halo only</h4><p>Infinite, MCC and Halo 5. Not Halo? Just ignore the bot.</p></div>
+  <div class="tip"><h4>📅 Dates it gets</h4><p>tonight · yesterday · monday · last friday · dec&nbsp;1 · 12/01</p></div>
+  <div class="tip"><h4>🤖 Lazy mode</h4><p><code>autoclips! on</code> = your Xbox clips from group games go in on their own.</p></div>
+  <div class="tip"><h4>🇲🇽 En español</h4><p><code>subir!</code> · <code>confirmar!</code> · <code>cancelar!</code> (fechas día/mes)</p></div>
+</div>
+
+<footer>Forgot? Type <b>howto!</b> in the chat · <b>menu!</b> for every command</footer>
+</div></body></html>
