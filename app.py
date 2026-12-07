@@ -39,6 +39,7 @@ import status as status_page
 import wrapped
 import snakemagic
 import soundboard
+import faq
 import howto
 import portal
 import r2
@@ -782,6 +783,12 @@ def privacy_view():
 def terms_view():
     return render_template("legal.html", page="terms", updated=LEGAL_UPDATED,
                            contact=(os.getenv("CONTACT_EMAIL") or "").strip())
+
+
+# ===== FAQ: questions new (and old) Trees ask (faq.py), English and Spanish =====
+@app.route("/faq", methods=['GET'])
+def faq_view():
+    return render_template("faq.html", sections={l: faq.page_data(l) for l in faq.LANGS})
 
 
 # ===== Picture guides: /howto/<name> (howto.py; howto! in GroupMe links here) =====
