@@ -95,6 +95,7 @@ a.shen { margin-left: 6px; text-decoration: none; }
     <h1 id="title">Night of <span>{{ day }}</span></h1>
     <p class="sub" id="sub"></p>
     <p class="sub" id="mccnote" hidden></p>
+    <p class="sub" id="h5note" hidden></p>
   </header>
 
   {% if error %}
@@ -162,6 +163,11 @@ function render() {
     const m = DATA.mcc;
     $("mccnote").innerHTML = `🎮 Also Halo: MCC that night: <a href="/mcc/night/${m.date}" style="color:#b892ff">${m.games} group game${m.games === 1 ? "" : "s"}, ${m.wins}W-${m.losses}L with ${m.trees} Trees →</a>`;
     $("mccnote").hidden = false;
+  }
+  if (DATA.h5) {
+    const h = DATA.h5;
+    $("h5note").innerHTML = `🛰️ Also Halo 5 that day: <a href="/roots/h5/${h.date}" style="color:#5fd8ff">${h.games} group game${h.games === 1 ? "" : "s"}, ${h.wins}W-${h.losses}L${h.ties ? "-" + h.ties + "T" : ""} with ${h.trees} Trees →</a>`;
+    $("h5note").hidden = false;
   }
   $("tiles").innerHTML = [
     [DATA.games, "group games"],

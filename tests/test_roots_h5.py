@@ -151,3 +151,29 @@ def test_roots_without_chapter(database, web):
     database.sync_players({1: "Alpha"})
     assert web.get("/api/roots").get_json()["halo5"] is None
     assert web.get("/roots").status_code == 200
+
+
+# ---------- Halo 5 days on the calendar ----------
+def test_calendar_days_pure():
+    days = rh.calendar_days([g(D(2015, 10, 27), [(A, W), (B, W)]), g(D(2015, 10, 27), [(A, W), (B, L)]),
+                             g(D(2022, 3, 1), [(A, L), (B, L), (C, L)])])
+    assert days["2015-10-27"] == {"games": 2, "wins": 1, "losses": 0, "ties": 0, "infiltrations": 1,
+                                  "trees": 2, "level": 1}
+    assert days["2022-03-01"]["losses"] == 1 and days["2022-03-01"]["trees"] == 3   # later days too
+
+
+def test_calendar_and_night_with_halo5(database, web):
+    import calendar_page
+    calendar_page.clear_cache()
+    seed(database)
+    data = rh.rebuild()
+    assert data["calendar_days"]["2015-10-27"]["games"] == 1
+    cal = web.get("/api/calendar?month=2015-10").get_json()
+    day = next(d for d in cal["days"] if d["date"] == "2015-10-27")
+    assert day["h5"]["games"] == 1 and cal["h5_days"] == 1
+    assert cal["first_night"] <= "2015-10-27"          # the calendar reaches back to Halo 5
+    year = web.get("/api/calendar?year=2015").get_json()
+    assert next(m for m in year["months"] if m["month"] == "2015-10")["h5_days"] == 1
+    r = web.get("/night/2015-10-27")                    # no Infinite night: go to the Halo 5 day
+    assert r.status_code == 302 and r.headers["Location"].endswith("/roots/h5/2015-10-27")
+    assert web.get("/night/2015-10-28").status_code == 404

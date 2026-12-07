@@ -278,7 +278,7 @@ def test_calendar_without_filters_answers_as_before(database, web):
     assert d["prev"] == "2025-12" and d["filters"]["active"] is False
     day = d["days"][1]
     assert set(day) == {"date", "day", "weekday", "games", "wins", "losses", "ties", "players",
-                        "level", "today", "future", "clips", "shenanigans", "mcc"}   # 🎬 + 🏳️🚩😏 + MCC
+                        "level", "today", "future", "clips", "shenanigans", "mcc", "h5"}   # 🎬 + 🏳️🚩😏 + MCC + Halo 5
     assert (day["games"], day["players"], day["level"]) == (2, 3, 1)
 
 

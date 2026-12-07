@@ -607,8 +607,12 @@ def api_search():
 @app.route("/night/<day>", methods=['GET'])
 def night_view(day):
     data, status = calendar_page.night_data(day)
-    if status == 404 and mcc_site.night_summary(datetime.date.fromisoformat(day.strip())):
-        return redirect(f"/mcc/night/{day}")           # an MCC-only night
+    if status == 404:
+        when = datetime.date.fromisoformat(day.strip())
+        if mcc_site.night_summary(when):
+            return redirect(f"/mcc/night/{day}")       # an MCC-only night
+        if roots_h5.day_summary(when):
+            return redirect(f"/roots/h5/{day}")        # a Halo 5 group day
     return render_template("night.html", data_json=_json_for_page(data), day=day,
                            error=calendar_page.ERRORS.get(status, "")), status
 
