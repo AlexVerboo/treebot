@@ -22,7 +22,8 @@
   --gold: #f0b94a;
   --red: #e86a5f;
   --bark: #b5875a;
-  --h5: #5fd8ff;                     /* Halo 5 blue (as on /halo5); Infinite stays leaf green */
+  --h5: #5fd8ff;
+  --mcc: #b892ff;                    /* Halo: MCC purple (as on /mcc and the calendar) */                     /* Halo 5 blue (as on /halo5); Infinite stays leaf green */
   --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
@@ -218,6 +219,14 @@ footer { color: var(--muted); font-size: 13px; }
   .tl2 .when { min-width: 0; width: 100%; font-size: 12px; }
 }
 td.h5n { color: var(--h5); } td.infn { color: var(--leaf); }
+.c-mcc { color: var(--mcc); }
+.mccy { display: grid; gap: 8px; }
+.mccy .row { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 6px 12px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.mccy .y { font: 700 20px var(--font-display); }
+.mccy .nums { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; grid-column: 2; }
+.mccy .nums b { color: var(--text); font-weight: 600; }
+.mccy .m2 { grid-column: 1 / -1; }
 td .both { display: grid; line-height: 1.2; }
 </style>
 </head>
@@ -241,6 +250,12 @@ td .both { display: grid; line-height: 1.2; }
     <h2>Year by year</h2>
     <p class="sub">Each bar splits the year's group games by game. Open a year for its months, record and infiltrations. <span class="c-h5">Halo 5</span> counts days (the game only gives the date), <span class="c-inf">Infinite</span> counts game nights.</p>
     <div class="years2" id="years"></div>
+  </section>
+
+  <section id="mcc-sec" hidden>
+    <h2>Halo: <span class="c-mcc">MCC</span> nights</h2>
+    <p class="sub" id="mcc-sub">Nights with 2+ Trees in the same Master Chief Collection game, in purple. Halo only keeps each player's last ~100 MCC games, so this goes as far back as those windows reach. <a href="/mcc" style="color:var(--mcc)">The MCC archive →</a></p>
+    <div class="mccy" id="mcc-years"></div>
   </section>
 
   <section>
@@ -372,6 +387,21 @@ if (DATA) {
         <div class="m2">${months}</div></div></details>`;
   }).join("") : `<p class="empty">No group games stored yet.</p>`;
 
+  // ---- Halo: MCC nights (their own section, purple)
+  const MC = D.mcc;
+  if (MC && MC.nights) {
+    const MCC_C = "#b892ff";
+    $("mcc-sec").hidden = false;
+    $("mcc-years").innerHTML = MC.years.filter(y => y.nights).map(y => {
+      const months = y.months.map((m, i) => {
+        const lab = `${m.month}: ${m.nights} MCC night${m.nights === 1 ? "" : "s"}, ${m.games} games`;
+        if (!m.nights) return `<span class="${m.future ? "future" : ""}" title="no MCC nights">${MON[i]}</span>`;
+        return `<a class="${m.level >= 3 ? "on" : ""}" style="background:${tint(MCC_C, m.level)};border-color:${tint(MCC_C, Math.max(m.level, 2))}" href="/calendar?month=${m.month}" title="${lab}" aria-label="${lab}">${MON[i]}</a>`;
+      }).join("");
+      return `<div class="row"><span class="y">${y.year}</span><span class="nums"><b>${num(y.nights)}</b> night${y.nights === 1 ? "" : "s"} · <b>${num(y.games)}</b> games · ${y.wins}W-${y.losses}L${y.win_pct != null ? ` (${y.win_pct}% won)` : ""}${y.splits ? ` · 🕵️ ${y.splits}` : ""}</span><div class="m2">${months}</div></div>`;
+    }).join("");
+  }
+
   // ---- one timeline: Halo 5 arrivals, the Infinite launch, Infinite joins, later Halo 5 days
   const pics = {};
   for (const m of D.joined || []) pics[keyOf(m.gamertag)] = m.gamerpic;
@@ -414,6 +444,10 @@ if (DATA) {
   if (H) ms.push(`<a href="/roots/h5/${H.first_day}"><span class="k">First day together</span><b>${fmt(H.first_day)}</b><small>Halo 5: Guardians launch week</small></a>`);
   if (H && H.returns && H.returns.length) { const r = H.returns[H.returns.length - 1]; ms.push(`<a href="/roots/h5/${r.day}"><span class="k">Last Halo 5 day</span><b>${fmt(r.day)}</b><small>${num(r.games)} games, for old times' sake</small></a>`); }
   if (D.first_night) ms.push(`<a href="/night/${D.first_night}"><span class="k">First Infinite night</span><b>${fmt(D.first_night)}</b><small>${P.complete === false ? "goes further back as the history fills" : "launch day"}</small></a>`);
+  if (MC && MC.nights) {
+    ms.push(`<a href="/mcc/night/${MC.first_night}"><span class="k" style="color:var(--mcc)">First MCC night on record</span><b>${fmt(MC.first_night)}</b><small>${num(MC.nights)} MCC nights so far</small></a>`);
+    ms.push(`<a href="/mcc/night/${MC.biggest.date}"><span class="k" style="color:var(--mcc)">Biggest MCC night</span><b>${num(MC.biggest.games)} games</b><small>${fmt(MC.biggest.date)} · ${MC.biggest.wins}W-${MC.biggest.losses}L · ${MC.biggest.trees} Trees</small></a>`);
+  }
   if (M.biggest) ms.push(`<a href="/night/${M.biggest.date}"><span class="k">Biggest night</span><b>${num(M.biggest.games)} games</b><small>${fmt(M.biggest.date)} · ${M.biggest.wins}W-${M.biggest.losses}L${M.biggest.ties ? "-" + M.biggest.ties + "T" : ""}</small></a>`);
   if (M.run && M.run.nights > 1) ms.push(`<a href="/calendar?month=${M.run.from.slice(0, 7)}"><span class="k">Longest run</span><b>${M.run.nights} nights in a row</b><small>${fmt(M.run.from)} → ${fmt(M.run.to)}</small></a>`);
   for (const m of M.numbered || []) ms.push(`<a href="/night/${m.date}"><span class="k">Infinite night #${num(m.n)}</span><b>${fmt(m.date)}</b><small>${day(m.date).toLocaleDateString("en-US", {weekday: "long"})}</small></a>`);

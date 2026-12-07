@@ -33,6 +33,7 @@ from urllib.parse import urlencode
 import attendance
 import clips
 import db
+import mcc_site
 import nights
 
 CACHE_TTL = 120
@@ -365,6 +366,26 @@ def _filters_json(f):
     return {**f, "active": is_active(f), "query": query_string(f), "chips": describe(f)}
 
 
+def _bounds():
+    """(oldest, newest) night with group games in Infinite or MCC (MCC goes back to 2014)."""
+    first, last = db.night_range()
+    totals = (mcc_site.snapshot() or {}).get("totals") or {}
+    m_first, m_last = totals.get("first_night"), totals.get("last_night")
+    if m_first:
+        m_first, m_last = dt.date.fromisoformat(m_first), dt.date.fromisoformat(m_last)
+        first = min(first, m_first) if first else m_first
+        last = max(last, m_last) if last else m_last
+    return first, last
+
+
+def _add_mcc(days, first, last):
+    """Marks the days with an MCC night (own color on the page). Returns how many."""
+    md = mcc_site.calendar_days(mcc_site.snapshot(), first, last)
+    for d in days:
+        d["mcc"] = md.get(d["date"])
+    return len(md)
+
+
 def _bounds_and_rows(first, last, f):
     rows = db.calendar_month(first, last)
     filtered = None
@@ -401,8 +422,9 @@ def month_data(month_text, today=None, args=None):
         def load():
             last = shift_month(first, 1) - dt.timedelta(days=1)
             rows, filtered, canon = _bounds_and_rows(first, last, f)
-            data = build_month(first, rows, today, db.night_range(), filtered, canon)
+            data = build_month(first, rows, today, _bounds(), filtered, canon)
             data.update(_month_extras(first, today))
+            data["mcc_nights"] = _add_mcc(data["days"], first, last)
             clip_days = clips.days(first, last)          # 🎬 on the days with clips
             import shenanigans
             shen_days = shenanigans.calendar_days(first, last)   # 🏳️🚩😏 on those nights
@@ -439,7 +461,11 @@ def year_data(year_text, today=None, args=None):
     try:
         def load():
             rows, filtered, canon = _bounds_and_rows(dt.date(year, 1, 1), dt.date(year, 12, 31), f)
-            data = build_year(year, rows, today, db.night_range(), filtered, canon)
+            data = build_year(year, rows, today, _bounds(), filtered, canon)
+            data["mcc_nights"] = _add_mcc([d for m in data["months"] for d in m["days"]],
+                                          dt.date(year, 1, 1), dt.date(year, 12, 31))
+            for m in data["months"]:
+                m["mcc_nights"] = sum(1 for d in m["days"] if d.get("mcc"))
             data["filters"] = _filters_json(canon)
             data["options"] = options()
             return data
@@ -495,6 +521,9 @@ def night_data(day_text):
             next_n = db.next_night(night_date + dt.timedelta(days=1))
             data["prev"] = prev_n["night_date"].isoformat() if prev_n else None
             data["next"] = next_n["night_date"].isoformat() if next_n else None
+            m = mcc_site.night_summary(night_date)      # the same night in MCC, if any
+            data["mcc"] = ({k: m[k] for k in ("date", "games", "wins", "losses", "splits", "trees")}
+                           if m else None)
             return data
         data = _cached(("night", night_date), load)
     except Exception as e:

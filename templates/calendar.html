@@ -19,6 +19,7 @@
   --muted: #8d9bb5;
   --leaf: #5fd08a;
   --gold: #f0b94a;
+  --mcc: #b892ff;                    /* Halo: MCC nights (own color; Infinite stays leaf green) */
   --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
@@ -138,6 +139,13 @@ footer { color: var(--muted); font-size: 13px; }
   .day .g { font-size: 15px; }
 }
 .day .n .shen { font-size: 11px; letter-spacing: -2px; }
+/* MCC nights: purple, same intensity steps */
+.m1, .legend i.m1 { background: color-mix(in srgb, var(--mcc) 18%, var(--panel)); border-color: color-mix(in srgb, var(--mcc) 30%, var(--line)); }
+.m2 { background: color-mix(in srgb, var(--mcc) 36%, var(--panel)); border-color: color-mix(in srgb, var(--mcc) 50%, var(--line)); }
+.m3 { background: color-mix(in srgb, var(--mcc) 58%, var(--panel)); border-color: var(--mcc); color: #120a1f; }
+.m4, .legend i.m4 { background: var(--mcc); border-color: var(--mcc); color: #120a1f; }
+.mccb { font: 700 10px var(--font-display); letter-spacing: .06em; color: #120a1f; background: var(--mcc); border-radius: 99px; padding: 0 5px; vertical-align: 1px; }
+.sq.both { box-shadow: inset -5px -5px 0 0 var(--mcc); }
 </style>
 </head>
 <body>
@@ -145,7 +153,7 @@ footer { color: var(--muted); font-size: 13px; }
 <div class="wrap">
   <header>
     <h1>Game <span>nights</span></h1>
-    <p class="sub">Every night the Trees played together (2+ on the same team). Click a night for who came, the games and the leaders.</p>
+    <p class="sub">Every night the Trees played together (2+ on the same team). Click a night for who came, the games and the leaders. <span style="color:var(--mcc)">Purple = Halo: MCC nights.</span></p>
   </header>
 
   {% if error %}
@@ -182,6 +190,7 @@ footer { color: var(--muted); font-size: 13px; }
   <section class="year" id="year" aria-label="Year" hidden></section>
   <div class="legend" aria-hidden="true">
     Fewer games <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> more games
+    <span id="legend-mcc" hidden>· <i class="m1"></i><i class="m4"></i> Halo: MCC nights</span>
     <span id="legend-dim" hidden>· dashed / outlined = played, but not matching the filters</span>
   </div>
   <section class="extras" id="extras" hidden>
@@ -225,8 +234,10 @@ function render() {
   } else {
     $("totals").textContent = t.nights
       ? `${t.nights} game night${t.nights === 1 ? "" : "s"} · ${t.games} group games · ${rec(t)}`
-      : `No group games ${span}.`;
+      : (DATA.mcc_nights ? "No Infinite group games" : `No group games ${span}.`);
+    if (DATA.mcc_nights) $("totals").textContent += ` · ${DATA.mcc_nights} MCC night${DATA.mcc_nights === 1 ? "" : "s"}`;
   }
+  $("legend-mcc").hidden = F.active || !DATA.mcc_nights;
   renderFilters(isYear);
   $("legend-dim").hidden = !F.active;
   if (isYear) renderYear(); else renderMonth();
@@ -277,6 +288,9 @@ function dayLabel(d, f) {
   return `${d.date}: ${f.games} ${F.active ? "matching" : "group"} game${f.games === 1 ? "" : "s"}, ${rec(f)}` + (F.active ? "" : `, ${d.players} Trees`);
 }
 
+const mcRec = m => `${m.wins}W-${m.losses}L`;
+const mcLabel = m => `Halo: MCC, ${m.games} group game${m.games === 1 ? "" : "s"}, ${mcRec(m)}, ${m.trees} Trees`;
+
 function renderMonth() {
   const dows = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const SHEN_ICON = {perfect: "🏳️", hold: "🚩", sixty_nine: "😏"};
@@ -289,15 +303,21 @@ function renderMonth() {
     const lvl = F.active ? (d.match ? d.f_level : d.level) : d.level;
     const dim = F.active && d.games && !d.match;
     const cls = ["day", lvl ? "l" + lvl : "", d.today ? "today" : "", d.future ? "future" : "", dim ? "dim" : ""].join(" ");
+    const mc = !F.active && d.mcc;
     if (shown) {
       const shen = (d.shenanigans || []).filter(k => SHEN_ICON[k]);
       const label = dayLabel(d, shown) + (d.clips ? `, ${d.clips} clip${d.clips === 1 ? "" : "s"}` : "")
-        + (shen.length ? ", " + shen.map(k => SHEN_NAME[k]).join(", ") : "");
+        + (shen.length ? ", " + shen.map(k => SHEN_NAME[k]).join(", ") : "") + (mc ? `, plus ${mcLabel(mc)}` : "");
       html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}">
-        <span class="n">${d.day}${d.clips ? ' <span aria-hidden="true">🎬</span>' : ""}${shen.length ? ` <span class="shen" aria-hidden="true">${shen.map(k => SHEN_ICON[k]).join("")}</span>` : ""}</span><span><span class="g">${shown.games}<span class="w"> game${shown.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(shown)}${F.active ? "" : ` · ${d.players} 🌴`}</span></span></a>`;
+        <span class="n">${d.day}${mc ? ' <span class="mccb" aria-hidden="true">MCC</span>' : ""}${d.clips ? ' <span aria-hidden="true">🎬</span>' : ""}${shen.length ? ` <span class="shen" aria-hidden="true">${shen.map(k => SHEN_ICON[k]).join("")}</span>` : ""}</span><span><span class="g">${shown.games}<span class="w"> game${shown.games === 1 ? "" : "s"}</span></span><br><span class="r">${rec(shown)}${F.active ? "" : ` · ${d.players} 🌴`}</span></span></a>`;
     } else if (dim) {
       const label = `${d.date}: ${d.games} group games (not matching the filters)`;
       html += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}"><span class="n">${d.day}</span><span><span class="g">${d.games}</span></span></a>`;
+    } else if (mc) {
+      const label = `${d.date}: ${mcLabel(mc)}`;
+      const mcls = ["day", "m" + mc.level, d.today ? "today" : ""].join(" ");
+      html += `<a class="${mcls}" href="/mcc/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}">
+        <span class="n">${d.day} <span class="mccb" aria-hidden="true">MCC</span></span><span><span class="g">${mc.games}<span class="w"> game${mc.games === 1 ? "" : "s"}</span></span><br><span class="r">${mcRec(mc)} · ${mc.trees} 🌴</span></span></a>`;
     } else {
       html += `<div class="${cls}"><span class="n">${d.day}</span></div>`;
     }
@@ -316,16 +336,22 @@ function renderYear() {
       const shown = F.active ? (d.match ? d.f : null) : (d.games ? d : null);
       const lvl = F.active ? (d.match ? d.f_level : d.level) : d.level;
       const dim = F.active && d.games && !d.match;
-      const cls = ["sq", lvl ? "l" + lvl : "", d.today ? "today" : "", d.future ? "future" : "", dim ? "dim" : ""].join(" ");
+      const mc = !F.active && d.mcc;
+      const cls = ["sq", lvl ? "l" + lvl : "", d.today ? "today" : "", d.future ? "future" : "", dim ? "dim" : "", shown && mc ? "both" : ""].join(" ");
       if (shown || dim) {
-        const label = shown ? dayLabel(d, shown) : `${d.date}: ${d.games} group games (not matching the filters)`;
+        const label = (shown ? dayLabel(d, shown) : `${d.date}: ${d.games} group games (not matching the filters)`) + (shown && mc ? `, plus ${mcLabel(mc)}` : "");
         sq += `<a class="${cls}" href="/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}"></a>`;
+      } else if (mc) {
+        const label = `${d.date}: ${mcLabel(mc)}`;
+        sq += `<a class="sq m${mc.level}${d.today ? " today" : ""}" href="/mcc/night/${d.date}" title="${esc(label)}" aria-label="${esc(label)}"></a>`;
       } else {
         sq += `<span class="${cls}" title="${d.date}"></span>`;
       }
     }
     const t = m.totals;
-    const sum = t.nights ? `${t.nights} night${t.nights === 1 ? "" : "s"} · ${t.games} game${t.games === 1 ? "" : "s"}` : "";
+    const mcN = F.active ? 0 : (m.mcc_nights || 0);
+    const sum = [t.nights ? `${t.nights} night${t.nights === 1 ? "" : "s"} · ${t.games} game${t.games === 1 ? "" : "s"}` : "",
+                 mcN ? `${mcN} MCC` : ""].filter(Boolean).join(" · ");
     return `<article class="ym${m.future ? " future" : ""}"><h3><a href="${esc(withQ("/calendar", "month=" + m.month))}">${esc(m.title)}</a><small>${sum}</small></h3><div class="sqs">${sq}</div></article>`;
   }).join("");
 }

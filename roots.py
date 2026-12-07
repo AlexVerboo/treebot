@@ -202,6 +202,8 @@ def load(today=None):
     today = today or dt.datetime.now(db.CDMX).date()
     data = build(db.roots_nights(), db.attendance_history(), _pics(), _status(), today)
     data["halo5"] = roots_h5.chapter()       # None until the first Tree since run
+    import mcc_site
+    data["mcc"] = (mcc_site.snapshot() or {}).get("roots")   # MCC nights; None until built
     return data
 
 

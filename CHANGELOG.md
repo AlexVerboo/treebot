@@ -2,6 +2,15 @@
 
 ## 2.0.0 (in development)
 
+### Halo: MCC v1: MCC nights, /mcc, the calendar and Roots (7 Dec 2026)
+- **MCC night** (decided 7 Dec): 2+ Trees in the same MCC game. Waypoint gives no match id, so a group game is the same game (haloTitleId) started by 2+ Trees within 10 s; the night is 16:00-10:00 Mexico City, as for Infinite. W = every Tree won, L = none did, 🕵️ split = some won and some did not (opposite teams or free-for-all), kept out of the record.
+- `mcc_site.py` builds everything from `mcc_matches` into one snapshot (`site_snapshots['mcc']`): after every ingestion with new MCC games (or when there is none yet), and with Database → **`mcc-snapshot`**. No migration.
+- **/mcc** (+ /api/mcc): MCC archive in its own look, linked from a home card: first night, nights, group games, record, hall of fame, a card per Tree (MCC nights with the group, games, win %, K/D, kills, headshots and medals per game, favorite game), every night and the games we play.
+- **/mcc/night/<date>** (+ /api): who came, record, and each game with every Tree's K-D-A and score.
+- **/calendar**: MCC nights in purple (month and year views, same intensity steps); a day with both shows an MCC badge; the calendar now goes back to the first MCC night. /night/<date> links to the MCC night of the same date, and redirects to it when there was no Infinite night.
+- **/roots**: a "Halo: MCC nights" section (years with their month strip, record) and the first / biggest MCC night as milestones.
+- Infinite-only features (ggs, awards, the 6 am recap, Wrapped) do not change. Old nights can miss Trees: Waypoint only keeps each player's last ~100 MCC games. Map and mode names are still numbers.
+
 ### howto!: picture guide to send clips to TreesTV (6 Dec 2026)
 - **howto!** in GroupMe (also `howto! upload` / `videos` / `clips`) shows an infographic on how to put a clip on TreesTV: `iam!` once, share from the Xbox app to GroupMe, send it (reply **ok**) or type `upload!` with details, `confirm!` / `cancel!`, where it shows up. Listed in `menu!`.
 - New page **/howto** (and /howto/upload) with the picture and a preview card (og:image), so the link in GroupMe shows it.

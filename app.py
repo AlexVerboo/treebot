@@ -26,6 +26,7 @@ import wingmen
 import db
 import halo5
 import maps as maps_page
+import mcc_site
 import nights
 import player_page
 import sheets
@@ -606,6 +607,8 @@ def api_search():
 @app.route("/night/<day>", methods=['GET'])
 def night_view(day):
     data, status = calendar_page.night_data(day)
+    if status == 404 and mcc_site.night_summary(datetime.date.fromisoformat(day.strip())):
+        return redirect(f"/mcc/night/{day}")           # an MCC-only night
     return render_template("night.html", data_json=_json_for_page(data), day=day,
                            error=calendar_page.ERRORS.get(status, "")), status
 
@@ -840,6 +843,37 @@ def api_halo5():
     data, status = halo5.page_data()
     if data is None:
         return jsonify({"error": _HALO5_ERRORS[status]}), status
+    return jsonify(data)
+
+
+# ===== Halo: MCC archive and its group nights (snapshot only, mcc_site.py) =====
+@app.route("/mcc", methods=['GET'])
+def mcc_view():
+    data, status = mcc_site.page_data()
+    return render_template("mcc.html", data_json=_json_for_page(data),
+                           error=mcc_site.ARCHIVE_ERRORS.get(status, "")), status
+
+
+@app.route("/api/mcc", methods=['GET'])
+def api_mcc():
+    data, status = mcc_site.page_data()
+    if data is None:
+        return jsonify({"error": mcc_site.ARCHIVE_ERRORS[status]}), status
+    return jsonify(data)
+
+
+@app.route("/mcc/night/<day>", methods=['GET'])
+def mcc_night_view(day):
+    data, status = mcc_site.night_data(day)
+    return render_template("mcc_night.html", data_json=_json_for_page(data), day=day,
+                           error=mcc_site.ERRORS.get(status, "")), status
+
+
+@app.route("/api/mcc/night/<day>", methods=['GET'])
+def api_mcc_night(day):
+    data, status = mcc_site.night_data(day)
+    if data is None:
+        return jsonify({"error": mcc_site.ERRORS[status]}), status
     return jsonify(data)
 
 

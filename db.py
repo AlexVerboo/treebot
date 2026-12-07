@@ -3090,3 +3090,16 @@ def mcc_counts():
             "SELECT p.gamertag, count(*), max(m.played_at), min(m.played_at) FROM mcc_matches m "
             "JOIN players p USING (xuid) GROUP BY p.gamertag ORDER BY lower(p.gamertag)").fetchall()
     return {g: (n, new, old) for g, n, new, old in rows}
+
+
+MCC_SITE_COLS = ("xuid", "gamertag", "active", "gamerpic") + MCC_COLS
+
+
+def mcc_rows():
+    """Every stored MCC match row with its member (mcc_site.py builds the pages from this),
+    oldest first."""
+    cols = ", ".join(["p.xuid", "p.gamertag", "p.active", "p.gamerpic"] + [f"m.{c}" for c in MCC_COLS])
+    with connection() as conn:
+        rows = conn.execute(f"SELECT {cols} FROM mcc_matches m JOIN players p USING (xuid) "
+                            "ORDER BY m.played_at, p.xuid").fetchall()
+    return [dict(zip(MCC_SITE_COLS, r)) for r in rows]
