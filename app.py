@@ -435,6 +435,7 @@ def roles_data():
     key = lambda gt: gt.lower().replace(" ", "")
     tags_by_key = {key(gt): t for gt, t in tags.items()}
     profiles = {key(m["gamertag"]): m["profile"] for m in sheets.get_members()}
+    pics = _gamerpics()
     players, seen = [], set()
     for gt in list(stats) + list(tags):
         k = key(gt)
@@ -446,6 +447,7 @@ def roles_data():
             "roles": tags_by_key.get(k, []),
             "stats": stats.get(gt, {}),
             "profile": profiles.get(k, ""),
+            "gamerpic": pics.get(k, ""),
         })
     cfg = roles.page_config(role_names)
     cfg.update({"players": players, "updated": updated or "never"})

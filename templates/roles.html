@@ -120,14 +120,50 @@ td.na { color: var(--muted); }
 .tag.on { border-color: var(--leaf); color: var(--leaf); }
 .rank { color: var(--muted); width: 1%; }
 th button { padding: 6px 0; margin: -6px 0; }   /* taller tap area for sorting */
-/* Phones: the gamertag stays pinned while the stats scroll sideways; the tags column only shows
-   on "All Trees" (in a role tab the tab already says the role). */
+/* Phones: one card per Tree instead of the wide table (the table needs ~1400px). The card
+   leads with the stat the list is sorted by, with a bar against the best in the tab, and shows
+   the role's other stats in a grid. Sorting is a select + direction button. */
+.cards, .sortbar { display: none; }
+.cards { gap: 10px; list-style: none; margin: 0; padding: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
+.card.first { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); }
+.card-top { display: grid; grid-template-columns: auto 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.card .pos { font: 700 14px var(--font-display); color: var(--muted); min-width: 22px; text-align: center; }
+.card.first .pos { color: var(--gold); }
+.card .pic { width: 40px; height: 40px; border-radius: 10px; background: var(--line); object-fit: cover;
+  display: grid; place-items: center; font: 700 15px var(--font-display); color: var(--muted); }
+.card .who { min-width: 0; display: grid; gap: 3px; }
+.card .who a { font: 700 16px var(--font-display); color: var(--text); text-decoration: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .who .tags { min-width: 0; }
+.card .lead { text-align: right; }
+.card .lead b { display: block; font: 700 22px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.card .lead b.top { color: var(--gold); }
+.card .lead small { color: var(--muted); font-size: 11px; display: block; max-width: 110px; line-height: 1.25; }
+.card .bar { height: 4px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.card .bar i { display: block; height: 100%; background: var(--leaf); border-radius: 99px; }
+.card.first .bar i { background: var(--gold); }
+.card .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; margin: 0; }
+.card .grid div { min-width: 0; }
+.card .grid dd { margin: 0; font: 600 15px var(--font-display); font-variant-numeric: tabular-nums; }
+.card .grid dd.top { color: var(--gold); }
+.card .grid dd.na { color: var(--muted); }
+.card .grid dt { color: var(--muted); font-size: 11px; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sortbar { gap: 8px; align-items: center; flex-wrap: wrap; }
+.sortbar label { color: var(--muted); font-size: 13px; }
+.sortbar select { min-width: 0; flex: 1 1 160px; font-size: 16px; padding: 8px 10px; }
+.sortbar button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 9px 12px; font: 600 14px var(--font-display); cursor: pointer; white-space: nowrap; }
 @media (max-width: 640px) {
-  th.rank, td.rank { display: none; }
-  th.gtc, td.gt { position: sticky; left: 0; z-index: 1; background: var(--panel);
-    box-shadow: 1px 0 0 var(--line); max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
-  th, td { padding: 10px 10px; }
-  .role-tab th.tagc, .role-tab td.tagc { display: none; }
+  .table-box { display: none; }
+  .cards { display: grid; }
+  .sortbar { display: flex; }
+  nav { gap: 6px; border-bottom: 0; }
+  nav button { border: 1px solid var(--line); border-radius: 99px; padding: 7px 11px; font-size: 13.5px; letter-spacing: .01em; }
+  nav button[aria-selected="true"] { border-color: var(--leaf); background: color-mix(in srgb, var(--leaf) 16%, transparent); }
+  .wrap { padding-top: 20px; gap: 18px; }
+  .desk-only { display: none; }
 }
 .note { color: var(--muted); font-size: 13px; margin: 0; }
 </style>
@@ -137,15 +173,21 @@ th button { padding: 6px 0; margin: -6px 0; }   /* taller tap area for sorting *
 <div class="wrap">
   <header>
     <h1>Trees in <span>Space</span> Roles</h1>
-    <p class="sub">Each Tree can wear several role tags. Every tab shows the Halo Infinite stats that matter for that role. Click a column to sort.</p>
+    <p class="sub">Each Tree can wear several role tags. Every tab shows the Halo Infinite stats that matter for that role.<span class="desk-only"> Click a column to sort.</span></p>
   </header>
 
   <nav role="tablist" id="tabs"></nav>
 
   <section id="view" style="display:grid;gap:14px">
     <div class="role-head"><h2 id="r-title"></h2><p id="r-blurb"></p><span class="count" id="count"></span></div>
+    <div class="sortbar" id="sortbar">
+      <label for="sort-by">Sort by</label>
+      <select id="sort-by"></select>
+      <button type="button" id="sort-dir"></button>
+    </div>
+    <ol class="cards" id="cards"></ol>
     <div class="table-box"><table><thead id="thead"></thead><tbody id="rows"></tbody></table></div>
-    <p class="note">Lifetime matchmaking stats, per game. Flag, zone, oddball and stockpile columns are per game of that mode; “—” means no games of that mode. Gold marks the best in the tab. Click a gamertag for that Tree’s page. Tags are set with the checkboxes in the “Roles” sheet.</p>
+    <p class="note">Lifetime matchmaking stats, per game. Flag, zone, oddball and stockpile columns are per game of that mode; “—” means no games of that mode. Gold marks the best in the tab. Tap or click a gamertag for that Tree’s page. Tags are set with the checkboxes in the “Roles” sheet.</p>
   </section>
 
   <footer id="footer"></footer>
@@ -213,8 +255,7 @@ function render() {
     if (vals.length > 1) best[k] = low(k) ? Math.min(...vals) : Math.max(...vals);
   });
   $("count").textContent = `${list.length} tree${list.length === 1 ? "" : "s"}`;
-  document.querySelector(".table-box").classList.toggle("role-tab", !t.all);
-  $("thead").innerHTML = `<tr><th class="rank">#</th><th class="gtc">Gamertag</th><th class="tagc">Tags</th>` + cols.map(k => {
+  $("thead").innerHTML = `<tr><th class="rank">#</th><th>Gamertag</th><th>Tags</th>` + cols.map(k => {
     const s = k === sortKey ? (sortDir < 0 ? "descending" : "ascending") : null;
     return `<th class="num"${s ? ` aria-sort="${s}"` : ""}><button data-k="${k}">${esc((DATA.stats[k] || {}).label || k)}${s ? (sortDir < 0 ? " ▼" : " ▲") : ""}</button></th>`;
   }).join("") + `</tr>`;
@@ -227,11 +268,49 @@ function render() {
   $("rows").innerHTML = list.length ? list.map((p, i) => `<tr>
       <td class="rank">${i + 1}</td>
       <td class="gt"><a href="/player/${encodeURIComponent(p.gamertag)}">${esc(p.gamertag)}</a></td>
-      <td class="tagc"><div class="tags">${p.roles.map(r => `<span class="tag${r.toLowerCase() === t.name.toLowerCase() ? " on" : ""}">${esc(r)}</span>`).join("")}</div></td>
+      <td><div class="tags">${p.roles.map(r => `<span class="tag${r.toLowerCase() === t.name.toLowerCase() ? " on" : ""}">${esc(r)}</span>`).join("")}</div></td>
       ${cols.map(k => { const v = value(p, k); return `<td class="num${v === null ? " na" : v === best[k] ? " top" : ""}">${fmt(k, v)}</td>`; }).join("")}
     </tr>`).join("")
     : `<tr><td colspan="${span}" class="empty">Nobody has the ${esc(t.name)} tag yet. Tick the ${esc(t.name)} box next to their gamertag in the “Roles” sheet.</td></tr>`;
+  renderCards(t, cols, list, best);
 }
+
+const label = (k) => (DATA.stats[k] || {}).label || k;
+const initials = (gt) => esc(String(gt).replace(/[^A-Za-z0-9 ]/g, "").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase() || "?");
+
+function renderCards(t, cols, list, best) {
+  const low = (k) => (DATA.stats[k] || {}).low;
+  $("sort-by").innerHTML = cols.map(k => `<option value="${k}"${k === sortKey ? " selected" : ""}>${esc(label(k))}</option>`).join("");
+  $("sort-dir").textContent = sortDir < 0 ? "↓ Highest" : "↑ Lowest";
+  $("sort-dir").setAttribute("aria-label", sortDir < 0 ? "Highest first, tap for lowest first" : "Lowest first, tap for highest first");
+  const rest = cols.filter(k => k !== sortKey);
+  const b = best[sortKey];
+  $("cards").innerHTML = list.length ? list.map((p, i) => {
+    const v = value(p, sortKey);
+    let pct = 0;
+    if (v !== null && b) pct = low(sortKey) ? (v ? Math.min(1, b / v) : 1) : Math.max(0, Math.min(1, v / b));
+    // In a role tab the role itself is implied: show only the Tree's other roles.
+    const shown = t.all ? p.roles : p.roles.filter(r => r.toLowerCase() !== t.name.toLowerCase());
+    const tags = shown.length ? `<div class="tags">${shown.map(r => `<span class="tag">${esc(r)}</span>`).join("")}</div>` : "";
+    const pic = p.gamerpic ? `<img class="pic" src="${esc(p.gamerpic)}" alt="" loading="lazy" width="40" height="40">`
+                           : `<span class="pic" aria-hidden="true">${initials(p.gamertag)}</span>`;
+    return `<li class="card${i === 0 && v !== null ? " first" : ""}">
+      <div class="card-top">
+        <span class="pos">${i + 1}</span>${pic}
+        <div class="who"><a href="/player/${encodeURIComponent(p.gamertag)}">${esc(p.gamertag)}</a>${tags}</div>
+        <div class="lead"><b class="${v !== null && v === b ? "top" : ""}">${fmt(sortKey, v)}</b><small>${esc(label(sortKey))}</small></div>
+      </div>
+      <div class="bar" aria-hidden="true"><i style="width:${(pct * 100).toFixed(1)}%"></i></div>
+      <dl class="grid">${rest.map(k => { const x = value(p, k);
+        return `<div><dd class="${x === null ? "na" : x === best[k] ? "top" : ""}">${fmt(k, x)}</dd><dt>${esc(label(k))}</dt></div>`; }).join("")}</dl>
+    </li>`;
+  }).join("") : `<li class="empty">Nobody has the ${esc(t.name)} tag yet. Tick the ${esc(t.name)} box next to their gamertag in the “Roles” sheet.</li>`;
+}
+
+$("sort-by").addEventListener("change", e => {
+  sortKey = e.target.value; sortDir = (DATA.stats[sortKey] || {}).low ? 1 : -1; render();
+});
+$("sort-dir").addEventListener("click", () => { sortDir = -sortDir; render(); });
 
 function route() {
   const h = location.hash.slice(1);
