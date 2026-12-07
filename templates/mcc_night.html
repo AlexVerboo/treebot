@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>MCC night · Trees in Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Same look as /mcc: gunmetal, steel, MCC purple. */
+  --sky: #0c0c12;
+  --panel: #15151f;
+  --line: #2a2a3b;
+  --text: #e4e4ee;
+  --bright: #f6f6fb;
+  --muted: #9a9ab2;
+  --steel: #c7ccd8;
+  --mcc: #b892ff;
+  --leaf: var(--mcc);
+  --win: #5fd08a;
+  --loss: #ff7a7a;
+  --font-display: "Saira Semi Condensed", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 15px/1.5 var(--font-body); }
+a { color: var(--mcc); }
+.wrap { max-width: 960px; margin: 0 auto; padding: 30px 20px 64px; display: grid; gap: 28px; }
+.nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.nav a, .nav span { font: 600 13px var(--font-display); text-decoration: none; padding: 5px 12px; border: 1px solid var(--line);
+  border-radius: 99px; color: var(--muted); }
+.nav a:hover { color: var(--text); border-color: var(--mcc); }
+.nav span { opacity: .35; }
+h1 { margin: 6px 0 0; font: 700 clamp(28px, 5vw, 44px)/1.1 var(--font-display); color: var(--bright); }
+h1 small { display: block; font: 600 13px var(--font-display); letter-spacing: .22em; text-transform: uppercase; color: var(--mcc); }
+h2 { margin: 0 0 12px; font: 700 14px var(--font-display); letter-spacing: .2em; text-transform: uppercase; color: var(--mcc); }
+.sub, .note { color: var(--muted); margin: 0; }
+.note { font-size: 13px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+.tile b { display: block; font: 700 26px/1.2 var(--font-display); color: var(--bright); font-variant-numeric: tabular-nums; }
+.tile small { color: var(--muted); }
+.people { display: flex; flex-wrap: wrap; gap: 8px; }
+.people a { text-decoration: none; color: var(--text); border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; background: var(--panel); }
+.people a:hover { border-color: var(--mcc); }
+.people small { color: var(--muted); }
+.games { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.games li { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; display: grid; gap: 6px; }
+.top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.top b { font: 600 16px var(--font-display); }
+.top .t { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.res { font: 700 15px var(--font-display); }
+.res.W { color: var(--win); } .res.L { color: var(--loss); } .res.X { color: var(--steel); } .res.u { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+td { padding: 3px 6px; border-top: 1px solid var(--line); }
+td.num { text-align: right; color: var(--muted); }
+td.won { color: var(--win); } td.lost { color: var(--loss); }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 24px; }
+footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+{% set active = "mcc" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  <div>
+    <div class="nav" id="nav"><a href="/mcc">← MCC archive</a><a href="/calendar?month={{ day[:7] }}">Calendar</a></div>
+    <h1 id="title"><small>Halo: MCC night</small>{{ day }}</h1>
+  </div>
+  {% if error %}
+  <div class="error"><p>{{ error }}</p><p class="sub"><a href="/mcc">Back to the MCC archive</a></p></div>
+  {% else %}
+  <p class="sub" id="sub"></p>
+  <section class="tiles" id="tiles" aria-label="The night in numbers"></section>
+  <section>
+    <h2>Who came</h2>
+    <div class="people" id="people"></div>
+  </section>
+  <section>
+    <h2>The games</h2>
+    <ul class="games" id="games"></ul>
+  </section>
+  <footer id="foot">Times are Mexico City. A group game = the same MCC game started by 2+ Trees within a few seconds. 🕵️ = some Trees won and some did not (opposite teams or free-for-all): out of the record. Old nights may miss Trees: Halo only keeps each player's last ~100 MCC games.</footer>
+  {% endif %}
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const time = iso => iso ? new Date(iso).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit", timeZone: "America/Mexico_City"}) : "—";
+const mins = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+const RES = {W: ["W", "W"], L: ["L", "L"], X: ["🕵️ split", "X"], "?": ["–", "u"]};
+
+if (DATA) {
+  const D = DATA;
+  document.title = `MCC · ${D.label} · Trees in Space`;
+  $("title").innerHTML = `<small>Halo: MCC night</small>${esc(D.label)}`;
+  $("nav").innerHTML = `<a href="/mcc">← MCC archive</a><a href="/calendar?month=${D.date.slice(0, 7)}">Calendar</a>` +
+    (D.prev ? `<a href="/mcc/night/${D.prev}" rel="prev">‹ Previous MCC night</a>` : `<span>‹ Previous MCC night</span>`) +
+    (D.next ? `<a href="/mcc/night/${D.next}" rel="next">Next MCC night ›</a>` : `<span>Next MCC night ›</span>`);
+  $("sub").textContent = `First game ${time(D.first_at)}, last game ${time(D.last_at)} · ${D.titles.join(", ")}`;
+  const decided = D.wins + D.losses;
+  $("tiles").innerHTML = [
+    [D.games, "group games"], [`${D.wins}W-${D.losses}L`, "wins - losses"],
+    [decided ? Math.round(100 * D.wins / decided) + "%" : "—", "win rate"], [D.trees, "Trees played"],
+    ...(D.splits ? [[D.splits, "🕵️ splits"]] : []),
+  ].map(([v, l]) => `<div class="tile"><b>${esc(v)}</b><small>${esc(l)}</small></div>`).join("");
+  $("people").innerHTML = D.attendance.map(a =>
+    `<a href="/player/${encodeURIComponent(a.gamertag)}">${esc(a.gamertag)} <small>${a.games} game${a.games === 1 ? "" : "s"}</small></a>`).join("");
+  $("games").innerHTML = (D.games_list || []).map(g => {
+    const [txt, cls] = RES[g.result] || RES["?"];
+    return `<li><div class="top"><b>${esc(g.title)} <span class="t">· ${time(g.at)}${g.duration_s ? " · " + mins(g.duration_s) : ""}</span></b><span class="res ${cls}">${txt}</span></div>
+      <table><tbody>${g.trees.map(t => `<tr><td class="${t.won === true ? "won" : t.won === false ? "lost" : ""}">${esc(t.gamertag)}</td>
+        <td class="num">${t.kills ?? "–"}-${t.deaths ?? "–"}-${t.assists ?? "–"}</td><td class="num">${t.score ?? "–"} pts</td></tr>`).join("")}</tbody></table></li>`;
+  }).join("");
+}
+</script>
+</body>
+</html>

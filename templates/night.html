@@ -94,6 +94,7 @@ a.shen { margin-left: 6px; text-decoration: none; }
     <div class="nav" id="nav"><a href="/calendar?month={{ day[:7] }}">← Calendar</a></div>
     <h1 id="title">Night of <span>{{ day }}</span></h1>
     <p class="sub" id="sub"></p>
+    <p class="sub" id="mccnote" hidden></p>
   </header>
 
   {% if error %}
@@ -157,6 +158,11 @@ function render() {
     $("sub").textContent = `First game ${time(DATA.first_game_at)}, last game ${time(DATA.last_game_at)} (Mexico City)`;
   }
 
+  if (DATA.mcc) {
+    const m = DATA.mcc;
+    $("mccnote").innerHTML = `🎮 Also Halo: MCC that night: <a href="/mcc/night/${m.date}" style="color:#b892ff">${m.games} group game${m.games === 1 ? "" : "s"}, ${m.wins}W-${m.losses}L with ${m.trees} Trees →</a>`;
+    $("mccnote").hidden = false;
+  }
   $("tiles").innerHTML = [
     [DATA.games, "group games"],
     [DATA.record.replace(/ /g, ""), "wins - losses" + (DATA.ties ? " - ties" : "")],

@@ -175,6 +175,8 @@ def ingest(token, members=None, session=None, only=None):
                 log(f"{gamertag}: {new} new")
         log(f"{total} new MCC matches from {len(members)} members"
             + (f"; failed: {', '.join(failed)}" if failed else ""))
+        import mcc_site                 # nights, /mcc, calendar and Roots (never raises)
+        mcc_site.refresh_after_ingest(total)
         return total
     except Exception as e:
         log(f"failed: {type(e).__name__}: {e}")

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% include "_head.html" %}
+<title>Halo: MCC · Trees in Space</title>
+<meta name="description" content="Trees in Space in Halo: The Master Chief Collection: every MCC night, who came and every Tree's stats.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Halo: MCC archive: its own look (gunmetal, steel, MCC purple), unlike the Infinite pages.
+     The sitebar reads --sky/--line/--leaf/--muted/--font-display from here. */
+  --sky: #0c0c12;
+  --panel: #15151f;
+  --line: #2a2a3b;
+  --text: #e4e4ee;
+  --bright: #f6f6fb;
+  --muted: #9a9ab2;
+  --steel: #c7ccd8;
+  --mcc: #b892ff;
+  --leaf: var(--mcc);
+  --font-display: "Saira Semi Condensed", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--sky); color: var(--text); font: 15px/1.5 var(--font-body); }
+a { color: var(--mcc); }
+a:focus-visible { outline: 2px solid var(--mcc); outline-offset: 2px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 36px 20px 64px; display: grid; gap: 40px; }
+h2 { margin: 0 0 14px; font: 700 14px var(--font-display); letter-spacing: .22em; text-transform: uppercase; color: var(--mcc); }
+.hero { display: grid; gap: 14px; padding: 30px; border: 1px solid var(--line); border-radius: 6px;
+  background: linear-gradient(160deg, #1a1726 0%, #0f0f17 60%); }
+.kicker { margin: 0; font: 500 12px var(--font-display); letter-spacing: .3em; text-transform: uppercase; color: var(--steel); }
+h1 { margin: 0; font: 700 clamp(34px, 6vw, 60px)/1 var(--font-display); color: var(--bright); text-wrap: balance; }
+h1 span { color: var(--mcc); }
+.lead { margin: 0; max-width: 700px; color: #b4b4c8; font-size: 16px; text-wrap: pretty; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.stat { border-left: 2px solid var(--mcc); padding: 6px 14px; }
+.stat b { display: block; font: 700 28px/1.2 var(--font-display); color: var(--bright); font-variant-numeric: tabular-nums; }
+.stat small { color: var(--muted); }
+.note { margin: 0; color: var(--muted); font-size: 13px; }
+.fame { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.fame div { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; display: grid; gap: 4px; }
+.fame small { font: 500 11px var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--steel); }
+.fame b { font: 700 20px var(--font-display); color: var(--bright); }
+.fame span { color: var(--mcc); font-weight: 600; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 14px; }
+.head h2 { margin: 0; }
+.trees { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.card { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; text-decoration: none; color: var(--text);
+  padding: 14px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); transition: border-color .15s; }
+.card:hover { border-color: var(--mcc); }
+.pic { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: var(--line); }
+.pic.initials { display: grid; place-items: center; font: 700 17px var(--font-display); color: var(--steel); }
+.info { display: grid; gap: 3px; min-width: 0; }
+.gt { font: 700 17px var(--font-display); color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub2 { color: var(--mcc); font: 500 12px var(--font-display); letter-spacing: .06em; }
+.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.nums b { color: var(--bright); }
+.nums span span, .fav { color: var(--muted); font-size: 12px; }
+.fav b { color: var(--steel); }
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px; }
+.rows div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.rows div:last-child { border-bottom: 0; }
+.rows b { color: var(--mcc); font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.nights { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 560px; overflow-y: auto; }
+.nights a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; text-decoration: none; color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
+.nights a:hover { border-color: var(--mcc); }
+.nights b { font: 600 15px var(--font-display); }
+.nights .r { font: 700 14px var(--font-display); font-variant-numeric: tabular-nums; color: var(--mcc); text-align: right; }
+.nights small { color: var(--muted); grid-column: 1 / -1; }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 24px; }
+footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+@media (max-width: 560px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat b { font-size: 22px; } .hero { padding: 22px; } }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+{% set active = "mcc" %}{% include "_sitebar.html" %}
+<main class="wrap">
+  {% if error %}
+  <div class="error"><p>{{ error }}</p></div>
+  {% else %}
+  <header class="hero">
+    <p class="kicker">The Master Chief Collection · <span id="span">Trees on record</span></p>
+    <h1>Halo: <span>MCC</span> nights</h1>
+    <p class="lead">Reach, CE, 2, 3 and 4 with the Trees. A night counts when 2 or more Trees played the same game. Halo only keeps each player's last ~100 MCC games, so old nights are a window: they grow from here on.</p>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <section aria-labelledby="hof">
+    <h2 id="hof">Hall of fame</h2>
+    <div class="fame" id="fame"></div>
+  </section>
+
+  <section aria-labelledby="trees-title">
+    <div class="head"><h2 id="trees-title">The Trees</h2><small class="note">From each Tree's stored MCC games · sorted by MCC nights with the group</small></div>
+    <div class="trees" id="trees"></div>
+  </section>
+
+  <section class="duo">
+    <div class="panel"><h2>The nights</h2><ul class="nights" id="nights"></ul></div>
+    <div class="panel"><h2>Our games</h2><div class="rows" id="titles"></div>
+      <p class="note" style="margin-top:12px">Group games per game. Map and mode names are coming: Halo only gives their numbers.</p></div>
+  </section>
+
+  <footer id="foot">A group game = the same MCC game started by 2+ Trees within a few seconds. W = every Tree won, L = none did; when some won and some did not (opposite teams or free-for-all) it is a split 🕵️ and stays out of the record.</footer>
+  {% endif %}
+</main>
+<script>
+const DATA = {{ data_json | safe }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => Number(n || 0).toLocaleString("en-US");
+const fmt = iso => iso ? new Date(iso.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "—";
+const initials = gt => (String(gt).match(/[A-Za-z0-9]/g) || ["?"]).slice(0, 2).join("").toUpperCase();
+function pic(t) {
+  const ini = esc(initials(t.gamertag));
+  if (!t.gamerpic) return `<span class="pic initials" aria-hidden="true">${ini}</span>`;
+  return `<img class="pic" src="${esc(t.gamerpic)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${ini}"
+    onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'pic initials', textContent: this.dataset.i}))">`;
+}
+
+if (DATA) {
+  const D = DATA, T = D.totals || {};
+  if (T.first_night) $("span").textContent = `${T.first_night.slice(0, 4)} — ${T.last_night.slice(0, 4)}`;
+  const stat = (b, s) => `<div class="stat"><b>${b}</b><small>${s}</small></div>`;
+  $("stats").innerHTML =
+    (T.first_night ? stat(esc(fmt(T.first_night)), "first MCC night on record") : "") +
+    stat(num(T.nights), "MCC nights") + stat(num(T.group_games), "group games") +
+    stat(`${num(T.wins)}W-${num(T.losses)}L`, T.win_pct != null ? `${T.win_pct}% won` : "record") +
+    (T.splits ? stat(num(T.splits), "🕵️ splits") : "") +
+    stat(num(T.games), "MCC games stored");
+
+  $("fame").innerHTML = (D.fame || []).map(f =>
+    `<div><small>${esc(f.title)}</small><b>${esc(f.who)}</b><span>${esc(f.stat)}</span></div>`).join("") ||
+    `<p class="note">The hall of fame fills in once there are MCC games.</p>`;
+
+  $("trees-title").textContent = `The Trees · ${num((D.trees || []).length)}`;
+  $("trees").innerHTML = (D.trees || []).map(t => `
+    <a class="card" href="${esc(t.player_url)}" aria-label="${esc(t.gamertag)}: MCC stats, see their Infinite page">
+      ${pic(t)}
+      <div class="info">
+        <span class="gt">${esc(t.gamertag)}</span>
+        <span class="sub2">${t.nights ? `${num(t.nights)} MCC night${t.nights === 1 ? "" : "s"} · ${num(t.group_games)} with Trees` : "No MCC nights with the group yet"}</span>
+        <div class="nums">
+          <span><b>${num(t.games)}</b> <span>games</span></span>
+          <span><b>${t.win_pct != null ? t.win_pct + "%" : "—"}</b> <span>wins</span></span>
+          <span><b>${Number(t.kd || 0).toFixed(2)}</b> <span>K/D</span></span>
+          <span><b>${t.kills_pg}</b> <span>kills/g</span></span>
+          <span><b>${t.hs_pg}</b> <span>HS/g</span></span>
+          <span><b>${t.medals_pg}</b> <span>medals/g</span></span>
+        </div>
+        <span class="fav">Favorite <b>${esc(t.fav_title || "—")}</b> · last game ${esc(fmt(t.last_game))}</span>
+      </div></a>`).join("") || `<p class="note">No MCC games stored yet.</p>`;
+
+  $("nights").innerHTML = (D.nights || []).slice().reverse().map(n => `
+    <li><a href="/mcc/night/${n.date}"><b>${esc(n.label)}</b><span class="r">${n.wins}W-${n.losses}L${n.splits ? ` · ${n.splits}🕵️` : ""}</span>
+      <small>${num(n.games)} game${n.games === 1 ? "" : "s"} · ${esc(n.titles.join(", "))} · ${esc(n.attendance.map(a => a.gamertag).join(", "))}</small></a></li>`).join("") ||
+    `<li class="note">No MCC nights yet.</li>`;
+  $("titles").innerHTML = (D.titles || []).map(r => `<div><span>${esc(r.name)}</span><b>${num(r.group_games)}</b></div>`).join("") ||
+    `<p class="note">No group games yet.</p>`;
+  if (D.built_at) $("foot").textContent += ` Updated ${D.built_at.replace("T", " ").slice(0, 16)} UTC.`;
+}
+</script>
+{% include "_sitefoot.html" %}
+</body>
+</html>
