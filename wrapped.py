@@ -1,7 +1,8 @@
 """
 Trees Wrapped: the group's year in Halo, Spotify-Wrapped style (/wrapped, /wrapped/<gamertag>).
 
-One story for the group and one per Tree, as tap-through slides made for phones. Revealed at a
+One story for the group and one per Tree (ending with up to 3 tips for next year, made from
+their own numbers by rules, no AI: tips_for), as tap-through slides made for phones. Revealed at a
 set time (WRAPPED_REVEAL, default Dec 18 2026, 8 pm Mexico City: the special games night).
 Before that, admins (logged in at /manage) see the full preview and everybody else a teaser.
 
@@ -165,6 +166,15 @@ def tree_stats(xuid, rows, all_games, group_nights):
     modes = Counter(g["mode"] for g in games.values() if g.get("mode"))
     acc = [r["accuracy"] for r in rows if r.get("accuracy") is not None]
     streak = attendance.streaks(group_nights, set(dates))
+    by_mode = defaultdict(list)
+    for g in games.values():
+        if g.get("mode"):
+            by_mode[g["mode"]].append(g)
+    mode_rows = [{"mode": m, "games": len(gs), "win_pct": _pct(_wlt(gs)[0], len(gs))}
+                 for m, gs in by_mode.items()]
+    maps_ok = [m for m in top_maps if m["games"] >= MIN_TREE_MAP_GAMES]
+    late = [g for g in games.values() if _late(g)]
+    early = [g for g in games.values() if not _late(g)]
     return {
         "xuid": xuid, "gamertag": rows[0]["gamertag"], "slug": slug(rows[0]["gamertag"]),
         "nights": len(dates), "first_night": dates[0].isoformat(), "games": n,
@@ -186,6 +196,11 @@ def tree_stats(xuid, rows, all_games, group_nights):
         "fav_mode": ({"mode": modes.most_common(1)[0][0], "games": modes.most_common(1)[0][1]}
                      if modes else None),
         "longest_streak": streak["longest"],
+        # Only for the tips (tips_for): where they win less, modes, before/after midnight
+        "worst_map": min(maps_ok, key=lambda x: (x["win_pct"], -x["games"])) if maps_ok else None,
+        "modes": mode_rows,
+        "early": {"games": len(early), "win_pct": _pct(_wlt(early)[0], len(early))},
+        "late": {"games": len(late), "win_pct": _pct(_wlt(late)[0], len(late))},
     }
 
 
@@ -306,8 +321,18 @@ def build(yr, first, last, rows, mvps=(), rival=None, sixty_nine=0, firsts=None,
                             "win_pct": _pct(outs.count("win"), len(outs))}
         else:
             s["wingman"] = None
+        good = [(x, o) for x, o in mates.items() if len(o) >= MIN_PARTNER_GAMES and x in names]
+        if good:
+            px, outs = max(good, key=lambda kv: (_pct(kv[1].count("win"), len(kv[1])), len(kv[1])))
+            s["best_partner"] = {"gamertag": names[px], "games": len(outs),
+                                 "win_pct": _pct(outs.count("win"), len(outs))}
+        else:
+            s["best_partner"] = None
     stars = [s for s in trees if s["nights"] >= min_n]
     assign_titles(stars)
+    base = baseline(stars)
+    for s in stars:
+        s["tips"] = tips_for(s, base, len(group_nights), yr)
 
     iron_n = max(s["nights"] for s in trees)
     iron = [s for s in trees if s["nights"] == iron_n]
@@ -348,6 +373,138 @@ def build(yr, first, last, rows, mvps=(), rival=None, sixty_nine=0, firsts=None,
     return {"year": yr, "first": first.isoformat(), "last": last.isoformat(),
             "last_label": nights.label(last), "group": group,
             "trees": stars, "others": [s["gamertag"] for s in trees if s["nights"] < min_n]}
+
+
+# ==============================
+# Tips for next year
+# ==============================
+MIN_TIP_GAMES = 10       # a tip needs at least this many games behind its number
+MIN_PARTNER_GAMES = 8    # "squad up with" needs this many games together
+MIN_MODE_GAMES = 10      # a mode needs this many games to compare
+
+
+def _median(xs):
+    xs = sorted(x for x in xs if x is not None)
+    if not xs:
+        return None
+    m = len(xs) // 2
+    return xs[m] if len(xs) % 2 else (xs[m - 1] + xs[m]) / 2
+
+
+def baseline(trees):
+    """The typical Tree (median of the Trees with a story), what the tips compare against."""
+    keys = ("nights", "win_pct", "kills_pg", "assists_pg", "deaths_pg", "accuracy", "kd")
+    return {k: _median([t.get(k) for t in trees]) for k in keys}
+
+
+def _r(x):
+    return round(x, 1) if isinstance(x, float) else x
+
+
+def tips_for(t, base, group_nights, yr, limit=3):
+    """Up to `limit` tips for next year, made only from this Tree's numbers (no AI). Each one
+    points to a number of theirs and is written as a goal, never as a roast: the page is public.
+    One tip per kind (map, team, survive, aim, mode, night, show up); the strongest go first.
+    Returns [{"key", "icon", "head", "body"}]."""
+    nxt = yr + 1
+    n, wp = t["games"], t["win_pct"]
+    out = []   # (score, kind, key, icon, head, body)
+
+    def add(score, kind, key, icon, head, body):
+        out.append((score, kind, key, icon, head, body))
+
+    # Maps: ask for the one where you win; learn the one where you don't
+    bm, wm = t.get("best_map"), t.get("worst_map")
+    if bm and bm["win_pct"] - wp >= 8:
+        add(bm["win_pct"] - wp, "map", "best_map", "🗺️", f"Ask for {bm['map']} more",
+            f"You win {bm['win_pct']}% of your games there ({bm['games']} games), vs {wp}% overall.")
+    if wm and wm["games"] >= MIN_TIP_GAMES and wp - wm["win_pct"] >= 12 and (not bm or wm["map"] != bm["map"]):
+        add(wp - wm["win_pct"] - 2, "map", "worst_map", "🧭", f"Crack {wm['map']} in {nxt}",
+            f"{wm['win_pct']}% wins in {wm['games']} games there, your toughest map. "
+            "Learn its power weapons and spawns and it becomes yours.")
+
+    # Team: the Tree you win the most with
+    bp = t.get("best_partner")
+    if bp and bp["win_pct"] - wp >= 8:
+        add(bp["win_pct"] - wp, "team", "partner", "🤝", f"Squad up with {bp['gamertag']}",
+            f"{bp['win_pct']}% wins in {bp['games']} games on the same team. That duo works.")
+
+    if n >= MIN_TIP_GAMES:
+        # Survive
+        d, md = t["deaths_pg"], base.get("deaths_pg")
+        if md and d >= md * 1.15:
+            add(100 * (d / md - 1), "survive", "deaths", "🛡️", "Trade less, live longer",
+                f"{d} deaths per game (a typical Tree: {_r(md)}). Every death you save is a point "
+                "the other team doesn't get.")
+        # Teamwork: few assists
+        a, ma = t["assists_pg"], base.get("assists_pg")
+        if ma and a <= ma * 0.75:
+            add(100 * (1 - a / ma), "team", "assists", "🎯", "Shoot what your team shoots",
+                f"{a} assists per game (a typical Tree: {_r(ma)}). Focusing the same target wins fights.")
+        # Aim: accuracy, or assists that should be kills
+        acc, macc = t.get("accuracy"), base.get("accuracy")
+        k, mk = t["kills_pg"], base.get("kills_pg")
+        if acc is not None and macc and macc - acc >= 3:
+            add(4 * (macc - acc), "aim", "accuracy", "🔫", "Warm up before the night",
+                f"{acc}% accuracy (a typical Tree: {_r(macc)}%). Ten minutes in the Academy "
+                "before the first game goes a long way.")
+        elif ma and mk and a >= ma and k <= mk * 0.85:
+            add(100 * (1 - k / mk), "aim", "finish", "⚔️", "Turn assists into kills",
+                f"{a} assists but {k} kills per game: you do the hard part. Finish them in {nxt}.")
+
+    # Modes: the one you win in vs the one you play
+    modes = [m for m in t.get("modes") or [] if m["games"] >= MIN_MODE_GAMES]
+    fav = t.get("fav_mode")
+    if modes and fav:
+        best = max(modes, key=lambda m: (m["win_pct"], m["games"]))
+        fm = next((m for m in modes if m["mode"] == fav["mode"]), None)
+        if fm and best["mode"] != fm["mode"] and best["win_pct"] - fm["win_pct"] >= 10:
+            add(best["win_pct"] - fm["win_pct"] - 3, "mode", "mode", "🎮", f"More {best['mode']}",
+                f"{best['win_pct']}% wins in {best['mode']} vs {fm['win_pct']}% in {fm['mode']}, "
+                "the mode you play the most.")
+
+    # Before / after midnight
+    e, l = t.get("early") or {}, t.get("late") or {}
+    if e.get("games", 0) >= MIN_TIP_GAMES and l.get("games", 0) >= MIN_TIP_GAMES:
+        if e["win_pct"] - l["win_pct"] >= 10:
+            add(e["win_pct"] - l["win_pct"] - 4, "night", "early", "🌙", "Your best Halo is before midnight",
+                f"{e['win_pct']}% wins before 12 am, {l['win_pct']}% after. Late nights cost you games.")
+        elif l["win_pct"] - e["win_pct"] >= 10:
+            add(l["win_pct"] - e["win_pct"] - 4, "night", "late", "🦉", "Stay for the late shift",
+                f"{l['win_pct']}% wins after midnight vs {e['win_pct']}% before. You warm up slow.")
+
+    # Show up
+    mn = base.get("nights")
+    if mn and t["nights"] < mn and group_nights:
+        goal = min(group_nights, max(t["nights"] + 5, round(t["nights"] * 1.5)))
+        add(6, "nights", "nights", "📅", f"{goal} nights in {nxt}",
+            f"You played {t['nights']} of our {group_nights} group nights this year. The Trees need you online.")
+
+    picked, kinds = [], set()
+    for item in sorted(out, key=lambda x: -x[0]):
+        if item[1] not in kinds:
+            kinds.add(item[1])
+            picked.append(item)
+        if len(picked) == limit:
+            break
+
+    # Not enough to fix? Then goals to beat (always true, never empty)
+    fill = []
+    if t.get("longest_streak", 0) >= 2:
+        fill.append(("streak", "🔥", f"{t['longest_streak'] + 1} nights in a row",
+                     f"Your best streak this year was {t['longest_streak']}. Beat it in {nxt}."))
+    if t.get("title"):
+        fill.append(("title", t["title"]["emoji"], f"Defend {t['title']['name']}",
+                     f"{t['title']['why'][:1].upper()}{t['title']['why'][1:]} this year. Somebody will come for it."))
+    fill.append(("kd", "📈", f"K/D over {t['kd'] + 0.1:.2f}",
+                 f"You finished {yr} at {t['kd']}. A little more every night adds up."))
+    fill.append(("wins", "🏆", f"Win more than {wp}%",
+                 f"That's your {yr} number. The {nxt} one should be higher."))
+    for key, icon, head, body in fill:
+        if len(picked) >= limit:
+            break
+        picked.append((0, "goal", key, icon, head, body))
+    return [{"key": k, "icon": i, "head": h, "body": b} for _, _, k, i, h, b in picked]
 
 
 # ==============================

@@ -163,3 +163,56 @@ def test_ex_members_get_no_story():
     w = wrapped.build(2026, dt.date(2026, 1, 1), dt.date(2026, 12, 17), gone, min_n=1)
     assert [t["gamertag"] for t in w["trees"]] == ["Hidan MX", "Man Of War"]
     assert "cam 680" not in w["others"] and w["group"]["games"] == 5 and w["group"]["trees"] == 2
+
+
+# ==============================
+# Tips for next year
+# ==============================
+def tree(**kw):
+    t = {"gamertag": "T", "games": 80, "nights": 30, "win_pct": 50, "kills_pg": 12.0,
+         "assists_pg": 6.0, "deaths_pg": 10.0, "accuracy": 48.0, "kd": 1.2, "longest_streak": 5,
+         "best_map": None, "worst_map": None, "best_partner": None, "fav_mode": None, "modes": [],
+         "early": {"games": 0, "win_pct": 0}, "late": {"games": 0, "win_pct": 0}, "title": None}
+    t.update(kw)
+    return t
+
+
+BASE = {"nights": 30, "win_pct": 50, "kills_pg": 12.0, "assists_pg": 6.0, "deaths_pg": 10.0,
+        "accuracy": 48.0, "kd": 1.2}
+
+
+def test_tips_pick_the_strongest_one_per_kind():
+    t = tree(deaths_pg=13.0, accuracy=41.0, nights=12,
+             best_map={"map": "Recharge", "games": 20, "win_pct": 70},
+             worst_map={"map": "Streets", "games": 15, "win_pct": 20},
+             best_partner={"gamertag": "Man Of War", "games": 30, "win_pct": 65})
+    tips = wrapped.tips_for(t, BASE, 120, 2026)
+    keys = [x["key"] for x in tips]
+    assert keys[0] == "deaths"                                # 30% more deaths than a typical Tree
+    assert set(keys) == {"deaths", "worst_map", "accuracy"}   # one map tip; weaker ones wait
+    crack = next(x for x in tips if x["key"] == "worst_map")
+    assert crack["head"] == "Crack Streets in 2027" and "20% wins in 15 games" in crack["body"]
+
+
+def test_tips_never_empty_for_a_solid_tree():
+    t = tree(title={"key": "iron", "emoji": "🌲", "name": "Iron Tree", "why": "30 game nights", "rank": 1})
+    tips = wrapped.tips_for(t, BASE, 120, 2026)
+    assert [x["key"] for x in tips] == ["streak", "title", "kd"]
+    assert tips[0]["head"] == "6 nights in a row" and tips[2]["head"] == "K/D over 1.30"
+    assert tips[1]["body"].startswith("30 game nights this year")
+
+
+def test_tips_modes_night_and_partner():
+    t = tree(fav_mode={"mode": "Slayer", "games": 50},
+             modes=[{"mode": "Slayer", "games": 50, "win_pct": 40}, {"mode": "CTF", "games": 20, "win_pct": 65}],
+             early={"games": 40, "win_pct": 60}, late={"games": 40, "win_pct": 35},
+             best_partner={"gamertag": "cam 680", "games": 9, "win_pct": 70})
+    keys = [x["key"] for x in wrapped.tips_for(t, BASE, 120, 2026)]
+    assert keys == ["mode", "early", "partner"]
+
+
+def test_every_story_gets_tips():
+    w = build(min_n=1)
+    for t in w["trees"]:
+        assert 1 <= len(t["tips"]) <= 3
+        assert all(x["head"] and x["body"] for x in t["tips"])
