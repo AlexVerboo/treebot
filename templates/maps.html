@@ -179,7 +179,7 @@ a.row:hover { border-color: var(--leaf); }
 .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 46%); gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory;
          padding-bottom: 4px; }
 .strip a { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--panel2); scroll-snap-align: start; }
-.strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.strip img, .strip video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .strip span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 5px; font-size: 13px; line-height: 1.2;
               background: linear-gradient(180deg, transparent, #000c); color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip .play { position: absolute; top: 6px; left: 6px; font-size: 12px; background: #000a; color: #fff; padding: 2px 6px; border-radius: 6px; }
@@ -408,7 +408,7 @@ function mediaBlock(x) {
   const link = it => it.kind === "youtube" ? `/media?v=${encodeURIComponent(it.video_id)}` : (it.url || "/media");
   return `<div><h3>From TreesTV <small>${x.media_count} on this map</small></h3><div class="strip">${x.media.map(it => `
     <a href="${esc(link(it))}"${it.kind === "image" ? ' target="_blank" rel="noopener"' : ""}>
-      <img src="${esc(it.thumbnail_url)}" alt="" loading="lazy">${it.kind !== "image" ? '<i class="play">▶ clip</i>' : ""}<span>${esc(it.title)}</span></a>`).join("")}</div></div>`;
+      ${it.thumbnail_url || it.kind !== "video" ? `<img src="${esc(it.thumbnail_url)}" alt="" loading="lazy">` : `<video src="${esc(it.video_url)}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>`}${it.kind !== "image" ? '<i class="play">▶ clip</i>' : ""}<span>${esc(it.title)}</span></a>`).join("")}</div></div>`;
 }
 
 function openItem(kind, slug, push = true) {

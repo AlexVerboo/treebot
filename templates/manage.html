@@ -62,6 +62,7 @@ label.f > span.hint { font: 400 13px var(--font-body); letter-spacing: 0; text-t
   cursor: pointer; display: grid; grid-template-rows: auto 1fr; }
 .item.sel { outline: 3px solid var(--gold); }
 .item .th { aspect-ratio: 16/9; background: #000 center/cover no-repeat; position: relative; }
+.item .th > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .item .kind { position: absolute; left: 6px; bottom: 6px; font-size: 12px; background: #000a; border-radius: 6px; padding: 1px 6px; }
 .item .pick { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 8px; background: #000a;
   border: 2px solid #fff8; display: grid; place-items: center; font-weight: 700; }
@@ -454,6 +455,7 @@ function card(i) {
   const flags = [!i.game ? "🎮?" : "", !i.tags.length ? "#?" : "", !i.players.length ? "🌲?" : "", !i.night ? "📅?" : ""].filter(Boolean);
   return `<div class="item${sel.has(i.id) ? " sel" : ""}" data-id="${i.id}">
     <div class="th" style="background-image:url('${esc(i.thumbnail_url || "")}')">
+      ${!i.thumbnail_url && i.kind === "video" && i.video_url ? `<video src="${esc(i.video_url)}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ""}
       <span class="kind">${icon} ${esc(gameShort(i.game))}</span>
       <span class="pick" data-pick="${i.id}" role="checkbox" aria-checked="${sel.has(i.id)}" aria-label="select">${sel.has(i.id) ? "✓" : ""}</span>
     </div>
@@ -533,7 +535,8 @@ function chipEditor(box, kind, values, opts = {}) {
 function preview(i) {
   if (i.kind === "image") return `<img src="${esc(i.image_url)}" alt="">`;
   if (i.kind === "youtube") return `<iframe src="https://www.youtube-nocookie.com/embed/${esc(i.video_id)}" allowfullscreen title="YouTube"></iframe>`;
-  return `<video src="${esc(i.video_url)}" poster="${esc(i.thumbnail_url || "")}" controls playsinline preload="none"></video>`;
+  if (i.thumbnail_url) return `<video src="${esc(i.video_url)}" poster="${esc(i.thumbnail_url)}" controls playsinline preload="none"></video>`;
+  return `<video src="${esc(i.video_url)}#t=0.5" controls playsinline preload="metadata"></video>`;
 }
 function openEditor(id) {
   const i = D.items.find(x => x.id === id);
@@ -720,24 +723,44 @@ async function shrink(file) {
   } catch (e) { return file; }
 }
 function videoPoster(file) {
-  // a frame ~1 s in, as a JPEG (the clip's picture until YouTube has its own); null if it can't
+  // a frame ~1 s in, as a JPEG (the clip's picture until YouTube has its own); null if it can't.
+  // iPhone Safari only decodes a <video> that is in the page and has data loaded before the seek,
+  // so it goes off-screen in the DOM, seeks after loadeddata and draws on the next frame.
   return new Promise(resolve => {
     const v = document.createElement("video"), url = URL.createObjectURL(file);
-    let done = false;
-    const end = b => { if (done) return; done = true; URL.revokeObjectURL(url); resolve(b); };
-    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
-    v.onloadedmetadata = () => { try { v.currentTime = Math.min(1, (v.duration || 2) / 2); } catch (e) { end(null); } };
-    v.onseeked = () => {
+    let done = false, seeked = false;
+    const end = b => { if (done) return; done = true; v.removeAttribute("src"); v.load(); v.remove(); URL.revokeObjectURL(url); resolve(b); };
+    v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+    v.preload = "auto";
+    v.style.cssText = "position:fixed;left:-9999px;top:0;width:320px;height:180px;opacity:0;pointer-events:none";
+    document.body.appendChild(v);
+    const grab = () => {
       try {
+        if (!v.videoWidth) return end(null);
         const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight || 1));
         const c = document.createElement("canvas");
         c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
-        c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+        const g = c.getContext("2d");
+        g.drawImage(v, 0, 0, c.width, c.height);
+        // a frame the browser could not decode comes out all black: better none (the site then
+        // shows the clip's own first frame) than a black picture
+        const px = g.getImageData(0, 0, c.width, c.height).data;
+        let lit = false;
+        for (let n = 0; n < px.length && !lit; n += 4 * 97) lit = px[n] + px[n + 1] + px[n + 2] > 30;
+        if (!lit) return end(null);
         c.toBlob(b => end(b), "image/jpeg", 0.85);
       } catch (e) { end(null); }
     };
+    v.onloadeddata = () => {
+      if (seeked) return;
+      seeked = true;
+      try { v.currentTime = Math.min(1, (v.duration || 2) / 2); } catch (e) { grab(); }
+    };
+    v.onseeked = () => (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(() => grab()) : setTimeout(grab, 50));
     v.onerror = () => end(null);
-    setTimeout(() => end(null), 8000);
+    setTimeout(() => end(null), 10000);
+    v.src = url;
+    v.load();
   });
 }
 async function addFiles(list) {

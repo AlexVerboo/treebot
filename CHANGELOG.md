@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### TreesTV: clips from /manage no longer show a blank picture (7 Dec 2026)
+- Bug: a clip uploaded from /manage takes its picture from a frame the phone grabs before sending; when the browser could not grab it (often iPhone Safari or .mov/HEVC files) the clip had no picture (a broken image on /media, the player and night pages, a black box in /manage and on /maps) until YouTube made its own.
+- The frame grab is sturdier: the video goes into the page off-screen (iPhone needs it), seeks after its data has loaded, draws on the next decoded frame and discards an all-black frame.
+- When a video still has no picture, the card shows the clip's own first frame (`<video preload="metadata">`, `#t=0.5`) instead: /media, player and night pages, /manage (list and editor) and /maps. Fixes the clips already uploaded with no migration; YouTube's thumbnail replaces it as before once the upload ends.
+
 ### Halo 5 days on the calendar, like MCC (7 Dec 2026)
 - **/calendar**: Halo 5 group days (2+ Halo 5-era Trees in the same match, as in Roots) in **blue**, month and year views, same intensity steps; badges (H5 / MCC) when a day has more than one game; navigation reaches back to Halo 5's launch (Oct 2015). Halo 5 counts days (the history has no time of day).
 - A blue day opens /roots/h5/<date> (which now links back to the calendar). /night/<date> mentions the Halo 5 day of the same date, and redirects there when there was no Infinite or MCC night.
