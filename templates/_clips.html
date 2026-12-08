@@ -15,6 +15,7 @@
 .clip .frame .play::after { content: ""; border-style: solid; border-width: 10px 0 10px 17px; border-color: transparent transparent transparent #fff; margin-left: 4px; }
 .clip .frame button:hover .play { transform: scale(1.08); }
 .clip .frame iframe, .clip .frame video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+.clip .frame button video { object-fit: cover; pointer-events: none; }
 .clip .frame .badge { position: absolute; left: 8px; top: 8px; font: 700 11px/1 var(--font-display, system-ui); letter-spacing: .04em;
   padding: 4px 7px; border-radius: 6px; background: #0c1424d9; color: #fff; pointer-events: none; }
 .clip .frame .kind { left: auto; right: 8px; }
@@ -58,9 +59,15 @@ dialog.clip-viewer .bar a, dialog.clip-viewer .bar button { color: var(--text, #
     const kind = c.kind === "image" ? `<span class="badge kind">📸</span>` : "";
     const label = (c.kind === "image" ? "View: " : "Play: ") + c.title;
     const play = c.kind === "image" ? "" : '<span class="play" aria-hidden="true"></span>';
+    // no picture yet (a clip from /manage whose phone could not grab a frame, before YouTube has
+    // its own): the browser draws the clip's first frame instead of a broken image
+    const pic = c.thumbnail_url
+      ? `<img src="${esc(c.thumbnail_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+      : c.kind === "video" && c.video_url
+        ? `<video src="${esc(c.video_url)}#t=0.5" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true"></video>` : "";
     return `<article class="clip" id="clip-${esc(key(c))}">
       <div class="frame"><button type="button" data-clip="${esc(key(c))}" aria-label="${esc(label)}">
-        <img src="${esc(c.thumbnail_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">${play}</button>${game}${kind}</div>
+        ${pic}${play}</button>${game}${kind}</div>
       <div class="meta"><b>${esc(c.title)}</b><small>${bits.join(" · ")}</small>${note}${who}${tags}</div></article>`;
   }
   const items = new Map();
