@@ -40,7 +40,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The 02:47 and 06:00 crons are backups of the bot's own runs (scheduler.py). When the bot's
+  # run already happened, the late cron is skipped: a second ingestion finds nothing new but
+  # still reads a year of games from Neon for Most Wanted and Wingmen (network transfer).
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          case "$EVENT/$CRON" in
+            "schedule/47 8 * * *") since=$(date -u +%Y-%m-%dT08:00:00Z); tag="(night)" ;;
+            "schedule/0 12 * * *") since=$(date -u +%Y-%m-%dT11:30:00Z); tag="(morning)" ;;
+            *) echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ingest.yml/runs?created=%3E%3D$since&per_page=30" \
+                --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .conclusion != \"cancelled\" and .conclusion != \"skipped\" and (.display_title | contains(\"$tag\")))] | length")
+          echo "Other $tag runs since $since: $n"
+          if [ "$n" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+
   ingest:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -62,6 +91,11 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-updater.txt
       - run: pip install -r requirements-updater.txt
+      - name: Neon usage (alerts before the Free plan limits; never stops the run)
+        run: python neon_usage.py || true
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID || '' }}
       - run: python migrate.py
       - name: Save new matches
         run: python ingest.py --source "$SOURCE" --hours "$HOURS"
