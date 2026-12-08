@@ -65,4 +65,5 @@ jobs:
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python alerts.py "Workflow **$GITHUB_WORKFLOW** ($ACTION) failed. Logs: $RUN_URL"
+        run: |
+          python alerts.py "Workflow **$GITHUB_WORKFLOW** ($ACTION) failed. Logs: $RUN_URL"
