@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Database backup to R2: plan B when Neon stops (8 Dec 2026)
+- New workflow **"Database backup"** (`backup.py`): every Sunday 11:23 Mexico City a compressed `pg_dump` of production goes to a **private** Cloudflare R2 bucket (`R2_BACKUP_BUCKET`, default `treebot-backups`): `latest.dump`, the last four weeks (`slot-0..3.dump`) and `latest.json`. Each copy reads the database once (~0.3 GB of transfer).
+- **Restore** (same workflow, action=restore): loads a copy into the database in the secret `NEON_RESTORE_URL` (a new Neon project or branch). Steps in the docstring of `backup.py`.
+- Secrets: `R2_ACCOUNT_ID`, `R2_BACKUP_ACCESS_KEY_ID`, `R2_BACKUP_SECRET_ACCESS_KEY` (R2 token limited to the backup bucket), `NEON_RESTORE_URL` (only to restore).
+
 ### Neon network transfer: fit the Free plan again (8 Dec 2026)
 - Why: Neon's Free plan allows 5 GB of network transfer (egress) a month and the project used 5.53 GB by Dec 8 (the full-history blocks of Dec 2-3 and the Database backfills, on top of the daily jobs and the site). Neon suspended the database until Jan 1: ingestion and the database pages failed.
 - **Site caches last until the data changes** (`sitecache.py`): every page cache now lasts `SITE_CACHE_TTL` (6 h). At most every `SITE_CACHE_CHECK` (5 min), and only when someone opens a page (never on /health or static files), one tiny query (`pg_stat_user_tables`) tells whether any data table was written; if so all page caches are cleared, so new games, clips and snapshots still show up within minutes. `SITE_CACHE_TTL=0` goes back to each page's own short TTL.
