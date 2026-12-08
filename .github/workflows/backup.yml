@@ -1,0 +1,68 @@
+name: Database backup
+
+# Weekly copy of the production database to a PRIVATE Cloudflare R2 bucket (backup.py), and the
+# restore for plan B (Neon suspended): see the docstring of backup.py.
+# Secrets: NEON_PROD_POOLER, R2_ACCOUNT_ID, R2_BACKUP_ACCESS_KEY_ID, R2_BACKUP_SECRET_ACCESS_KEY
+# (an R2 token with Object Read & Write on the backup bucket only), NEON_RESTORE_URL (restore).
+# Variable: R2_BACKUP_BUCKET (default treebot-backups). Never use the public media bucket.
+on:
+  schedule:
+    - cron: "23 17 * * 0"   # Sundays 11:23 Mexico City (nobody plays; outside the history hours)
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "dump = respaldar ahora; restore = cargar un respaldo en NEON_RESTORE_URL"
+        type: choice
+        options: [dump, restore]
+        default: dump
+      key:
+        description: "Solo restore: qué respaldo (latest.dump, slot-0.dump ... slot-3.dump)"
+        default: latest.dump
+        type: string
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ACTION: ${{ inputs.action || 'dump' }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.R2_BACKUP_BUCKET || 'treebot-backups' }}
+      DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-updater.txt
+      - run: pip install -r requirements-updater.txt
+      - name: PostgreSQL 18 client (pg_dump must not be older than Neon's Postgres)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+      - name: Backup
+        if: env.ACTION == 'dump'
+        run: python backup.py dump
+        env:
+          DATABASE_URL: ${{ secrets.NEON_PROD_POOLER }}
+      - name: Restore
+        if: env.ACTION == 'restore'
+        run: python backup.py restore "$KEY"
+        env:
+          KEY: ${{ inputs.key || 'latest.dump' }}
+          RESTORE_DATABASE_URL: ${{ secrets.NEON_RESTORE_URL }}
+      - name: Alert on failure
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python alerts.py "Workflow **$GITHUB_WORKFLOW** ($ACTION) failed. Logs: $RUN_URL"

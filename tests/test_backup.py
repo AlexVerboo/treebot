@@ -1,0 +1,54 @@
+import datetime as dt
+import shutil
+
+import pytest
+
+import backup
+
+
+def test_direct_url_drops_pooler():
+    url = "postgresql://u:p@ep-empty-tree-ardn8whm-pooler.c-4.us-west-2.aws.neon.tech/neondb?sslmode=require"
+    assert backup.direct_url(url) == \
+        "postgresql://u:p@ep-empty-tree-ardn8whm.c-4.us-west-2.aws.neon.tech/neondb?sslmode=require"
+    assert backup.direct_url("postgresql://localhost/x") == "postgresql://localhost/x"
+
+
+def test_slots_rotate_weekly():
+    keys = {backup.slot_key(dt.date(2026, 12, 7) + dt.timedelta(weeks=w)) for w in range(8)}
+    assert keys == {f"slot-{i}.dump" for i in range(4)}
+
+
+def test_dump_stores_latest_slot_and_info(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u@ep-x-pooler.neon.tech/db")
+    calls, stored = [], {}
+
+    def fake_run(cmd, check):
+        calls.append(cmd)
+        open(cmd[cmd.index("--file") + 1], "wb").write(b"DUMP")
+    backup.dump(run=fake_run, put=lambda k, d, *a: stored.__setitem__(k, d),
+                today=dt.date(2026, 12, 13))
+    assert calls[0][0] == "pg_dump" and calls[0][-1] == "postgresql://u@ep-x.neon.tech/db"
+    assert stored["latest.dump"] == b"DUMP" and stored["slot-2.dump"] == b"DUMP"
+    assert b'"bytes": 4' in stored["latest.json"]
+
+
+def test_restore_missing_backup(monkeypatch):
+    monkeypatch.setenv("RESTORE_DATABASE_URL", "postgresql://localhost/x")
+    with pytest.raises(SystemExit):
+        backup.restore("slot-9.dump", get=lambda k: None)
+
+
+@pytest.mark.skipif(not shutil.which("pg_dump"), reason="pg_dump not installed")
+def test_round_trip(database, monkeypatch):
+    """A real dump of the test database restored into itself (pg_restore --clean)."""
+    import conftest
+    database.sync_players({"2533274800000001": "Someone"})
+    monkeypatch.setenv("DATABASE_URL", conftest.TEST_DATABASE_URL)
+    monkeypatch.setenv("RESTORE_DATABASE_URL", conftest.TEST_DATABASE_URL)
+    stored = {}
+    backup.dump(put=lambda k, d, *a: stored.__setitem__(k, d))
+    database.close()
+    backup.restore(get=lambda k: (stored[k], "application/octet-stream"))
+    import psycopg
+    with psycopg.connect(conftest.TEST_DATABASE_URL) as conn:
+        assert conn.execute("SELECT gamertag FROM players").fetchall() == [("Someone",)]
