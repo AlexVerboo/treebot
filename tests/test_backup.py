@@ -42,6 +42,15 @@ def test_restore_missing_backup(monkeypatch):
 def test_round_trip(database, monkeypatch):
     """A real dump of the test database restored into itself (pg_restore --clean)."""
     import conftest
+    import re
+    import subprocess
+    import psycopg
+    client = int(re.search(r"(\d+)", subprocess.run(["pg_dump", "--version"], capture_output=True,
+                                                      text=True).stdout).group(1))
+    with psycopg.connect(conftest.TEST_DATABASE_URL) as conn:
+        server = int(conn.execute("SHOW server_version_num").fetchone()[0]) // 10000
+    if client != server:     # a newer pg_dump writes settings an older server rejects
+        pytest.skip(f"pg_dump {client} vs server {server}")
     database.sync_players({"2533274800000001": "Someone"})
     monkeypatch.setenv("DATABASE_URL", conftest.TEST_DATABASE_URL)
     monkeypatch.setenv("RESTORE_DATABASE_URL", conftest.TEST_DATABASE_URL)
