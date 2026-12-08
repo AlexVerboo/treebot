@@ -265,9 +265,12 @@ async def refresh(client, now=None):
         cfg = config()
         now = now or dt.datetime.now(dt.timezone.utc)
         await sync_sheet(client)
-        aggs, profiles, hon, _base = compute(now, cfg)
+        aggs, profiles, hon, base = compute(now, cfg)
         todo = needs_profile(aggs, profiles, [h["xuid"] for h in hon], now, cfg)
         saved = await mw.refresh_profiles(client, todo) if todo else 0
+        if saved:                                   # new gamertags: read the profiles again
+            profiles = db.rival_profiles(set(profiles) | set(todo))
+        save_snapshot(aggs, profiles, hon, base, cfg)
         frequent = sum(1 for a in aggs.values() if a["games"] >= cfg["min_games"])
         log(f"Wingmen: {len(aggs)} non-members played on our side, {frequent} with "
             f"{cfg['min_games']}+ games, {saved} profiles looked up")
@@ -315,11 +318,42 @@ def page_json(lst, cfg=None):
             "updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
 
 
+# The page reads a snapshot that refresh() stores after every night ingestion (site_snapshots,
+# like Most Wanted): building it live reads a year of group games and every rival in them from
+# Neon, which on a visited page added up to a lot of network transfer. Without a snapshot
+# (first deploy) the page is computed live, as before.
+SNAPSHOT_KEY = "wingmen"
+
+
+def save_snapshot(aggs, profiles, hon, base, cfg=None):
+    """Stores the page JSON (never raises: the refresh must go on)."""
+    import json
+    try:
+        out = build(aggs, profiles, hon, db.active_members(), cfg, base)
+        out["baseline"] = base
+        payload = json.loads(json.dumps(page_json(out, cfg), default=str))
+        db.save_snapshot(SNAPSHOT_KEY, payload)
+        mw.clear_cache()
+    except Exception as e:
+        log(f"Wingmen snapshot not saved: {e!r}")
+
+
+def _load_snapshot():
+    try:
+        return db.get_snapshot(SNAPSHOT_KEY)
+    except Exception as e:
+        log(f"Wingmen snapshot unavailable ({type(e).__name__}); building it live")
+        return None
+
+
 def page_data():
     """(json, http status) for /wingmen and /api/wingmen."""
     if not db.enabled():
         return None, 503
     try:
+        snap = mw._cached("wingmen-snapshot", _load_snapshot)
+        if snap:
+            return snap, 200
         return page_json(mw._cached("wingmen", lists)), 200
     except Exception as e:
         log(f"Wingmen page failed: {e!r}")

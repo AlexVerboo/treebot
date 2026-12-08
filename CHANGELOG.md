@@ -2,6 +2,15 @@
 
 ## 2.0.0 (in development)
 
+### Neon network transfer: fit the Free plan again (8 Dec 2026)
+- Why: Neon's Free plan allows 5 GB of network transfer (egress) a month and the project used 5.53 GB by Dec 8 (the full-history blocks of Dec 2-3 and the Database backfills, on top of the daily jobs and the site). Neon suspended the database until Jan 1: ingestion and the database pages failed.
+- **Site caches last until the data changes** (`sitecache.py`): every page cache now lasts `SITE_CACHE_TTL` (6 h). At most every `SITE_CACHE_CHECK` (5 min), and only when someone opens a page (never on /health or static files), one tiny query (`pg_stat_user_tables`) tells whether any data table was written; if so all page caches are cleared, so new games, clips and snapshots still show up within minutes. `SITE_CACHE_TTL=0` goes back to each page's own short TTL.
+- **Wingmen from a snapshot**: the night ingestion stores the /wingmen page (`site_snapshots['wingmen']`, like Most Wanted) instead of reading a year of group games and their rivals every 10 minutes the page is visited.
+- **Pictures stored in Neon** (Halo 5 spartans/emblems, map art) are kept in memory after the first read (`IMG_CACHE_MB`, default 40).
+- **Ingest matches**: the late 02:47 / 06:00 GitHub crons are skipped (guard job) when the bot's own run already happened, so the night does not read Most Wanted / Wingmen twice.
+- **Usage alerts** (`neon_usage.py`, first step of every ingestion, works even while Neon is suspended): reads the project's network transfer and compute from the Neon API and alerts #bot-alerts at 50, 75 and 90 % of the Free limits (once per step per month). Needs the GitHub secret `NEON_API_KEY` (optional `NEON_PROJECT_ID`, `NEON_TRANSFER_LIMIT_GB`, `NEON_COMPUTE_LIMIT_CUH`).
+- Heavy one-off jobs (full history, Database backfills, Claude Code sessions on production) spend the same allowance: run them on the dev branch or early in the month.
+
 ### TreesTV: clips from /manage no longer show a blank picture (7 Dec 2026)
 - Bug: a clip uploaded from /manage takes its picture from a frame the phone grabs before sending; when the browser could not grab it (often iPhone Safari or .mov/HEVC files) the clip had no picture (a broken image on /media, the player and night pages, a black box in /manage and on /maps) until YouTube made its own.
 - The frame grab is sturdier: the video goes into the page off-screen (iPhone needs it), seeks after its data has loaded, draws on the next decoded frame and discards an all-black frame.

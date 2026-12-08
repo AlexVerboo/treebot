@@ -162,3 +162,25 @@ def test_wingmen_page_and_tabs(web, database, monkeypatch):
         assert 'href="/wingmen"' in web.get(page).get_data(as_text=True)
     sitebar = open("templates/_sitebar.html").read()
     assert "/wingmen" not in sitebar                     # no link in the top bar
+
+
+def test_refresh_saves_snapshot_the_page_reads(web, database, monkeypatch):
+    now = dt.datetime.now(dt.timezone.utc)
+    halo = _seed(database, now)
+    database.sync_honoraries([{"gamertag": "gt" + R1, "xuid": R1, "alias": "Bud",
+                               "notes": None, "nominated_by": "Hidan MX",
+                               "nominated_on": None, "position": 0}])
+
+    async def no_sheet(client):
+        return None
+    monkeypatch.setattr(wg, "sync_sheet", no_sheet)
+    live = web.get("/api/wingmen").get_json()           # no snapshot yet: computed live
+    run(wg.refresh(halo, now=now))
+    snap = database.get_snapshot(wg.SNAPSHOT_KEY)
+    assert snap and snap["honorary"][0]["alias"] == "Bud"
+    mw.clear_cache()
+    monkeypatch.setattr(wg, "lists", lambda *a, **k: (_ for _ in ()).throw(AssertionError("live")))
+    d = web.get("/api/wingmen").get_json()               # from the snapshot, nothing live
+    assert d["honorary"][0]["record"] == "9-3-0" and d["baseline"]["games"] == 12
+    assert set(d) == set(live)
+    assert d["honorary"][0]["games_list"] == live["honorary"][0]["games_list"]

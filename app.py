@@ -10,6 +10,7 @@ import json
 import random
 import time
 import platform
+import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import requests
@@ -36,6 +37,7 @@ import roots_h5
 import scheduler
 import search
 import shenanigans
+import sitecache
 import status as status_page
 import wrapped
 import snakemagic
@@ -52,6 +54,7 @@ import xbox_clips
 # ==============================
 app = Flask(__name__)
 portal.setup(app)   # /manage: gallery manager (login! code, edits, uploads)
+sitecache.apply()   # page caches last until the data changes (saves Neon network transfer)
 
 # ===== Logo: a different tree on every page load (static/logos, built by make_logos.py) =====
 _LOGO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "logos")
@@ -883,12 +886,34 @@ def api_mcc_night(day):
     return jsonify(data)
 
 
+# Pictures stored in Neon (Halo 5 spartans, map art) never change once saved: keep them in
+# memory so each one is read from Neon once per deploy, not once per visitor (network transfer).
+_IMG_CACHE = {}
+_IMG_CACHE_MAX = int(os.getenv("IMG_CACHE_MB", "40")) * 1024 * 1024
+_img_lock = threading.Lock()
+
+
+def _db_image(key, load):
+    """bytes or None, from memory when possible. Misses (None) are not kept."""
+    with _img_lock:
+        if key in _IMG_CACHE:
+            return _IMG_CACHE[key]
+    data = load()
+    if data is not None:
+        data = bytes(data)
+        with _img_lock:
+            used = sum(len(v) for v in _IMG_CACHE.values())
+            if used + len(data) <= _IMG_CACHE_MAX:
+                _IMG_CACHE[key] = data
+    return data
+
+
 @app.route("/halo5/img/<int:xuid>/<kind>.png", methods=['GET'])
 def halo5_image(xuid, kind):
     if kind not in ("spartan", "emblem") or not db.enabled():
         return "", 404
     try:
-        png = db.h5_image(xuid, kind)
+        png = _db_image(("h5", xuid, kind), lambda: db.h5_image(xuid, kind))
     except Exception as e:
         log(f"Halo 5 image failed: {e!r}")
         return "", 503
@@ -944,7 +969,7 @@ def map_image(name):
     if not 0 < len(map_key) <= 120 or "/" in map_key or not db.enabled():
         return "", 404
     try:
-        webp = db.map_art_image(map_key, kind)
+        webp = _db_image(("map", map_key, kind), lambda: db.map_art_image(map_key, kind))
     except Exception as e:
         log(f"Map image failed: {e!r}")
         return "", 503
@@ -1083,6 +1108,9 @@ def _daily_job_check():
     """On every request (the uptime monitor pings every 5 min), check in the
     background whether today's records job or the night ingestion still has to be started."""
     _side_executor.submit(scheduler.maybe_run_all)
+    if sitecache.due(request.path):
+        # page caches last hours; one tiny query tells whether the data changed (sitecache.py)
+        _side_executor.submit(sitecache.run_check)
 
 # ==============================
 # WEBHOOK DE GROUPME
