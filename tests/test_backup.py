@@ -13,9 +13,10 @@ def test_direct_url_drops_pooler():
     assert backup.direct_url("postgresql://localhost/x") == "postgresql://localhost/x"
 
 
-def test_slots_rotate_weekly():
-    keys = {backup.slot_key(dt.date(2026, 12, 7) + dt.timedelta(weeks=w)) for w in range(8)}
-    assert keys == {f"slot-{i}.dump" for i in range(4)}
+def test_slots_rotate_monthly():
+    keys = [backup.slot_key(dt.date(2026, m, 1)) for m in range(1, 13)]
+    assert set(keys) == {f"slot-{i}.dump" for i in range(4)}
+    assert keys[0] != keys[1] != keys[2] != keys[3] and keys[0] == keys[4]
 
 
 def test_dump_stores_latest_slot_and_info(monkeypatch, tmp_path):
@@ -26,9 +27,9 @@ def test_dump_stores_latest_slot_and_info(monkeypatch, tmp_path):
         calls.append(cmd)
         open(cmd[cmd.index("--file") + 1], "wb").write(b"DUMP")
     backup.dump(run=fake_run, put=lambda k, d, *a: stored.__setitem__(k, d),
-                today=dt.date(2026, 12, 13))
+                today=dt.date(2026, 12, 1))
     assert calls[0][0] == "pg_dump" and calls[0][-1] == "postgresql://u@ep-x.neon.tech/db"
-    assert stored["latest.dump"] == b"DUMP" and stored["slot-2.dump"] == b"DUMP"
+    assert stored["latest.dump"] == b"DUMP" and stored["slot-0.dump"] == b"DUMP"
     assert b'"bytes": 4' in stored["latest.json"]
 
 

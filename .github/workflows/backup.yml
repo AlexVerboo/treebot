@@ -1,13 +1,13 @@
 name: Database backup
 
-# Weekly copy of the production database to a PRIVATE Cloudflare R2 bucket (backup.py), and the
+# Monthly copy of the production database to a PRIVATE Cloudflare R2 bucket (backup.py), and the
 # restore for plan B (Neon suspended): see the docstring of backup.py.
 # Secrets: NEON_PROD_POOLER, R2_ACCOUNT_ID, R2_BACKUP_ACCESS_KEY_ID, R2_BACKUP_SECRET_ACCESS_KEY
 # (an R2 token with Object Read & Write on the backup bucket only), NEON_RESTORE_URL (restore).
 # Variable: R2_BACKUP_BUCKET (default treebot-backups). Never use the public media bucket.
 on:
   schedule:
-    - cron: "23 17 * * 0"   # Sundays 11:23 Mexico City (nobody plays; outside the history hours)
+    - cron: "23 17 1 * *"   # the 1st of each month, 11:23 Mexico City (~0.3 GB of transfer each)
   workflow_dispatch:
     inputs:
       action:
