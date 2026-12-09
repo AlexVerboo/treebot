@@ -2,12 +2,14 @@
 Database backup to Cloudflare R2, and restore (plan B when Neon suspends the database).
 
 Why: in December 2026 Neon suspended the project for the rest of the month (Free plan network
-transfer used up) and there was no copy to start again elsewhere. Now a weekly workflow
-("Database backup") stores a compressed pg_dump in a PRIVATE R2 bucket:
+transfer used up) and there was no copy to start again elsewhere. Now a workflow
+("Database backup") runs once a month (the 1st) and stores a compressed pg_dump in a PRIVATE
+R2 bucket. Run it by hand too before anything risky (migrations, backfills):
     latest.dump            the newest copy (what restore uses by default)
-    slot-<0..3>.dump       the last four weeks (ISO week % 4), overwritten in turn
+    slot-<0..3>.dump       the last four months (month % 4), overwritten in turn
     latest.json            when and how big
-Each backup reads the whole database once (~0.3 GB of the 5 GB monthly transfer in Dec 2026).
+Each backup reads the whole database once (~0.3 GB of the 5 GB monthly transfer in Dec 2026),
+which is why it is monthly and not weekly.
 
 Plan B (Neon suspended again):
   1. Neon: new project (or a branch with its own compute on a paid plan) -> copy its connection
@@ -47,7 +49,7 @@ def direct_url(url):
 
 def slot_key(today=None):
     today = today or dt.date.today()
-    return f"slot-{today.isocalendar()[1] % SLOTS}.dump"
+    return f"slot-{today.month % SLOTS}.dump"
 
 
 def upload(key, data, content_type="application/octet-stream"):

@@ -2,6 +2,9 @@
 
 ## 2.0.0 (in development)
 
+### Database backup: monthly instead of weekly (8 Dec 2026)
+- "Database backup" now runs on the 1st of each month (each copy reads ~0.3 GB of Neon's transfer; weekly would be ~1.2 GB of the Free plan's 5 GB). Slots keep the last four months. Run it by hand before risky changes (migrations, backfills).
+
 ### Database backup to R2: plan B when Neon stops (8 Dec 2026)
 - New workflow **"Database backup"** (`backup.py`): every Sunday 11:23 Mexico City a compressed `pg_dump` of production goes to a **private** Cloudflare R2 bucket (`R2_BACKUP_BUCKET`, default `treebot-backups`): `latest.dump`, the last four weeks (`slot-0..3.dump`) and `latest.json`. Each copy reads the database once (~0.3 GB of transfer).
 - **Restore** (same workflow, action=restore): loads a copy into the database in the secret `NEON_RESTORE_URL` (a new Neon project or branch). Steps in the docstring of `backup.py`.
