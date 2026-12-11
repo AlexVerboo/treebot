@@ -218,8 +218,7 @@ def compute(now=None, cfg=None):
     now = now or dt.datetime.now(dt.timezone.utc)
     since = now - dt.timedelta(days=cfg["days"])
     members = db.all_player_xuids()
-    games = nights.group_games(db.matches_since(since, members))
-    rows = db.rival_rows([g[0]["match_id"] for g in games])
+    games, rows = mw.group_games_with_rivals(since, members)
     aggs = together(games, rows, members, recent_since=now - dt.timedelta(days=30))
     hon = db.honoraries()
     wanted = {x for x, a in aggs.items() if a["games"] >= min(cfg["min_games"],

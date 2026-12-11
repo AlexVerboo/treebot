@@ -310,6 +310,32 @@ def needs_profile(aggs, profiles, nemesis_xuids, now, cfg=None):
 # ==============================
 # Database
 # ==============================
+# Most Wanted and Wingmen both read the same year of group games and their rivals, one right
+# after the other (ingest.py refreshes both). The read is kept for a couple of minutes so the
+# second one reuses it instead of downloading it again from Neon (network transfer).
+SHARED_TTL = 120
+_shared = {}
+
+
+def group_games_with_rivals(since, members, clock=time.time):
+    """(nights.group_games rows, db.rival_rows of those games) for the games since `since`.
+    Only group games leave Postgres (min_squad); a read of the same members from a moment ago
+    that started at or before `since` is reused, filtered to `since`."""
+    import nights
+    key = tuple(sorted(str(x) for x in members))
+    hit = _shared.get(key)
+    if hit and clock() - hit["at"] < SHARED_TTL and hit["since"] <= since:
+        games = [g for g in hit["games"] if g[0]["start_time"] >= since]
+        keep = {str(g[0]["match_id"]) for g in games}
+        return games, [r for r in hit["rows"] if r["match_id"] in keep]
+    games = nights.group_games(db.matches_since(since, members,
+                                                min_squad=nights.min_players()))
+    rows = db.rival_rows([g[0]["match_id"] for g in games])
+    _shared.clear()
+    _shared[key] = {"at": clock(), "since": since, "games": games, "rows": rows}
+    return games, rows
+
+
 def compute(now=None, cfg=None):
     """(aggregates, profiles, nemeses) from the database (never asks Halo)."""
     import nights
@@ -317,8 +343,7 @@ def compute(now=None, cfg=None):
     now = now or dt.datetime.now(dt.timezone.utc)
     since = now - dt.timedelta(days=cfg["days"])
     members = db.all_player_xuids()
-    games = nights.group_games(db.matches_since(since, members))
-    rows = db.rival_rows([g[0]["match_id"] for g in games])
+    games, rows = group_games_with_rivals(since, members)
     aggs = encounters(games, rows, members, recent_since=now - dt.timedelta(days=30))
     nem = db.nemeses()
     return aggs, db.rival_profiles(_profiles_needed(aggs, nem, cfg)), nem

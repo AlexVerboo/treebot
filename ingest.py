@@ -289,6 +289,22 @@ async def refresh_gamerpics(client, xuids):
     return changed
 
 
+# A night ingestion that saved no match leaves Most Wanted and Wingmen as they were, apart from
+# their 365-day window moving a few hours: rebuilding them reads a year of group games and rivals
+# from Neon (network transfer). They are rebuilt anyway once the snapshots are this old.
+WANTED_FRESH_HOURS = float(os.getenv("WANTED_FRESH_HOURS") or 12)
+
+
+def wanted_fresh():
+    """Were both snapshots rebuilt within WANTED_FRESH_HOURS? Never raises (False = rebuild)."""
+    try:
+        ages = [db.snapshot_age_hours(k) for k in ("most_wanted", "wingmen")]
+    except Exception as e:
+        log(f"Most Wanted / Wingmen: snapshot age unknown ({type(e).__name__}), rebuilding")
+        return False
+    return all(a is not None and a < WANTED_FRESH_HOURS for a in ages)
+
+
 async def run(client, members, source="manual", hours=None, days=None, only=None,
               recompute_nights=True, rivals=False, max_pages=None, limit=None,
               refresh_wanted=None):
@@ -376,6 +392,10 @@ async def run(client, members, source="manual", hours=None, days=None, only=None
         nights.recompute_after_ingest(newcomer_since if newcomers else default_since, now)
     if refresh_wanted is None:
         refresh_wanted = rivals or source in ("night", "backfill")
+    if refresh_wanted and not rivals and not result["new_matches"] and wanted_fresh():
+        log("Most Wanted / Wingmen: no new matches and both pages were rebuilt in the last "
+            f"{WANTED_FRESH_HOURS:g} h, skipped (saves reading a year of games from Neon)")
+        refresh_wanted = False
     if refresh_wanted:
         import most_wanted
         import wingmen

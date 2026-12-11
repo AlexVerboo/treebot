@@ -63,3 +63,12 @@ def database(monkeypatch):
         migrate.apply(conn)
     yield db
     db.close()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_shared_year_read():
+    """most_wanted keeps the last year read for a couple of minutes: never across tests."""
+    import most_wanted
+    most_wanted._shared.clear()
+    yield
+    most_wanted._shared.clear()

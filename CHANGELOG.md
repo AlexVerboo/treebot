@@ -2,6 +2,13 @@
 
 ## 2.0.0 (in development)
 
+### Neon network transfer: lighter year reads for Most Wanted and Wingmen (10 Dec 2026)
+- Why: after the 8 Dec changes the project still moved ~0.27 GB a day from Neon (~8 GB a month; the Free plan allows 5). Measured on production: every night refresh read a year of games twice (Most Wanted, then Wingmen), ~5.3 MB of match JSON plus ~35k rival rows each time, although only the group games are used.
+- `db.matches_since` sends compact JSON arrays (no repeated key names) and reads the gamertags once; the result is the same dicts as before (tested against the old query). New `min_squad`: only matches where that many members played on one team leave Postgres (2,275 of 9,239 games in the last year), so Most Wanted and Wingmen read ~1 MB of matches instead of ~5.3 MB.
+- `db.rival_rows` sends one row per match with its rivals as arrays (the match id once, not once per rival); same output.
+- Most Wanted and Wingmen share that year read (`most_wanted.group_games_with_rivals`, kept 2 minutes), so a night refresh reads it once instead of twice.
+- A night ingestion that saved no match skips the Most Wanted / Wingmen rebuild when both snapshots are younger than `WANTED_FRESH_HOURS` (default 12).
+
 ### Database backup to R2: plan B when Neon stops (8 Dec 2026)
 - New workflow **"Database backup"** (`backup.py`): every Sunday 11:23 Mexico City a compressed `pg_dump` of production goes to a **private** Cloudflare R2 bucket (`R2_BACKUP_BUCKET`, default `treebot-backups`): `latest.dump`, the last four weeks (`slot-0..3.dump`) and `latest.json`. Each copy reads the database once (~0.3 GB of transfer).
 - **Restore** (same workflow, action=restore): loads a copy into the database in the secret `NEON_RESTORE_URL` (a new Neon project or branch). Steps in the docstring of `backup.py`.
