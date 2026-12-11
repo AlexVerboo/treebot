@@ -330,13 +330,15 @@ def rival_rows(match_ids):
     ids = [_uuid(m) for m in match_ids]
     if not ids:
         return []
+    # One row per match with its rivals as compact arrays: the match id travels once instead
+    # of once per rival (a year of group games is ~35k rival rows; Neon network transfer).
     with connection() as conn:
         rows = conn.execute(
-            "SELECT match_id, xuid, team_id, kills, deaths, assists, damage_dealt, "
-            "personal_score FROM match_rivals WHERE match_id = ANY(%s)", (ids,)).fetchall()
-    keys = ("match_id", "xuid", "team_id", "kills", "deaths", "assists", "damage_dealt",
-            "personal_score")
-    return [{**dict(zip(keys, r)), "match_id": str(r[0]), "xuid": str(r[1])} for r in rows]
+            "SELECT match_id, json_agg(json_build_array(xuid::text, team_id, kills, deaths, "
+            "assists, damage_dealt, personal_score)) FROM match_rivals "
+            "WHERE match_id = ANY(%s) GROUP BY match_id", (ids,)).fetchall()
+    keys = ("xuid", "team_id", "kills", "deaths", "assists", "damage_dealt", "personal_score")
+    return [{"match_id": str(mid), **dict(zip(keys, r))} for mid, rivals in rows for r in rivals]
 
 
 def rival_profiles(xuids):
@@ -434,6 +436,14 @@ def save_snapshot(key, payload):
                      "built_at = now()", (key, _jsonb(payload)))
 
 
+def snapshot_age_hours(key):
+    """Hours since that snapshot was built, or None without one."""
+    with connection() as conn:
+        row = conn.execute("SELECT extract(epoch FROM now() - built_at) / 3600 "
+                           "FROM site_snapshots WHERE key = %s", (key,)).fetchone()
+    return float(row[0]) if row else None
+
+
 def get_snapshot(key):
     """The stored payload of that page, or None."""
     with connection() as conn:
@@ -458,37 +468,62 @@ def nemeses():
     return out
 
 
-def matches_since(since, xuids, until=None, with_mode_stats=False):
+def matches_since(since, xuids, until=None, with_mode_stats=False, min_squad=None):
     """Matches in [since, until) with the given members' rows, oldest first.
     [{match_id, start_time, map, mode, ranked, teams: [...], players: [...]}]
     with_mode_stats: each player row also carries its mode_stats (flag caps, zone time...),
     for the objective leaders and the Objective MVP (objective.py). Off by default: the long
-    queries (Most Wanted, Wingmen) do not need it."""
+    queries (Most Wanted, Wingmen) do not need it.
+    min_squad: only matches where at least that many of the given members played on one team
+    (the group games of nights.group_games), filtered in Postgres so a year of solo games never
+    leaves Neon.
+    Neon network transfer: rows travel as compact JSON arrays (no repeated key names) and the
+    gamertags are read once, then turned back into the same dicts as before."""
     ids = [int(x) for x in xuids]
     until = until or dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+    group = ""
+    params = [since, until, ids]
+    if min_squad:
+        group = """
+          AND m.match_id IN (
+              SELECT gp.match_id FROM match_players gp
+              JOIN matches gm ON gm.match_id = gp.match_id
+              WHERE gm.start_time >= %s AND gm.start_time < %s AND gp.xuid = ANY(%s)
+              GROUP BY gp.match_id, gp.team_id HAVING count(*) >= %s)"""
+        params += [since, until, ids, int(min_squad)]
     sql = """
         SELECT m.match_id, m.start_time, m.map_name, m.mode, m.is_ranked,
-               COALESCE((SELECT json_agg(json_build_object(
-                            'team_id', t.team_id, 'outcome', t.outcome, 'score', t.score)
-                            ORDER BY t.team_id)
+               COALESCE((SELECT json_agg(json_build_array(t.team_id, t.outcome, t.score)
+                                         ORDER BY t.team_id)
                          FROM match_teams t WHERE t.match_id = m.match_id), '[]'::json),
-               json_agg(json_build_object(
-                   'xuid', mp.xuid::text, 'gamertag', p.gamertag, 'team_id', mp.team_id,
-                   'outcome', mp.outcome, 'kills', mp.kills, 'deaths', mp.deaths,
-                   'assists', mp.assists, 'damage_dealt', mp.damage_dealt,
-                   'personal_score', mp.personal_score{extra})
+               json_agg(json_build_array(
+                   mp.xuid::text, mp.team_id, mp.outcome, mp.kills, mp.deaths, mp.assists,
+                   mp.damage_dealt, mp.personal_score{extra})
                    ORDER BY mp.team_id, mp.xuid)
         FROM matches m
         JOIN match_players mp ON mp.match_id = m.match_id
-        JOIN players p ON p.xuid = mp.xuid
-        WHERE m.start_time >= %s AND m.start_time < %s AND mp.xuid = ANY(%s)
+        WHERE m.start_time >= %s AND m.start_time < %s AND mp.xuid = ANY(%s){group}
         GROUP BY m.match_id
         ORDER BY m.start_time
-    """.replace("{extra}", ", 'mode_stats', mp.mode_stats" if with_mode_stats else "")
+    """.replace("{extra}", ", mp.mode_stats" if with_mode_stats else "").replace("{group}", group)
     with connection() as conn:
-        rows = conn.execute(sql, (since, until, ids)).fetchall()
+        rows = conn.execute(sql, params).fetchall()
+        names = dict(conn.execute("SELECT xuid::text, gamertag FROM players WHERE xuid = ANY(%s)",
+                                  (ids,)).fetchall()) if rows else {}
     return [{"match_id": str(r[0]), "start_time": r[1], "map": r[2], "mode": r[3],
-             "ranked": r[4], "teams": r[5], "players": r[6]} for r in rows]
+             "ranked": r[4],
+             "teams": [{"team_id": t[0], "outcome": t[1], "score": t[2]} for t in r[5]],
+             "players": [_match_player(p, names, with_mode_stats) for p in r[6]]}
+            for r in rows]
+
+
+def _match_player(p, names, with_mode_stats):
+    out = {"xuid": p[0], "gamertag": names.get(p[0]), "team_id": p[1], "outcome": p[2],
+           "kills": p[3], "deaths": p[4], "assists": p[5], "damage_dealt": p[6],
+           "personal_score": p[7]}
+    if with_mode_stats:
+        out["mode_stats"] = p[8]
+    return out
 
 
 # ==============================
