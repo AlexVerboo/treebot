@@ -601,9 +601,9 @@ def sighting_lines(tonight, b, limit=SIGHTINGS):
         star = " ⭐" if c["declared"] else ""
         names.append(f"{c['gamertag']}{star} ({a['wins']}-{a['losses']}"
                      + (f"-{a['ties']}" if a["ties"] else "") + ")")
-    line = "🎯 Most Wanted spotted: " + ", ".join(names)
+    line = "🎯 Most Wanted: " + ", ".join(names)
     if len(seen) > limit:
-        line += f" +{len(seen) - limit} more: {public_url()}/most-wanted"
+        line += f", +{len(seen) - limit} more"
     return [line]
 
 

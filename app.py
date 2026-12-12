@@ -18,6 +18,7 @@ from urllib.parse import quote
 from flask import Flask, Response, request, jsonify, render_template, url_for, redirect, abort
 
 import alerts
+from groupme_text import split_message
 import callouts
 import calendar_page
 import clips
@@ -116,9 +117,10 @@ def _post_to_groupme(data, attempts=3):
     return False
 
 def send_message(msg):
-    # GroupMe corta los mensajes de más de 1000 caracteres
-    for i in range(0, max(len(msg), 1), 990):
-        _post_to_groupme({'bot_id': GROUPME_BOT_ID, 'text': msg[i:i + 990]})
+    # GroupMe corta los mensajes de más de 1000 caracteres: se parte en líneas en blanco,
+    # luego en saltos de línea y luego en espacios (nunca a media palabra)
+    for piece in split_message(msg):
+        _post_to_groupme({'bot_id': GROUPME_BOT_ID, 'text': piece})
     return True
 
 def send_image(msg, imageurl):

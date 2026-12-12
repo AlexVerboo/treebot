@@ -244,9 +244,10 @@ def post(text):
     bot_id = os.getenv("GROUPME_BOT_ID")
     if not bot_id:
         raise RuntimeError("GROUPME_BOT_ID is not set")
-    for i in range(0, max(len(text), 1), 990):
+    from groupme_text import split_message
+    for piece in split_message(text):
         requests.post("https://api.groupme.com/v3/bots/post",
-                      json={"bot_id": bot_id, "text": text[i:i + 990]},
+                      json={"bot_id": bot_id, "text": piece},
                       timeout=10).raise_for_status()
 
 
@@ -276,7 +277,7 @@ def recap_lines(night_date):
                                or payload["duo"]):
             return []
         db.save_awards(night_date, payload["games"], payload, message)
-        return award_lines(payload)
+        return recap_award_lines(payload)
     except Exception as e:
         log(f"Night awards for the recap failed: {e!r}")
         return []
@@ -286,6 +287,26 @@ def award_lines(p):
     """The MVP / most improved / best duo lines (format_message() without title and link)."""
     return [line for line in format_message(dt.date(2000, 1, 1), p).split("\n")[2:]
             if line and not line.startswith("MVP page:")]
+
+
+def recap_award_lines(p):
+    """The awards inside the ggs / 6 am recap: like award_lines() but shorter, so the whole
+    recap fits in one GroupMe message (the awards' own post keeps the long wording)."""
+    out = []
+    if p["mvp"]:
+        m = p["mvp"]
+        out.append(f"👑 MVP: {m['gamertag']} ({m['score_pg']:,} score, {m['kd']:.2f} K/D)")
+    if p["improved"]:
+        i = p["improved"]
+        out.append(f"📈 Improved: {i['gamertag']} (KDA {i['kda_pg']:+.1f} vs "
+                   f"{i['baseline_kda_pg']:+.1f} avg)")
+    if p.get("objective"):
+        o = p["objective"]
+        out.append(f"🛡️ Obj MVP: {o['gamertag']} ({', '.join(o['highlights'])})")
+    if p["duo"]:
+        d = p["duo"]
+        out.append(f"👯 Duo: {d['gamertags'][0]} + {d['gamertags'][1]} {d['wins']}-{d['losses']}")
+    return out
 
 
 def run(night_date=None, now=None, dry_run=False, force=False, post_it=False, sender=post):

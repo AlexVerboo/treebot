@@ -90,7 +90,7 @@ def test_recap_title_has_the_date_and_ends_with_the_link(monkeypatch):
     monkeypatch.setenv("PUBLIC_URL", "https://trees.example/")
     s = nights.summarize([game([row(A, "Alpha"), row(B, "Bravo")], n=i) for i in range(20)], 2)
     text = nights.format_recap(dt.date(2026, 11, 27), s)
-    assert text.startswith("🌴 GGs — Fri Nov 27: 20 games, 20W - 0L")
+    assert text.startswith("🌴 GGs — Fri Nov 27 · 20 games · 20W-0L")
     assert text.endswith("Full night: https://trees.example/night/2026-11-27")
     assert "…and 5 earlier games" in text
 
@@ -178,7 +178,7 @@ def test_ggs_recap_from_db_and_fallback(database, monkeypatch, sent_alerts):
     friday(database)
     now = cdmx(2026, 11, 28, 1, 50)
     text = run(ggs_summary.recap(FakeHalo({}), MEMBERS, now))
-    assert text.startswith("🌴 GGs — Fri Nov 27: 3 games, 2W - 1L")
+    assert text.startswith("🌴 GGs — Fri Nov 27 · 3 games · 2W-1L")
 
     async def broken(*a, **kw):
         raise ConnectionError("neon down")
@@ -431,3 +431,43 @@ def test_recompute_range_in_chunks_matches_night_by_night(database):
     assert dates == [dt.date(2026, 11, 20), dt.date(2026, 11, 24), FRI]
     assert snapshot() == one_by_one
     assert [r[1] for r in one_by_one[0]] == [2, 1, 3]          # 02:00 counts for the 20th
+
+
+def test_a_full_night_recap_fits_in_one_groupme_message(monkeypatch):
+    """The 11 Dec 2026 night (10 games, every block) was split in two; now it fits."""
+    import awards
+    import most_wanted
+    from groupme_text import split_message
+    monkeypatch.setenv("PUBLIC_URL", "https://treesinspace.net")
+    games = [("loss", "Slayer", "Abundance", "48-50"), ("tie", "Capture the Flag", "Fragmentation", "2-2"),
+             ("loss", "Capture the Flag", "Kusini Bay", "0-3"), ("win", "Capture the Flag", "Threshold", "3-1"),
+             ("win", "Assault: Neutral Bomb", "Rendezvous", "3-1"), ("loss", "Capture the Flag", "Breaker", "2-3"),
+             ("win", "Capture the Flag", "Refuge", "3-0"), ("win", "Assault: Multibomb", "Insolence", "3-0"),
+             ("loss", "Capture the Flag", "Harvest", "1-2"), ("win", "Assault: Multibomb", "Insolence", "2-0")]
+    ld = lambda key, emoji, label, gt, text: {"key": key, "emoji": emoji, "label": label,
+                                              "gamertag": gt, "text": text}
+    s = {"games": 10, "wins": 5, "losses": 4, "ties": 1,
+         "matches": [{"outcome": o, "mode": m, "map": mp, "ranked": False, "score": sc}
+                     for o, m, mp, sc in games],
+         "leaders": [ld("kills", "🔥", "Most kills", "Hidan MX", "24.3/game"),
+                     ld("kd", "🎯", "Best K/D", "Dem0nChi3f669", "1.84"),
+                     ld("assists", "🤝", "Most assists", "Dem0nChi3f669", "6.8/game"),
+                     ld("damage", "💥", "Most damage", "Vinndicationn", "7,116/game"),
+                     ld("deaths", "💀", "Most deaths", "Hidan MX", "15.7/game")],
+         "objective": [ld("flag_caps", "🚩", "Most flag caps", "lPHAT BURRITOl", "0.3/game"),
+                       ld("flag_steals", "🏴", "Most flag steals", "Hidan MX", "1.2/game"),
+                       ld("flag_returns", "↩️", "Most flag returns", "Hidan MX", "1.0/game")]}
+    award = awards.recap_award_lines({
+        "mvp": {"gamertag": "Hidan MX", "score_pg": 2725, "kd": 1.55},
+        "improved": {"gamertag": "Dem0nChi3f669", "kda_pg": 11.4, "baseline_kda_pg": 6.1},
+        "objective": {"gamertag": "lPHAT BURRITOl", "games": 6,
+                      "highlights": ["6:00 flag time", "2 caps", "6 steals"]},
+        "duo": {"gamertags": ["Dem0nChi3f669", "Verlock"], "wins": 4, "losses": 2, "win_pct": 67}})
+    wanted = "🎯 Most Wanted: Cragslide ⭐ (1-0), DEMONIC ALI3N (1-0), xlMrDavid117 (1-1), +1 more"
+    text = nights.format_recap(dt.date(2026, 12, 11), s, extra=award + ["", wanted])
+    assert len(split_message(text)) == 1, len(text)
+    assert text.startswith("🌴 GGs — Fri Dec 11 · 10 games · 5W-4L-1T")
+    assert "❌ CTF · Kusini Bay 0-3" in text and "✅ Multibomb · Insolence 3-0" in text
+    assert "🔥 Kills: Hidan MX 24.3" in text
+    assert "🚩 Flag caps: lPHAT BURRITOl 0.3 · 🏴 Flag steals: Hidan MX 1.2" in text
+    assert "👯 Duo: Dem0nChi3f669 + Verlock 4-2" in text

@@ -2,6 +2,12 @@
 
 ## 2.0.0 (in development)
 
+### Shorter GroupMe recap; long bot messages no longer cut mid-word; quieter clips alerts (12 Dec 2026)
+- Why: the 11 Dec ggs recap (10 games plus every block) went past GroupMe's 1000 characters and the bot sliced it every 990 characters, so it arrived as two messages cut in the middle of "objective". The same night a single 503 from YouTube's feed sent a "Clips sync failed" alert at 1:47 am.
+- **Compact recap** (`nights.format_recap`, ggs and 6 am): title `GGs — Fri Dec 11 · 10 games · 5W-4L-1T`; games as `CTF · Kusini Bay 0-3` (Capture the Flag → CTF, the "Assault:" prefix dropped; the site keeps the full names); leaders without "Most/Best" and "/game" (`🔥 Kills: Hidan MX 24.3`); the Objective leaders in one line; shorter awards (`awards.recap_award_lines`: MVP, Improved, Obj MVP, 👯 Duo; the awards' own post keeps the long wording); Most Wanted as `🎯 Most Wanted: ... +1 more` (no second link). The 11 Dec night is ~800 characters now.
+- **No more mid-word cuts** (`groupme_text.split_message`): every bot post (bot replies, ggs, 6 am, awards, monthly recap) that is still too long is split at a blank line between blocks, then at a line break, then at a space.
+- **Clips feed hiccups**: the feed is retried after 5 s and 20 s (only 5xx/404/429, timeouts and connection errors). A passing hiccup alerts #bot-alerts only after `CLIPS_ALERT_AFTER` runs in a row (default 3); real errors (bad XML, other 4xx, database) still alert right away. Migration **022_job_health** keeps the count of consecutive failures (reset by a good run).
+
 ### Neon network transfer: lighter year reads for Most Wanted and Wingmen (10 Dec 2026)
 - Why: after the 8 Dec changes the project still moved ~0.27 GB a day from Neon (~8 GB a month; the Free plan allows 5). Measured on production: every night refresh read a year of games twice (Most Wanted, then Wingmen), ~5.3 MB of match JSON plus ~35k rival rows each time, although only the group games are used.
 - `db.matches_since` sends compact JSON arrays (no repeated key names) and reads the gamertags once; the result is the same dicts as before (tested against the old query). New `min_squad`: only matches where that many members played on one team leave Postgres (2,275 of 9,239 games in the last year), so Most Wanted and Wingmen read ~1 MB of matches instead of ~5.3 MB.
