@@ -292,3 +292,58 @@ def test_privacy_and_terms_pages(monkeypatch):
     monkeypatch.setenv("CONTACT_EMAIL", "trees@example.com")
     assert b"mailto:trees@example.com" in client.get("/privacy").data
     assert b'href="/terms"' in client.get("/privacy").data           # footer links on every page
+
+
+# ---------- feed hiccups ----------
+def _http_error(code):
+    import requests
+    resp = requests.Response()
+    resp.status_code = code
+    return requests.exceptions.HTTPError(f"{code} Server Error", response=resp)
+
+
+def test_transient_errors():
+    import requests
+    assert clips.transient(_http_error(503)) and clips.transient(_http_error(404))
+    assert clips.transient(_http_error(429)) and clips.transient(requests.exceptions.Timeout())
+    assert not clips.transient(_http_error(400)) and not clips.transient(ValueError("bad xml"))
+
+
+def test_fetch_feed_retries_only_passing_errors(monkeypatch):
+    import requests
+    calls, waits = [], []
+
+    def fake_get(url, **kw):
+        calls.append(url)
+        raise _http_error(503 if len(calls) < 3 else 400)
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    try:
+        clips.fetch_feed(CHANNEL, waits=(1, 2, 3), sleep=waits.append)
+    except requests.exceptions.HTTPError as e:
+        assert e.response.status_code == 400            # the 400 is not retried
+    assert len(calls) == 3 and waits == [1, 2]
+
+
+def test_a_passing_hiccup_alerts_only_after_several_runs(database, monkeypatch, sent_alerts):
+    monkeypatch.setenv("YOUTUBE_CHANNEL_ID", CHANNEL)
+    monkeypatch.setattr(clips, "ALERT_AFTER", 3)
+
+    def down(cid):
+        raise _http_error(503)
+
+    for _ in range(2):
+        assert clips.safe_sync(fetch=down)["status"] == "failed"
+    assert sent_alerts == []
+    clips.safe_sync(fetch=down)
+    assert len(sent_alerts) == 1 and "3 runs in a row" in sent_alerts[0][0]
+    # A good run resets the count
+    assert clips.safe_sync(fetch=lambda cid: FEED)["status"] == "ok"
+    clips.safe_sync(fetch=down)
+    assert len(sent_alerts) == 1
+
+
+def test_a_real_error_alerts_right_away(database, monkeypatch, sent_alerts):
+    monkeypatch.setenv("YOUTUBE_CHANNEL_ID", CHANNEL)
+    clips.safe_sync(fetch=lambda cid: b"<not xml")
+    assert len(sent_alerts) == 1 and sent_alerts[0][1] == "clips"

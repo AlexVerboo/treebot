@@ -229,30 +229,57 @@ def recap_extras(night_date):
     return out
 
 
+# Shorter mode names for the recap's game list (the site keeps the full ones)
+SHORT_MODES = (("Capture the Flag", "CTF"), ("Assault: ", ""), ("King of the Hill", "KotH"))
+
+
+def short_mode(mode):
+    for long, short in SHORT_MODES:
+        mode = (mode or "").replace(long, short)
+    return mode.strip() or "?"
+
+
+def short_label(label):
+    """'Most kills' -> 'Kills', 'Best K/D' -> 'K/D' (the recap's leader lines)."""
+    for prefix in ("Most ", "Best "):
+        if label.startswith(prefix):
+            label = label[len(prefix):]
+            break
+    return label[:1].upper() + label[1:]
+
+
+def leader_text(ld):
+    """'Hidan MX 24.3': the per-game value without '/game' (every leader is per game)."""
+    text = ld["text"].replace("/game", "")
+    return f"{ld['gamertag']} {text}" if " " not in text else f"{ld['gamertag']} ({text})"
+
+
 def format_recap(night_date, s, intro=None, extra=None):
     """The GroupMe message (ggs and the 6 am post): title with the date, games, leaders, the
-    🎯 Objective leaders (nights saved before them have none), extra lines (recap_extras():
-    Night awards, Most Wanted), link."""
+    Objective leaders in one line (nights saved before them have none), extra lines
+    (recap_extras(): Night awards, Most Wanted...), link. Compact so a 15-game night with
+    every block still fits in one GroupMe message (1000 characters)."""
     out = []
     if intro:
         out.append(intro)
-    out += [f"🌴 GGs — {label(night_date)}: {s['games']} games, {record(s)}", ""]
+    rec = record(s).replace(" - ", "-")
+    out += [f"🌴 GGs — {label(night_date)} · {s['games']} games · {rec}", ""]
     rows = s["matches"]
     for g in rows[-LIST_GAMES:]:
         icon = "✅" if g["outcome"] == "win" else ("➖" if g["outcome"] == "tie" else "❌")
         ranked = " (Ranked)" if g["ranked"] else ""
-        out.append(f"{icon} {g['mode']} on {g['map']}{ranked} ({g['score']})")
+        out.append(f"{icon} {short_mode(g['mode'])} · {g['map']}{ranked} {g['score']}")
     if len(rows) > LIST_GAMES:
         out.append(f"…and {len(rows) - LIST_GAMES} earlier games")
     if s["leaders"]:
         out.append("")
         for ld in s["leaders"]:
             tail = " — thanks for your sacrifice" if ld["key"] == "deaths" else ""
-            out.append(f"{ld['emoji']} {ld['label']}: {ld['gamertag']} ({ld['text']}){tail}")
+            out.append(f"{ld['emoji']} {short_label(ld['label'])}: {leader_text(ld)}{tail}")
     if s.get("objective"):
-        out += ["", "🎯 Objective"]
-        for ld in s["objective"]:
-            out.append(f"{ld['emoji']} {ld['label']}: {ld['gamertag']} ({ld['text']})")
+        items = [f"{ld['emoji']} {short_label(ld['label'])}: {leader_text(ld)}"
+                 for ld in s["objective"]]
+        out += [""] + [" · ".join(items[i:i + 3]) for i in range(0, len(items), 3)]
     if extra:
         out += [""] + list(extra)
     out += ["", f"Full night: {night_url(night_date)}"]

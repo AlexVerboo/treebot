@@ -142,7 +142,7 @@ def test_recap_lines_are_the_awards_without_title_and_saved(database, monkeypatc
     assert awards.recap_lines(night) == []                       # off: nothing
     monkeypatch.setenv("NIGHT_AWARDS", "1")
     lines = awards.recap_lines(night)
-    assert lines[0].startswith("👑 MVP: Alpha") and any("Best duo" in x for x in lines)
+    assert lines[0].startswith("👑 MVP: Alpha") and any("👯 Duo:" in x for x in lines)
     assert not any("Night awards" in x or "MVP page" in x or not x for x in lines)
     assert database.awards_for(night)["payload"]["mvp"]["gamertag"] == "Alpha"
     assert awards.recap_lines(dt.date(2026, 11, 20)) == []        # no games that night

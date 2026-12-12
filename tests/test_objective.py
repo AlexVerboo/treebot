@@ -109,11 +109,10 @@ def test_recap_has_the_objective_block_after_the_leaders():
          "objective": [{"key": "flag_caps", "emoji": "🚩", "label": "Most flag caps",
                         "gamertag": "Bravo", "text": "1.5/game"}]}
     text = nights.format_recap(NIGHT, s)
-    assert "💀 Most deaths: Alpha (9.0/game) — thanks for your sacrifice\n\n🎯 Objective\n" \
-           "🚩 Most flag caps: Bravo (1.5/game)" in text
+    assert "💀 Deaths: Alpha 9.0 — thanks for your sacrifice\n\n🚩 Flag caps: Bravo 1.5\n" in text
     old = dict(s)
     old.pop("objective")                                     # nights saved before this change
-    assert "🎯" not in nights.format_recap(NIGHT, old)
+    assert "🚩" not in nights.format_recap(NIGHT, old)
 
 
 def test_awards_message_has_the_objective_mvp():
@@ -151,7 +150,7 @@ def test_night_summary_page_and_awards_from_the_database(database, monkeypatch):
     assert (by["flag_caps"]["gamertag"], by["flag_caps"]["value"]) == ("Bravo", 2.0)
     assert (by["flag_steals"]["gamertag"], by["flag_steals"]["value"]) == ("Alpha", 1.5)
     assert dbmod.get_night(NIGHT)["summary"]["objective"] == s["objective"]
-    assert "🎯 Objective" in nights.format_recap(NIGHT, s)
+    assert "🚩 Flag caps: Bravo 2.0 · 🏴 Flag steals: Alpha 1.5" in nights.format_recap(NIGHT, s)
 
     monkeypatch.setenv("AWARDS_MIN_GAMES", "2")
     payload, message = awards.build(NIGHT)
