@@ -3138,3 +3138,25 @@ def mcc_rows():
         rows = conn.execute(f"SELECT {cols} FROM mcc_matches m JOIN players p USING (xuid) "
                             "ORDER BY m.played_at, p.xuid").fetchall()
     return [dict(zip(MCC_SITE_COLS, r)) for r in rows]
+
+
+# ==============================
+# Job health (consecutive failures)
+# ==============================
+def job_failed(job, error):
+    """Counts one more consecutive failure of `job`. Returns the new count."""
+    with connection() as conn, conn.transaction():
+        return conn.execute(
+            "INSERT INTO job_health (job, fails, last_error) VALUES (%s, 1, %s) "
+            "ON CONFLICT (job) DO UPDATE SET fails = job_health.fails + 1, "
+            "last_error = EXCLUDED.last_error, updated_at = now() RETURNING fails",
+            (job, (error or "")[:500])).fetchone()[0]
+
+
+def job_ok(job):
+    """Resets the failures of `job` after a good run."""
+    with connection() as conn, conn.transaction():
+        conn.execute(
+            "INSERT INTO job_health (job, fails, last_ok) VALUES (%s, 0, now()) "
+            "ON CONFLICT (job) DO UPDATE SET fails = 0, last_ok = now(), last_error = NULL, "
+            "updated_at = now()", (job,))

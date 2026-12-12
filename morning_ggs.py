@@ -67,9 +67,10 @@ def post(text):
     bot_id = os.getenv("GROUPME_BOT_ID")
     if not bot_id:
         raise RuntimeError("GROUPME_BOT_ID is not set")
-    for i in range(0, max(len(text), 1), 990):
+    from groupme_text import split_message
+    for piece in split_message(text):
         requests.post("https://api.groupme.com/v3/bots/post",
-                      json={"bot_id": bot_id, "text": text[i:i + 990]},
+                      json={"bot_id": bot_id, "text": piece},
                       timeout=10).raise_for_status()
 
 

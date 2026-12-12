@@ -45,6 +45,9 @@ FEED_URL = "https://www.youtube.com/feeds/videos.xml?channel_id={}"
 FEED_SIZE = 15                   # YouTube's feed carries the latest 15 videos
 CACHE_TTL = 300
 PLAYER_CLIPS = 6
+FEED_WAITS = (5, 20)             # seconds between the feed retries (3 attempts in all)
+# A passing YouTube hiccup (5xx, 404, timeout) only alerts after this many runs in a row
+ALERT_AFTER = int(os.getenv("CLIPS_ALERT_AFTER") or 3)
 NS = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015",
       "media": "http://search.yahoo.com/mrss/"}
 NIGHT_TAG = re.compile(r"(?:#\s*night\b\s*[:=]?|\bnight\s*[:=])\s*(\d{4}-\d{2}-\d{2})", re.I)
@@ -113,11 +116,12 @@ def parse_feed(xml):
     return out
 
 
-def fetch_feed(cid, attempts=3):
-    """The feed's XML. YouTube's feed sometimes answers 404/5xx for a moment: retries."""
+def fetch_feed(cid, waits=FEED_WAITS, sleep=time.sleep):
+    """The feed's XML. YouTube's feed sometimes answers 404/5xx for a moment: retries after
+    each wait in `waits` (a 4xx other than 404/429 is not retried)."""
     import requests
     last = None
-    for i in range(attempts):
+    for i in range(len(waits) + 1):
         try:
             r = requests.get(FEED_URL.format(cid), timeout=15,
                              headers={"User-Agent": "treebot (+https://treesinspace.net)"})
@@ -125,8 +129,21 @@ def fetch_feed(cid, attempts=3):
             return r.content
         except Exception as e:
             last = e
-            time.sleep(3 * (i + 1))
+            if not transient(e) or i == len(waits):
+                break
+            log(f"Clips feed failed ({e!r}), retrying in {waits[i]} s")
+            sleep(waits[i])
     raise last
+
+
+def transient(e):
+    """True for the errors that usually fix themselves: YouTube's 5xx / 404 / 429, timeouts and
+    connection errors."""
+    import requests
+    if isinstance(e, requests.exceptions.HTTPError) and e.response is not None:
+        code = e.response.status_code
+        return code >= 500 or code in (404, 429)
+    return isinstance(e, (requests.exceptions.ConnectionError, requests.exceptions.Timeout))
 
 
 # ==============================
@@ -286,17 +303,36 @@ def sync(fetch=fetch_feed):
 
 
 def safe_sync(fetch=fetch_feed):
-    """sync() that never raises (ingest / ggs keep going); alerts #bot-alerts on failure."""
+    """sync() that never raises (ingest / ggs keep going). Alerts #bot-alerts right away on a
+    real error, but on a passing YouTube hiccup only once it fails ALERT_AFTER runs in a row
+    (the next good run picks up whatever was missed: the feed always has the latest 15)."""
     try:
-        return sync(fetch)
+        result = sync(fetch)
     except Exception as e:
         log(f"Clips sync failed: {e!r}")
+        fails = None
         try:
-            import alerts
-            alerts.send(f"Clips sync failed: {type(e).__name__}: {str(e)[:200]}", key="clips")
-        except Exception:
-            pass
+            fails = db.job_failed("clips", repr(e))
+        except Exception as db_error:
+            log(f"Could not count the clips failure: {db_error!r}")
+        hiccup = transient(e)
+        if not hiccup or fails is None or fails >= ALERT_AFTER:
+            try:
+                import alerts
+                times = f" ({fails} runs in a row)" if hiccup and fails else ""
+                alerts.send(f"Clips sync failed{times}: {type(e).__name__}: {str(e)[:200]}",
+                            key="clips")
+            except Exception:
+                pass
+        else:
+            log(f"Passing YouTube hiccup ({fails} in a row): no alert until {ALERT_AFTER}.")
         return {"status": "failed", "error": repr(e)}
+    if result.get("status") == "ok":
+        try:
+            db.job_ok("clips")
+        except Exception as e:
+            log(f"Could not reset the clips failures: {e!r}")
+    return result
 
 
 # ==============================
