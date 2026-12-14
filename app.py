@@ -620,8 +620,13 @@ def night_view(day):
             return redirect(f"/mcc/night/{day}")       # an MCC-only night
         if roots_h5.day_summary(when):
             return redirect(f"/roots/h5/{day}")        # a Halo 5 group day
+    error = calendar_page.ERRORS.get(status, "")
+    if status == 400:
+        # an unreadable date is a page that does not exist (crawlers pick up template strings
+        # such as /night/${esc(N.date)} from inline scripts); /api/night keeps its 400
+        status = 404
     return render_template("night.html", data_json=_json_for_page(data), day=day,
-                           error=calendar_page.ERRORS.get(status, "")), status
+                           error=error), status
 
 
 @app.route("/api/night/<day>", methods=['GET'])
