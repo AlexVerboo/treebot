@@ -317,7 +317,24 @@ def test_pages_without_database_are_503(web, monkeypatch):
 
 def test_bad_dates_are_400(web, database):
     assert web.get("/api/calendar?month=2026-1").status_code == 400
-    assert web.get("/night/yesterday").status_code == 400
+    assert web.get("/api/night/yesterday").status_code == 400
+
+
+def test_night_page_with_unreadable_date_is_404(web, database):
+    # the HTML page answers 404 (with the friendly message); the API keeps its 400
+    r = web.get("/night/yesterday")
+    assert r.status_code == 404
+    assert "That is not a date I understand" in r.get_data(as_text=True)
+    r = web.get("/api/night/yesterday")
+    assert r.status_code == 400
+    assert r.get_json()["error"] == calendar_page.ERRORS[400]
+
+
+def test_night_page_with_template_string_from_google_is_404(web, database):
+    # Googlebot read "/night/${esc(N.date)}" out of the inline <script> of home.html
+    r = web.get("/night/$%7Besc(N.date)%7D")
+    assert r.status_code == 404
+    assert "That is not a date I understand" in r.get_data(as_text=True)
 
 
 def test_calendar_and_night_pages(web, database, monkeypatch):

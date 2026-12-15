@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### /night with a date that cannot be read answers 404 (14 Dec 2026)
+- Why: Google Search Console flagged `https://treesinspace.net/night/${esc(N.date)}` as "blocked due to another 4xx issue". It is not a real page: Googlebot read that string out of the inline `<script>` of `templates/home.html` (the "see the night →" link) and opened it, and the page answered 400.
+- `/night/<day>` now answers **404** when the date cannot be read, still showing "That is not a date I understand…". The MCC / Halo 5 redirects are unchanged (they only run for real dates).
+- `/api/night/<day>` keeps answering **400** with its JSON error.
+
 ### Shorter GroupMe recap; long bot messages no longer cut mid-word; quieter clips alerts (12 Dec 2026)
 - Why: the 11 Dec ggs recap (10 games plus every block) went past GroupMe's 1000 characters and the bot sliced it every 990 characters, so it arrived as two messages cut in the middle of "objective". The same night a single 503 from YouTube's feed sent a "Clips sync failed" alert at 1:47 am.
 - **Compact recap** (`nights.format_recap`, ggs and 6 am): title `GGs — Fri Dec 11 · 10 games · 5W-4L-1T`; games as `CTF · Kusini Bay 0-3` (Capture the Flag → CTF, the "Assault:" prefix dropped; the site keeps the full names); leaders without "Most/Best" and "/game" (`🔥 Kills: Hidan MX 24.3`); the Objective leaders in one line; shorter awards (`awards.recap_award_lines`: MVP, Improved, Obj MVP, 👯 Duo; the awards' own post keeps the long wording); Most Wanted as `🎯 Most Wanted: ... +1 more` (no second link). The 11 Dec night is ~800 characters now.
