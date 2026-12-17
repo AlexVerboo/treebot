@@ -338,7 +338,8 @@ VID = {"type": "video", "url": "https://v.groupme.com/1/2/video.mp4",
 LATER = int((IN_GAME + dt.timedelta(hours=2)).timestamp())
 
 
-def test_spotted_video_of_an_offered_xbox_clip_is_left_alone(xbox):
+def test_spotted_video_of_an_offered_xbox_clip_is_left_alone(xbox, monkeypatch):
+    monkeypatch.setenv("CLIP_SPOTTING", "1")
     _run({A: [raw("a1", IN_GAME, 30)], B: []})
     assert _rows()["a1"]["status"] == "awaiting_confirm"
     before = len(xbox.posted)

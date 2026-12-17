@@ -2,6 +2,11 @@
 
 ## 2.0.0 (in development)
 
+### Videos sent to GroupMe are no longer offered as clips (16 Dec 2026)
+- Why: the "🎬 Halo clip? Ready to add it to TreesTV [K7]" line after every video someone posts in the chat was unwanted noise.
+- Spotting is now **off by default** (`uploads.spotting_enabled`): a video with no command gets no answer from the bot. `upload!` / `subir!` and the Xbox clips (`autoclips!`) work as before.
+- `CLIP_SPOTTING=1` in Render turns it back on.
+
 ### /night with a date that cannot be read answers 404 (14 Dec 2026)
 - Why: Google Search Console flagged `https://treesinspace.net/night/${esc(N.date)}` as "blocked due to another 4xx issue". It is not a real page: Googlebot read that string out of the inline `<script>` of `templates/home.html` (the "see the night →" link) and opened it, and the page answered 400.
 - `/night/<day>` now answers **404** when the date cannot be read, still showing "That is not a date I understand…". The MCC / Halo 5 redirects are unchanged (they only run for real dates).

@@ -22,7 +22,7 @@ thumbnail, no original kept); videos stay on GroupMe's servers until yt_upload.p
 YouTube", when YOUTUBE_AUTO_UPLOAD=1) copies them to the channel.
 
 A video sent to the chat WITHOUT upload! (e.g. shared from the Xbox app on the phone) is
-spotted too (CLIP_SPOTTING, on by default): if the sender is a Tree (iam!) whose autoclips! is not
+spotted too (CLIP_SPOTTING, OFF by default since Dec 2026; CLIP_SPOTTING=1 turns it on): if the sender is a Tree (iam!) whose autoclips! is not
 off, the bot answers one short line with a code, filled in like an upload! with nothing else
 ("Halo clip? Ready to add it to TreesTV [K7]"). A reply "ok" (or confirm!) publishes it; ignored,
 it expires like any upload and is never reminded in the recap (it may just be a meme). Photos
@@ -427,7 +427,7 @@ def _replied_media(atts):
 
 
 def spotting_enabled():
-    return (os.getenv("CLIP_SPOTTING") or "1").strip().lower() not in ("0", "off", "false", "no")
+    return (os.getenv("CLIP_SPOTTING") or "0").strip().lower() in ("1", "on", "true", "yes")
 
 
 def twin_hours():
