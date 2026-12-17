@@ -338,7 +338,8 @@ VID = {"type": "video", "url": "https://v.groupme.com/1/2/video.mp4",
 LATER = int((IN_GAME + dt.timedelta(hours=2)).timestamp())
 
 
-def test_spotted_video_of_an_offered_xbox_clip_is_left_alone(xbox):
+def test_spotted_video_of_an_offered_xbox_clip_is_left_alone(xbox, monkeypatch):
+    monkeypatch.setenv("CLIP_SPOTTING", "1")
     _run({A: [raw("a1", IN_GAME, 30)], B: []})
     assert _rows()["a1"]["status"] == "awaiting_confirm"
     before = len(xbox.posted)
@@ -368,7 +369,8 @@ def test_xbox_clip_already_sent_to_groupme_is_flagged_dup(xbox):
     assert (_rows()["a1"]["status"], _rows()["a1"]["flag"]) == ("xbox_new", "dup")
 
 
-def test_two_xbox_clips_in_the_window_are_not_guessed(xbox):
+def test_two_xbox_clips_in_the_window_are_not_guessed(xbox, monkeypatch):
+    monkeypatch.setenv("CLIP_SPOTTING", "1")
     _run({A: [raw("a1", IN_GAME, 30), raw("a5", IN_GAME + dt.timedelta(minutes=27), 25)], B: []})
     offer = xbox.say("", attachments=[VID], at=LATER)     # which one? nobody can tell: offered
     assert offer.startswith("🎬 Halo clip?")

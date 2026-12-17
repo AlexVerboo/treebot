@@ -362,8 +362,21 @@ def test_plain_chat_media_is_remembered_but_not_uploaded(chat):
 
 # ==============================
 # Spotting: a video sent without upload! (e.g. shared from the Xbox app)
+# Off by default (Dec 2026); these tests turn it on with CLIP_SPOTTING=1.
 # ==============================
-def test_video_without_command_is_spotted_and_ok_publishes(chat):
+@pytest.fixture
+def spotting(monkeypatch):
+    monkeypatch.setenv("CLIP_SPOTTING", "1")
+
+
+def test_spotting_is_off_by_default(chat, monkeypatch):
+    monkeypatch.delenv("CLIP_SPOTTING", raising=False)
+    chat.say("", attachments=[VID])
+    assert db.upload_codes_in_use() == set()
+    assert not any("TreesTV [" in (p.get("text") or "") for p in chat.posted)
+
+
+def test_video_without_command_is_spotted_and_ok_publishes(chat, spotting):
     offer = chat.say("", attachments=[VID])
     assert offer.startswith("🎬 Halo clip? Ready to add it to TreesTV [")
     code = _code(offer)                                   # PROMPT_RE finds it: a reply works
@@ -378,14 +391,14 @@ def test_video_without_command_is_spotted_and_ok_publishes(chat):
     assert db.upload_group(code=code)[0]["status"] == "approved"
 
 
-def test_spotted_video_text_is_title_and_game(chat):
+def test_spotted_video_text_is_title_and_game(chat, spotting):
     offer = chat.say("clutch on the pit mcc https://x.y/z", attachments=[VID])
     group = db.upload_group(code=_code(offer))
     assert group[0]["title"] == "clutch on the pit mcc" and group[0]["game"] == "halo-mcc"
     assert group[0]["match_id"] is None                   # match times are Infinite only
 
 
-def test_what_is_never_spotted(chat, monkeypatch):
+def test_what_is_never_spotted(chat, monkeypatch, spotting):
     chat.say("", attachments=[IMG])                       # photos
     chat.say("", sender="999", name="Who", attachments=[VID])          # not a Tree yet
     chat.say("snakemagic!", attachments=[VID])            # another command
@@ -398,7 +411,7 @@ def test_what_is_never_spotted(chat, monkeypatch):
     assert not any("TreesTV [" in (p.get("text") or "") for p in chat.posted)
 
 
-def test_confirm_and_upload_reply_on_a_spotted_video(chat):
+def test_confirm_and_upload_reply_on_a_spotted_video(chat, spotting):
     chat.say("look", sender="222", name="Dark", attachments=[VID])
     original = f"m{chat.n}"
     assert db.upload_group(message_id=original)[0]["uploaded_by"] == int(B)
