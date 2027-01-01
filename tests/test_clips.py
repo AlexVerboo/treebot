@@ -126,7 +126,7 @@ def _store_night():
         m = match(n, T + dt.timedelta(minutes=30 * n), [(A, 0, "win", 10), (B, 0, "win", 8)])
         for x in MEMBERS:
             hist[x].insert(0, m)
-    asyncio.run(ingest.run(FakeHalo(hist), MEMBERS, days=30))
+    asyncio.run(ingest.run(FakeHalo(hist), MEMBERS, days=3650))
 
 
 def _sync(monkeypatch, xml=FEED):

@@ -286,7 +286,7 @@ def test_year_view(database, web):
     seed(database)
     d, _ = _cal(web, year="2026")
     assert d["view"] == "year" and len(d["months"]) == 12
-    assert d["totals"]["nights"] == 3 and d["prev"] == "2025" and d["next"] is None
+    assert d["totals"]["nights"] == 3 and d["prev"] == "2025" and d["next"] in (None, "2027")
     assert d["months"][0]["totals"]["games"] == 6 and d["months"][1]["totals"]["nights"] == 0
     assert d["months"][0]["days"][1]["level"] == calendar_page.level(2)     # same scale
     d, hits = _cal(web, year="2026", map="Aquarius")

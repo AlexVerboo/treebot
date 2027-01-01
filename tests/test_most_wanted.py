@@ -185,7 +185,7 @@ def test_refresh_syncs_sheet_and_builds_board(database, monkeypatch):
     halo = FakeHalo({A: list(games), B: list(games)},
                     gamerpics={R1: "https://pic/r1.png", R2: "https://pic/r2.png"},
                     gamertags={"Ghost Rider": R3})
-    run(ingest.run(halo, MEMBERS, days=30, refresh_wanted=False))
+    run(ingest.run(halo, MEMBERS, days=3650, refresh_wanted=False))
     monkeypatch.setattr(sheets, "get_most_wanted", lambda: sheets.parse_most_wanted(
         [["Gamertag", "Alias"], ["gt" + R1, "The tower"], ["Ghost Rider", ""], ["Nobody", ""]]))
     monkeypatch.setenv("WANTED_MIN_ENCOUNTERS", "10")
@@ -286,7 +286,7 @@ def test_most_wanted_and_blacklist_pages(web, database, monkeypatch):
              for n in range(1, 13)]
     halo = FakeHalo({A: list(games), B: list(games)},
                     gamerpics={R1: "https://pic/r1.png", R2: "https://pic/r2.png"})
-    run(ingest.run(halo, MEMBERS, days=30, refresh_wanted=False))
+    run(ingest.run(halo, MEMBERS, days=3650, refresh_wanted=False))
     run(mw.refresh_profiles(halo, [R1, R2]))
     database.sync_nemeses([{"gamertag": "gt" + R1, "xuid": R1, "alias": "The tower",
                             "notes": "Always on top", "declared_by": "Hidan MX",
@@ -329,7 +329,7 @@ def test_refresh_stores_snapshot_and_pages_read_it(web, database, monkeypatch):
              for n in range(1, 13)]
     halo = FakeHalo({A: list(games), B: list(games)},
                     gamerpics={R1: "https://pic/r1.png", R2: "https://pic/r2.png"})
-    run(ingest.run(halo, MEMBERS, days=30, refresh_wanted=False))
+    run(ingest.run(halo, MEMBERS, days=3650, refresh_wanted=False))
     monkeypatch.setattr(sheets, "get_most_wanted", lambda: sheets.parse_most_wanted(
         [["Gamertag", "Alias"], ["gt" + R1, "The tower"]]))
     run(mw.refresh(halo, MEMBERS, now=now))          # 1st: profiles; the sheet finds R1 next time

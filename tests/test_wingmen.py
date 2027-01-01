@@ -103,7 +103,7 @@ def _seed(database, now):
              for n in range(1, 13)]
     halo = FakeHalo({A: list(games), B: list(games)},
                     gamerpics={R1: "https://pic/r1.png", R2: "https://pic/r2.png"})
-    run(ingest.run(halo, MEMBERS, days=30, refresh_wanted=False))
+    run(ingest.run(halo, MEMBERS, days=3650, refresh_wanted=False))
     return halo
 
 

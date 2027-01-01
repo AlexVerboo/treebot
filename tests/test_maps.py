@@ -180,7 +180,7 @@ def _seed(database, now):
                                                   (B, 0, "win" if n % 3 else "loss", 8)])
              for n in range(1, 7)]
     halo = FakeHalo({A: list(games), B: list(games)})
-    run(ingest.run(halo, MEMBERS, days=30, refresh_wanted=False))
+    run(ingest.run(halo, MEMBERS, days=3650, refresh_wanted=False))
     return halo
 
 
