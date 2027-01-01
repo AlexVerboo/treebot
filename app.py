@@ -1128,7 +1128,9 @@ def _daily_job_check():
     copy = _open_copy()
     if copy is not None:
         return copy                   # the saved copy is up to date: no query either
-    if request.method != "POST" and sitecache.due(request.path):
+    # never for light pages: one robots.txt or picture must not wake the database up
+    if request.method != "POST" and not site_hours.light(request.path) \
+            and sitecache.due(request.path):
         # page caches last hours; one tiny query tells whether the data changed (sitecache.py)
         _side_executor.submit(sitecache.run_check)
 
@@ -1154,8 +1156,7 @@ def _copy_response(html):
 def _open_copy():
     """While the site is open: the saved copy for visitors, or None to build the page live."""
     if request.method not in ("GET", "HEAD") or not db.enabled() or site_hours.hours() is None \
-            or request.path in site_hours.OPEN_PATHS \
-            or request.path.startswith(site_hours.OPEN_PREFIXES) or _wants_live():
+            or site_hours.light(request.path) or _wants_live():
         return None
     html = still.page(request.path, request.query_string.decode(errors="replace"), "", is_open=True)
     return None if html is None else _copy_response(html)

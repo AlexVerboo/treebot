@@ -78,9 +78,14 @@ def is_open(now=None):
     return start <= hour < end if start < end else hour >= start or hour < end
 
 
+def light(path):
+    """Pages that never close: they do not read the database, or need a login."""
+    return path in OPEN_PATHS or path.startswith(OPEN_PREFIXES)
+
+
 def asleep(method, path, awake_cookie, logged_in, now=None):
     """Does this request get the "asleep" page instead of the real one?"""
-    if method not in ("GET", "HEAD") or path in OPEN_PATHS or path.startswith(OPEN_PREFIXES):
+    if method not in ("GET", "HEAD") or light(path):
         return False
     return not (awake_cookie or logged_in or is_open(now))
 

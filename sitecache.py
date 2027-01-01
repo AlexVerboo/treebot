@@ -89,8 +89,11 @@ def apply():
             setattr(mod, ttl_attr, long_ttl)
 
 
-def clear_all():
+def clear_all(keep=()):
+    """keep: names of modules whose cache stays."""
     for mod, _ttl, clear_attr in _modules():
+        if mod.__name__ in keep:
+            continue
         fn = getattr(mod, clear_attr, None)
         if fn:
             try:
