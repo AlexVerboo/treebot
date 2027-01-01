@@ -7,6 +7,8 @@ write") and page visits cost the database nothing:
   - every GitHub job that writes ends with publish.py, which asks for new copies (POST /publish);
   - uploads and edits made through the bot or /manage ask for them too (ask());
   - once a day, right after the site closes (site_hours.py), and after a deploy.
+After a job only what a new night changes is renewed (front pages, this month, the last nights and
+the Trees who played them); the daily renewal does everything.
 If nothing changed since the last time, one tiny query says so and the copies stay.
 
 Copied: the front pages, every Tree's page and Wrapped, the calendar (this month, last month, this
@@ -41,6 +43,7 @@ KEY = "still/pages.json.gz"
 IMG_PREFIX = "still/img/"
 MAX_BYTES = 16 * 1024 * 1024       # compressed pages kept in memory
 RETRY_AFTER = 1800                 # seconds before trying again after a failure
+RECENT_NIGHTS = 3                  # nights renewed after a job (all of both months once a day)
 ASK_WAIT = 90                      # seconds after the last write, so several edits make one copy
 MAX_AGE = 30 * 3600                # while open, an older copy means something is broken: go live
 MAX_AGE_NIGHT = 7 * 24 * 3600      # the same for a night
@@ -50,6 +53,10 @@ EDGE_CACHE = "public, max-age=0, s-maxage=600, stale-while-revalidate=3600"
 FRONT = ("/", "/members", "/calendar", "/most-wanted", "/blacklist", "/wingmen", "/roots",
          "/shenanigans", "/media", "/halo5", "/mcc", "/maps", "/modes", "/records", "/roles",
          "/wrapped")
+# Long history that one more night barely changes, and the most expensive to read: renewed once a
+# day (after closing) and after a deploy, not after every job
+DAILY = ("/blacklist", "/roots", "/halo5", "/mcc", "/maps", "/modes", "/wrapped")
+DAILY_CACHES = ("maps", "roots", "roots_h5", "halo5", "mcc_site", "wrapped")
 NIGHTS = ("/night/", "/mcc/night/", "/roots/h5/")
 IMG_RE = re.compile(r"/(?:maps|halo5)/img/[\w%.~/-]+\.(?:webp|png)(?:\?v=\w+)?")
 IGNORED_ARGS = ("source", "fbclid", "gclid")     # they do not change the page
@@ -301,7 +308,8 @@ def make(client_get, pause=0.2):
         version = sitecache.data_version()        # the database answers, or nothing is replaced
         if version == _state["version"] and same_build and not (daily or force):
             return 0
-        sitecache.clear_all()
+        full = daily or not same_build or not _pages
+        sitecache.clear_all(keep=() if full else DAILY_CACHES)
         if gallery or not same_build:
             with _lock:                           # older nights: kept again when somebody opens them
                 for key in [k for k in _pages if k.startswith(NIGHTS)]:
@@ -309,11 +317,18 @@ def make(client_get, pause=0.2):
         today = dt.datetime.now(site_hours.CDMX).date()
         this = f"{today:%Y-%m}"
         prev = f"{today.replace(day=1) - dt.timedelta(days=1):%Y-%m}"
-        paths = list(FRONT) + [f"/calendar?month={this}", f"/calendar?month={prev}",
-                               f"/calendar?year={today.year}", f"/calendar?year={today.year - 1}"]
-        for _xuid, gamertag in db.active_players():
-            paths += [f"/player/{quote(gamertag)}", f"/wrapped/{quote(gamertag)}"]
-        paths += _night_paths(calendar_page.calendar_data({"month": m})[0] for m in (this, prev))
+        paths = [p for p in FRONT if full or p not in DAILY] + [f"/calendar?month={this}"]
+        if full:
+            paths += [f"/calendar?month={prev}", f"/calendar?year={today.year}",
+                      f"/calendar?year={today.year - 1}"]
+        nights = _night_paths(calendar_page.calendar_data({"month": m})[0] for m in (this, prev))
+        if not full and not gallery:
+            nights = nights[:RECENT_NIGHTS]
+        for _xuid, gamertag in db.active_players() if full else db.recent_group_players(RECENT_NIGHTS):
+            paths.append(f"/player/{quote(gamertag)}")
+            if full:
+                paths.append(f"/wrapped/{quote(gamertag)}")
+        paths += nights
         done = 0
         for path in paths:
             try:
@@ -331,7 +346,7 @@ def make(client_get, pause=0.2):
         with _lock:
             _state.update(made=time.time(), version=version, build=build())
         _save()
-        _log(f"still: {done} of {len(paths)} pages and {images} new pictures copied in "
+        _log(f"still: {'full' if full else 'light'} renewal, {done} of {len(paths)} pages and {images} new pictures copied in "
              f"{time.time() - started:.0f} s")
         return done
     except Exception as e:

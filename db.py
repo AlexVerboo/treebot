@@ -2522,6 +2522,16 @@ def active_players():
                             "ORDER BY lower(gamertag)").fetchall()
 
 
+def recent_group_players(nights=3):
+    """[(xuid, gamertag)] of the active members who played any of the last group nights."""
+    with connection() as conn:
+        return conn.execute(
+            "SELECT DISTINCT p.xuid, p.gamertag FROM night_attendance a "
+            "JOIN players p ON p.xuid = a.xuid WHERE p.active AND a.night_date IN ("
+            "SELECT night_date FROM game_nights WHERE games > 0 ORDER BY night_date DESC LIMIT %s) "
+            "ORDER BY p.gamertag", (int(nights),)).fetchall()
+
+
 # ==============================
 # Photos and videos seen in the chat (migration 017), for upload! sent as a reply
 # ==============================

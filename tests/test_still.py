@@ -40,6 +40,7 @@ def site(monkeypatch):
     import sitecache
     monkeypatch.setattr(sitecache, "data_version", lambda: 1)
     monkeypatch.setattr(bot.db, "active_players", lambda: [(1, "Hidan MX")])
+    monkeypatch.setattr(bot.db, "recent_group_players", lambda nights=3: [(1, "Hidan MX")])
     monkeypatch.setattr(calendar_page, "calendar_data", lambda args: (
         {"days": [{"date": f"{args['month']}-{d:02d}", "games": 3} for d in range(1, 6)]
          + [{"date": f"{args['month']}-07", "games": 0, "mcc": 2}]}, 200))
@@ -98,7 +99,11 @@ def test_nothing_is_copied_when_nothing_changed(store, site, monkeypatch):
     assert len(seen) > n and not any("/img/" in p for p in seen[n:])  # pictures only once
     n = len(seen)
     monkeypatch.setattr(sitecache, "data_version", lambda: 2)
-    still.ask(); assert still.make(fake_get(seen), pause=0) > 20
+    still.ask(); assert 0 < still.make(fake_get(seen), pause=0) < n
+    light = seen[n:]
+    assert "/" in light and "/player/Hidan%20MX" in light and not any("/img/" in p for p in light)
+    assert not {"/maps", "/roots", "/wrapped", "/wrapped/Hidan%20MX"} & set(light)
+    assert sum(p.startswith(still.NIGHTS) for p in light) == still.RECENT_NIGHTS
 
 
 def test_gallery_edits_forget_older_nights(store, site, monkeypatch):
@@ -236,3 +241,20 @@ def test_publish_needs_a_fresh_signature(opened, monkeypatch):
     assert not publish.verify(now, False, "ñ") and not publish.verify("²", False, "x")
     monkeypatch.delenv("DISCORD_ALERT_WEBHOOK")
     assert not publish.verify(now, False, publish.sign(now))
+
+
+@pytest.mark.parametrize("path", ["/robots.txt", "/faq", "/privacy", "/m/img/none.webp", "/health"])
+def test_light_pages_never_check_the_database(closed, monkeypatch, path):
+    """A crawler reading robots.txt woke the database up (1 Jan 2027)."""
+    asked = []
+    monkeypatch.setattr(bot.sitecache, "run_check", lambda: asked.append(path))
+    bot.sitecache.reset()
+    closed.get(path)
+    bot._side_executor.submit(lambda: None).result()
+    assert asked == []
+
+
+def test_recent_group_players(database):
+    from test_clips import _store_night
+    _store_night()
+    assert [gt for _x, gt in database.recent_group_players()] == ["Dark Samurai112", "Hidan MX"]

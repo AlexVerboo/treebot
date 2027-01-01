@@ -2,6 +2,10 @@
 
 ## 2.0.0 (in development)
 
+### Lighter still: fit Neon's Free plan (1 Jan 2027)
+- **Fix**: robots.txt, gallery pictures, /faq and the other light pages started the "did the data change?" check, which woke the database up. They no longer do.
+- **Light renewals** (`still.py`): after a job or an upload only what a new night changes is renewed (front pages, this month, the last 3 nights and the Trees who played them). Maps & Modes, Roots, Blacklist, Halo 5, MCC, Wrapped, the year calendars and the other Trees' pages are renewed once a day, after closing, and after a deploy.
+
 ### Site opening hours and robots.txt: let Neon sleep (1 Jan 2027)
 - Why: measured on 25-31 Dec, the database was awake almost all day (~5.2 CU-hours and ~0.34 GB a day, or ~161 CU-hours and ~10 GB a month; the Free plan allows 100 and 5). Any page visit wakes it, and the site had no robots.txt.
 - **Opening hours** (`site_hours.py`): 6 pm - 3 am Mexico City (`SITE_HOURS=18-03`, `off` = always open). Outside them, pages show a **saved copy** (`still.py`) with a strip that says when it was made and a "Wake the site" button that opens the live site to that browser for an hour.
