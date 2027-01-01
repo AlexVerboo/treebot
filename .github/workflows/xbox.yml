@@ -55,6 +55,12 @@ jobs:
       - run: python migrate.py
       - name: Xbox clips
         run: python xbox_clips.py ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
+      - name: Renew the site's saved copies (never stops the run)
+        if: success()
+        run: python publish.py || true
+        env:
+          DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
       - name: Alert on failure
         if: failure()
         env:

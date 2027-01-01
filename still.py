@@ -1,23 +1,33 @@
 """
-Still copies: what the site shows outside its opening hours (site_hours.py), without the database.
+Saved copies of the pages: visitors read these, not the database.
 
-Every page template carries its data inside the HTML, so a saved page works on its own. Once the
-site closes, the first uptime ping makes the copies (the database is still awake from the 02:47
-ingestion): the front pages, every Tree's page and Wrapped, the calendar (this month, last month
-and the year) and those two months' nights. Older nights opened while the site is open are kept
-too (note()). Pages that fail keep their previous copy.
+Every page template carries its data inside the HTML, so a saved page works on its own. The data
+only changes when a job or an upload writes it, so the copies are renewed then ("publish on
+write") and page visits cost the database nothing:
+  - every GitHub job that writes ends with publish.py, which asks for new copies (POST /publish);
+  - uploads and edits made through the bot or /manage ask for them too (ask());
+  - once a day, right after the site closes (site_hours.py), and after a deploy.
+If nothing changed since the last time, one tiny query says so and the copies stay.
+
+Copied: the front pages, every Tree's page and Wrapped, the calendar (this month, last month, this
+year and last year) and those two months' nights. Older nights are kept when somebody opens them
+(note()). Pages that fail keep their previous copy.
+
+Live, with the database: pages with no copy, search and calendar filters, anyone logged in to
+/manage, and whoever pressed "Wake the site". Outside opening hours those need the button.
 
 Copies live in memory (compressed) and, when R2 is configured, in one private object
 (still/pages.json.gz) so they survive a restart or a deploy. The pictures they use that are stored
 in Neon (maps, Halo 5) are copied to R2 once.
 
-A page with no copy, or a search or a filter, still needs "Wake the site".
+CDN: copies go out with EDGE_CACHE, so Cloudflare may keep them (docs/cdn.md).
 """
 
 import base64
 import datetime as dt
 import gzip
 import json
+import os
 import re
 import threading
 import time
@@ -31,7 +41,11 @@ KEY = "still/pages.json.gz"
 IMG_PREFIX = "still/img/"
 MAX_BYTES = 16 * 1024 * 1024       # compressed pages kept in memory
 RETRY_AFTER = 1800                 # seconds before trying again after a failure
-RECENT_NIGHTS = 3                  # these are copied again every day; older nights do not change
+ASK_WAIT = 90                      # seconds after the last write, so several edits make one copy
+MAX_AGE = 30 * 3600                # while open, an older copy means something is broken: go live
+MAX_AGE_NIGHT = 7 * 24 * 3600      # the same for a night
+# Browsers always ask; Cloudflare keeps a copy 10 minutes and may show it while it gets a new one
+EDGE_CACHE = "public, max-age=0, s-maxage=600, stale-while-revalidate=3600"
 
 FRONT = ("/", "/members", "/calendar", "/most-wanted", "/blacklist", "/wingmen", "/roots",
          "/shenanigans", "/media", "/halo5", "/mcc", "/maps", "/modes", "/records", "/roles",
@@ -42,12 +56,19 @@ IGNORED_ARGS = ("source", "fbclid", "gclid")     # they do not change the page
 
 _pages = {}          # key -> {"at": epoch, "gz": bytes}, oldest first
 _images = {}         # path -> {"key": R2 key, "v": the address it was copied from}
-_state = {"made": 0.0, "loaded": False, "tried": 0.0, "running": False}
+_START = {"made": 0.0, "loaded": False, "tried": 0.0, "running": False, "asked": 0.0,
+          "force": False, "gallery": False, "version": None, "build": ""}
+_state = dict(_START)
 _lock = threading.RLock()
 
 
 def _log(msg):
     print(msg, flush=True)
+
+
+def build():
+    """The deployed version: new templates need new copies."""
+    return (os.getenv("RENDER_GIT_COMMIT") or "").strip()
 
 
 def page_key(path, query=""):
@@ -69,10 +90,20 @@ def _keep(key, html, at=None):
 
 
 def note(path, query, html):
-    """A night page opened while the site is open: keep it (once; recent ones are renewed daily)."""
+    """An older night somebody opened: keep it for the next visitor."""
     key = page_key(path, query)
-    if path.startswith(NIGHTS) and "?" not in key and key not in _pages:
+    if path.startswith(NIGHTS) and "?" not in key:
         _keep(key, html)
+
+
+def ask(force=False, gallery=False):
+    """Something was written: renew the copies soon. force: even if the database did not change
+    (the Google Sheet did). gallery: a clip of any night may have changed, so older nights are
+    forgotten (they are kept again when somebody opens them)."""
+    with _lock:
+        _state["asked"] = time.time()
+        _state["force"] = _state["force"] or bool(force)
+        _state["gallery"] = _state["gallery"] or bool(gallery)
 
 
 # ==============================
@@ -103,7 +134,9 @@ def _load():
                 _pages.setdefault(key, {"at": p["at"], "gz": base64.b64decode(p["gz"])})
             for path, img in saved.get("images", {}).items():
                 _images.setdefault(path, img)
-            _state["made"] = max(_state["made"], saved["made"])
+            if saved["made"] > _state["made"]:
+                _state.update(made=saved["made"], version=saved.get("version"),
+                              build=saved.get("build") or "")
         except Exception as e:
             _log(f"still: the saved copies cannot be read: {e!r}")
 
@@ -112,7 +145,8 @@ def _save():
     if not r2.configured():
         return
     with _lock:
-        body = {"made": _state["made"], "images": dict(_images),
+        body = {"made": _state["made"], "version": _state["version"], "build": _state["build"],
+                "images": dict(_images),
                 "pages": {k: {"at": p["at"], "gz": base64.b64encode(p["gz"]).decode()}
                           for k, p in _pages.items()}}
     r2.put(KEY, gzip.compress(json.dumps(body).encode(), 1), "application/gzip")
@@ -137,13 +171,19 @@ def _when(epoch):
     return f"{at:%b} {at.day}, {at.hour % 12 or 12}:{at:%M} {'am' if at.hour < 12 else 'pm'}"
 
 
-def page(path, query, target):
-    """The saved HTML with the "Saved copy" strip, or None. Never touches the database."""
+def page(path, query, target, is_open=False, now=None):
+    """The saved HTML, or None. While the site is closed it says it is a saved copy and offers
+    "Wake the site"; while open, only recent copies count. Never touches the database."""
     _load()
     with _lock:
         saved = _pages.get(page_key(path, query))
     if not saved:
         return None
+    if is_open:
+        age = (now or time.time()) - saved["at"]
+        if age > (MAX_AGE_NIGHT if path.startswith(NIGHTS) else MAX_AGE):
+            return None
+        return gzip.decompress(saved["gz"]).decode()
     from markupsafe import escape
     html = gzip.decompress(saved["gz"]).decode()
     strip = STRIP % (_when(saved["at"]), escape(target))
@@ -180,15 +220,22 @@ def last_closing(now=None):
 
 
 def due(now=None):
-    """Is it time to make the copies? Marks them as started, so only one runs."""
-    closed_at = last_closing(now) if db.enabled() else None
-    if closed_at is None or _state["made"] >= closed_at:
+    """Is it time to renew the copies? Marks them as started, so only one runs."""
+    if not db.enabled() or site_hours.hours() is None:
         return False
     with _lock:
-        if _state["running"] or time.time() - _state["tried"] < RETRY_AFTER:
+        if _state["running"]:
             return False
-        _state.update(running=True, tried=time.time())
-    return True
+        if _state["asked"]:
+            ready = time.time() - _state["asked"] >= ASK_WAIT
+        else:
+            closed_at = last_closing(now)
+            daily = closed_at is not None and _state["made"] < closed_at
+            ready = (daily or _state["build"] != build()) and \
+                time.time() - _state["tried"] >= RETRY_AFTER
+        if ready:
+            _state.update(running=True, tried=time.time())
+        return ready
 
 
 def _night_paths(months):
@@ -241,13 +288,24 @@ def make(client_get, pause=0.2):
     import calendar_page
     import sitecache
     started = time.time()
+    with _lock:
+        asked, force, gallery = _state["asked"], _state["force"], _state["gallery"]
+        _state.update(asked=0.0, force=False, gallery=False)
     try:
         _load()
         closed_at = last_closing()
-        if closed_at is not None and _state["made"] >= closed_at:
-            return 0                              # a restart: today's copies were in R2
-        sitecache.data_version()                  # the database answers, or nothing is replaced
+        daily = closed_at is not None and _state["made"] < closed_at
+        same_build = _state["build"] == build()
+        if not (daily or asked) and same_build and _state["made"]:
+            return 0                              # a restart: the copies in R2 are current
+        version = sitecache.data_version()        # the database answers, or nothing is replaced
+        if version == _state["version"] and same_build and not (daily or force):
+            return 0
         sitecache.clear_all()
+        if gallery or not same_build:
+            with _lock:                           # older nights: kept again when somebody opens them
+                for key in [k for k in _pages if k.startswith(NIGHTS)]:
+                    del _pages[key]
         today = dt.datetime.now(site_hours.CDMX).date()
         this = f"{today:%Y-%m}"
         prev = f"{today.replace(day=1) - dt.timedelta(days=1):%Y-%m}"
@@ -255,9 +313,7 @@ def make(client_get, pause=0.2):
                                f"/calendar?year={today.year}", f"/calendar?year={today.year - 1}"]
         for _xuid, gamertag in db.active_players():
             paths += [f"/player/{quote(gamertag)}", f"/wrapped/{quote(gamertag)}"]
-        nights = _night_paths(calendar_page.calendar_data({"month": m})[0] for m in (this, prev))
-        paths += [p for i, p in enumerate(nights)
-                  if i < RECENT_NIGHTS or page_key(p) not in _pages]
+        paths += _night_paths(calendar_page.calendar_data({"month": m})[0] for m in (this, prev))
         done = 0
         for path in paths:
             try:
@@ -273,7 +329,7 @@ def make(client_get, pause=0.2):
             time.sleep(pause)
         images = _copy_images(client_get)
         with _lock:
-            _state["made"] = time.time()
+            _state.update(made=time.time(), version=version, build=build())
         _save()
         _log(f"still: {done} of {len(paths)} pages and {images} new pictures copied in "
              f"{time.time() - started:.0f} s")
@@ -292,4 +348,4 @@ def reset():
         _pages.clear()
         _images.clear()
         _state.clear()
-        _state.update(made=0.0, loaded=False, tried=0.0, running=False)
+        _state.update(_START)

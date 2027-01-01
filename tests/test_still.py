@@ -86,19 +86,50 @@ def test_no_copy_shows_the_asleep_page_and_search_says_so(closed):
     assert closed.get("/maps/img/x.webp").status_code == 404
 
 
-def test_old_nights_are_copied_once(store, site, monkeypatch):
+def test_nothing_is_copied_when_nothing_changed(store, site, monkeypatch):
+    import sitecache
     monkeypatch.setattr(still, "last_closing", lambda now=None: None)
-    first, second = [], []
-    still.make(fake_get(first), pause=0)
-    still.make(fake_get(second), pause=0)
-    nights = lambda seen: [p for p in seen if p.startswith(("/night/", "/mcc/night/"))]
-    assert len(nights(first)) == 12 and len(nights(second)) == still.RECENT_NIGHTS
-    assert not any("/img/" in p for p in second)
+    seen = []
+    still.ask(); still.make(fake_get(seen), pause=0)
+    n = len(seen)
+    assert n > 20
+    still.ask(); assert still.make(fake_get(seen), pause=0) == 0 and len(seen) == n
+    still.ask(force=True); still.make(fake_get(seen), pause=0)      # the Sheet changed
+    assert len(seen) > n and not any("/img/" in p for p in seen[n:])  # pictures only once
+    n = len(seen)
+    monkeypatch.setattr(sitecache, "data_version", lambda: 2)
+    still.ask(); assert still.make(fake_get(seen), pause=0) > 20
+
+
+def test_gallery_edits_forget_older_nights(store, site, monkeypatch):
+    import sitecache
+    monkeypatch.setattr(still, "last_closing", lambda now=None: None)
+    still.note("/night/2022-01-01", "", b"<body>old")
+    still.ask(); still.make(fake_get([]), pause=0)
+    assert "/night/2022-01-01" in still._pages
+    monkeypatch.setattr(sitecache, "data_version", lambda: 2)
+    still.ask(gallery=True); still.make(fake_get([]), pause=0)
+    assert "/night/2022-01-01" not in still._pages
+
+
+def test_restart_does_not_copy_again_but_a_deploy_does(store, site, monkeypatch):
+    monkeypatch.setattr(still, "last_closing", lambda now=None: None)
+    monkeypatch.setattr(still.db, "enabled", lambda: True)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "aaa")
+    assert still.due(); still.make(fake_get([]), pause=0)
+    still.reset()
+    seen = []
+    assert still.due() and still.make(fake_get(seen), pause=0) == 0 and seen == []
+    assert not still.due()
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "bbb")
+    still._state["tried"] = 0.0
+    assert still.due() and still.make(fake_get(seen), pause=0) > 20
 
 
 def test_failures_keep_the_previous_copy(store, site, monkeypatch):
     monkeypatch.setattr(still, "last_closing", lambda now=None: None)
     still.make(fake_get([]), pause=0)
+    still.ask(force=True)
     still.make(lambda path: (503, b"<body>broken", "text/html"), pause=0)
     assert " v1 " in still.page("/", "", "/")
     import sitecache
@@ -115,7 +146,11 @@ def test_due_once_per_closing(store, monkeypatch):
     assert not still.due(night)
     assert still.due(night + dt.timedelta(days=1))
     still._state.update(running=False, tried=0.0, made=0.0)
-    assert not still.due(night.replace(hour=20))             # open
+    assert not still.due(night.replace(hour=20))             # open, nothing asked
+    still.ask()
+    assert not still.due(night.replace(hour=20))             # waits for more edits
+    still._state["asked"] -= still.ASK_WAIT
+    assert still.due(night.replace(hour=20))
 
 
 def test_memory_limit_drops_old_nights_only(store, monkeypatch):
@@ -150,3 +185,54 @@ def test_real_pages_through_the_whole_path(database, store, monkeypatch):
     r = bot.app.test_client().get("/")
     assert r.status_code == 200 and b"Saved copy" in r.data
     assert b"Saved copy" not in gzip.decompress(still._pages["/"]["gz"])
+
+
+@pytest.fixture
+def opened(closed, monkeypatch):
+    """The same site, open."""
+    monkeypatch.setattr(bot.site_hours, "is_open", lambda now=None: True)
+    monkeypatch.setattr(bot.sitecache, "run_check", lambda: pytest.fail("checked the database"))
+    return closed
+
+
+def test_open_site_answers_with_the_copy_and_no_strip(opened):
+    still._keep("/", b"<body>home v1")
+    r = opened.get("/?source=app")
+    assert r.data == b"<body>home v1" and r.headers["Cache-Control"] == still.EDGE_CACHE
+    assert "Cookie" not in r.headers.get("Vary", "") and "Set-Cookie" not in r.headers
+
+
+def test_open_site_goes_live_for_old_copies_and_awake_visitors(opened, monkeypatch):
+    monkeypatch.setattr(bot.sitecache, "due", lambda path, now=None: False)
+    monkeypatch.setattr(bot.home_page, "home_data", lambda: {})
+    monkeypatch.setattr(bot, "render_template", lambda *a, **k: "LIVE")
+    still._keep("/", b"<body>copy", at=1.0)
+    r = opened.get("/")
+    assert r.data == b"LIVE" and "s-maxage" not in r.headers.get("Cache-Control", "")
+    still._keep("/", b"<body>copy")
+    assert opened.get("/").data == b"<body>copy"
+    opened.set_cookie(site_hours.COOKIE, "1")
+    assert opened.get("/").data == b"LIVE"
+
+
+def test_publish_needs_a_fresh_signature(opened, monkeypatch):
+    import publish
+    import time
+    monkeypatch.setenv("DISCORD_ALERT_WEBHOOK", "https://discord.test/secret")
+    assert opened.post("/publish").status_code == 403
+    sent = {}
+
+    class Http:
+        @staticmethod
+        def post(url, timeout=None, headers=None):
+            sent.update(headers, url=url)
+            return opened.post("/publish", headers=headers)
+    publish.main(["--force"], http=Http)
+    assert sent["url"].endswith("/publish") and still._state["asked"] and still._state["force"]
+    old = str(int(time.time()) - 1000)
+    assert not publish.verify(old, False, publish.sign(old))
+    now = str(int(time.time()))
+    assert not publish.verify(now, True, publish.sign(now, False))     # force is signed too
+    assert not publish.verify(now, False, "ñ") and not publish.verify("²", False, "x")
+    monkeypatch.delenv("DISCORD_ALERT_WEBHOOK")
+    assert not publish.verify(now, False, publish.sign(now))

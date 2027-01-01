@@ -48,6 +48,7 @@ import soundboard
 import faq
 import howto
 import portal
+import publish
 import r2
 import uploads
 import xbox_clips
@@ -398,7 +399,8 @@ def site_data():
 def home():
     """Home page: last night, this month, Most Wanted top 3 and the Trees (home.py)."""
     return render_template("home.html", data_json=_json_for_page(home_page.home_data()),
-                           wrapped_open=wrapped.revealed(), wrapped_year=wrapped.year())
+                           wrapped_open=wrapped.revealed(), wrapped_year=wrapped.year(),
+                           wrapped_archived=wrapped.archived())
 
 
 @app.route("/manifest.webmanifest", methods=['GET'])
@@ -1123,17 +1125,40 @@ def _daily_job_check():
         _side_executor.submit(still.make, _still_get)
     if _asleep():
         return _asleep_answer()       # outside opening hours: no query, Neon keeps sleeping
+    copy = _open_copy()
+    if copy is not None:
+        return copy                   # the saved copy is up to date: no query either
     if request.method != "POST" and sitecache.due(request.path):
         # page caches last hours; one tiny query tells whether the data changed (sitecache.py)
         _side_executor.submit(sitecache.run_check)
 
 
+def _wants_live():
+    """Logged in to /manage, or pressed "Wake the site"."""
+    if request.cookies.get(site_hours.COOKIE):
+        return True
+    # only look at the session when there is one: reading it adds "Vary: Cookie", bad for the CDN
+    return portal.configured() and app.config["SESSION_COOKIE_NAME"] in request.cookies \
+        and bool(session.get("xuid"))
+
+
 def _asleep():
-    if not db.enabled():
-        return False
-    logged_in = portal.configured() and bool(session.get("xuid"))
-    return site_hours.asleep(request.method, request.path,
-                             bool(request.cookies.get(site_hours.COOKIE)), logged_in)
+    return db.enabled() and site_hours.asleep(request.method, request.path,
+                                              request.cookies.get(site_hours.COOKIE), _wants_live())
+
+
+def _copy_response(html):
+    return Response(html, mimetype="text/html", headers={"Cache-Control": still.EDGE_CACHE})
+
+
+def _open_copy():
+    """While the site is open: the saved copy for visitors, or None to build the page live."""
+    if request.method not in ("GET", "HEAD") or not db.enabled() or site_hours.hours() is None \
+            or request.path in site_hours.OPEN_PATHS \
+            or request.path.startswith(site_hours.OPEN_PREFIXES) or _wants_live():
+        return None
+    html = still.page(request.path, request.query_string.decode(errors="replace"), "", is_open=True)
+    return None if html is None else _copy_response(html)
 
 
 def _asleep_answer():
@@ -1152,7 +1177,7 @@ def _asleep_answer():
     target = request.full_path if query else path
     html = still.page(path, query, target)
     if html is not None:
-        return Response(html, mimetype="text/html", headers={"Cache-Control": "no-store"})
+        return _copy_response(html)
     return render_template("asleep.html", hours=site_hours.label(), next=target), 503, headers
 
 
@@ -1168,9 +1193,24 @@ def _note_night(response):
     """Night pages opened while the site is open are kept for the hours it sleeps."""
     if request.method == "GET" and response.status_code == 200 and site_hours.hours() \
             and request.path.startswith(still.NIGHTS) and response.mimetype == "text/html" \
-            and not request.environ.get("treebot.still") and not _asleep():
+            and not request.environ.get("treebot.still") and not _wants_live() \
+            and "s-maxage" not in response.headers.get("Cache-Control", ""):
         still.note(request.path, request.query_string.decode(errors="replace"), response.get_data())
+    if request.method == "POST" and response.status_code < 300 and \
+            request.path.startswith("/api/manage/") and "/suggest" not in request.path:
+        still.ask(gallery=True)       # the gallery changed: new copies soon
     return response
+
+
+@app.route("/publish", methods=["POST"])
+def publish_copies():
+    """The GitHub jobs call this after writing to the database (publish.py)."""
+    force = request.headers.get("X-Publish-Force") == "1"
+    if not publish.verify(request.headers.get("X-Publish-Time", ""), force,
+                          request.headers.get("X-Publish-Signature", "")):
+        return "forbidden", 403
+    still.ask(force)
+    return "ok", 202
 
 
 @app.route("/wake", methods=["POST"])
@@ -1317,6 +1357,7 @@ def handle_message(data):
     if not (name == "GroupMe" or data.get("system")):
         if portal.handle_login(data, send_message) or uploads.handle(data, send_message) \
                 or xbox_clips.handle(data, send_message):
+            still.ask(gallery=True)   # an upload may have changed a page
             return
 
     # Mensaje del sistema de GroupMe cuando alguien cambia su nombre

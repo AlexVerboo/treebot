@@ -28,7 +28,8 @@ import db
 
 # Tables written by the site itself on normal browsing (logins, logs): their writes must not
 # clear the caches.
-IGNORED_TABLES = ("portal_logins", "media_log", "coach_cache", "history_queue", "history_scan")
+IGNORED_TABLES = ("portal_logins", "media_log", "coach_cache", "history_queue", "history_scan",
+                  "h5_scan", "ingest_runs", "job_health", "groupme_media", "schema_migrations")
 
 # (module name, name of its TTL constant, name of its clear function)
 MODULES = (

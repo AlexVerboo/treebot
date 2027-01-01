@@ -49,6 +49,12 @@ jobs:
       - run: python migrate.py
       - name: Upload confirmed videos
         run: python yt_upload.py ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: Renew the site's saved copies (never stops the run)
+        if: success()
+        run: python publish.py || true
+        env:
+          DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
       - name: Alert on failure
         if: failure()
         env:

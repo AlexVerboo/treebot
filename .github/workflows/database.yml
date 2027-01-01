@@ -274,6 +274,12 @@ jobs:
           GGS_MIN_PLAYERS: ${{ vars.GGS_MIN_PLAYERS || '' }}
           AWARDS_MIN_GAMES: ${{ vars.AWARDS_MIN_GAMES || '' }}
           AWARDS_DUO_MIN_GAMES: ${{ vars.AWARDS_DUO_MIN_GAMES || '' }}
+      - name: Renew the site's saved copies (never stops the run)
+        if: success() && inputs.target == 'production'
+        run: python publish.py || true
+        env:
+          DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
       - name: Alert on failure
         if: failure() && inputs.target == 'production'
         env:
