@@ -4,7 +4,9 @@
 
 ### Site opening hours and robots.txt: let Neon sleep (1 Jan 2027)
 - Why: measured on 25-31 Dec, the database was awake almost all day (~5.2 CU-hours and ~0.34 GB a day, or ~161 CU-hours and ~10 GB a month; the Free plan allows 100 and 5). Any page visit wakes it, and the site had no robots.txt.
-- **Opening hours** (`site_hours.py`): 6 pm - 3 am Mexico City (`SITE_HOURS=18-03`, `off` = always open). Outside them, pages that read the database show "The Trees are asleep" (503) with a "Wake the site" button that opens the site to that browser for an hour. GroupMe commands, the scheduled jobs, /health, the gallery manager, /status and logged-in Trees work at any time.
+- **Opening hours** (`site_hours.py`): 6 pm - 3 am Mexico City (`SITE_HOURS=18-03`, `off` = always open). Outside them, pages show a **saved copy** (`still.py`) with a strip that says when it was made and a "Wake the site" button that opens the live site to that browser for an hour.
+- **Saved copies**: made once a day right after closing: front pages, every Tree's page and Wrapped, the calendar (this month, last month, this year and last year) and those months' nights, plus older nights opened while the site was open. Kept in memory and in the private R2 bucket (`still/`), so they survive a restart. Search, calendar filters and pages with no copy need the button ("The Trees are asleep").
+- GroupMe commands, the scheduled jobs, /health, the gallery manager, /status and logged-in Trees work at any time.
 - **robots.txt**: crawlers stay out of nights, players, the calendar, the gallery and the API.
 - The "did the data change?" check runs every 15 minutes at most (was 5), so new data can take up to 15 minutes to show.
 - **Ingest matches**: the 22:47 cron, which GitHub starts hours late, is skipped when the 02:47 run already happened.

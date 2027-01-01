@@ -40,6 +40,7 @@ import search
 import shenanigans
 import site_hours
 import sitecache
+import still
 import status as status_page
 import wrapped
 import snakemagic
@@ -1115,7 +1116,11 @@ def health():
 def _daily_job_check():
     """On every request (the uptime monitor pings every 5 min), check in the
     background whether today's records job or the night ingestion still has to be started."""
+    if request.environ.get("treebot.still"):
+        return None                   # still.py is copying this page
     _side_executor.submit(scheduler.maybe_run_all)
+    if still.due():
+        _side_executor.submit(still.make, _still_get)
     if _asleep():
         return _asleep_answer()       # outside opening hours: no query, Neon keeps sleeping
     if request.method != "POST" and sitecache.due(request.path):
@@ -1132,11 +1137,40 @@ def _asleep():
 
 
 def _asleep_answer():
+    """Outside opening hours: the saved copy of the page (still.py), or the "asleep" page."""
     headers = {"Retry-After": str(site_hours.seconds_to_open()), "Cache-Control": "no-store"}
-    if request.path.startswith("/api/"):
-        return jsonify({"error": "asleep", "open": site_hours.label()}), 503, headers
-    target = request.full_path if request.query_string else request.path
+    path = request.path
+    if path.startswith("/api/"):
+        return jsonify({"error": "Saved copy: wake the site to use this.", "asleep": True,
+                        "open": site_hours.label()}), 503, headers
+    if path.startswith(("/maps/img/", "/halo5/img/")):
+        got = still.image(path)
+        if got is None:
+            return "", 404, {"Cache-Control": "no-store"}
+        return Response(got[0], mimetype=got[1], headers={"Cache-Control": "public, max-age=604800"})
+    query = request.query_string.decode(errors="replace")
+    target = request.full_path if query else path
+    html = still.page(path, query, target)
+    if html is not None:
+        return Response(html, mimetype="text/html", headers={"Cache-Control": "no-store"})
     return render_template("asleep.html", hours=site_hours.label(), next=target), 503, headers
+
+
+def _still_get(path):
+    """A page of this site as a visitor who is not logged in sees it (for still.py)."""
+    with app.test_client(use_cookies=False) as client:
+        r = client.get(path, environ_overrides={"treebot.still": True})
+        return r.status_code, r.get_data(), r.content_type or ""
+
+
+@app.after_request
+def _note_night(response):
+    """Night pages opened while the site is open are kept for the hours it sleeps."""
+    if request.method == "GET" and response.status_code == 200 and site_hours.hours() \
+            and request.path.startswith(still.NIGHTS) and response.mimetype == "text/html" \
+            and not request.environ.get("treebot.still") and not _asleep():
+        still.note(request.path, request.query_string.decode(errors="replace"), response.get_data())
+    return response
 
 
 @app.route("/wake", methods=["POST"])

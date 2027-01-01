@@ -9,8 +9,8 @@ players, wakes it again. In late December 2026 it was awake practically all day 
 How:
   - Open: SITE_HOURS in Mexico City time, default 18-03 (the group plays ~8 pm - 2 am). The site
     works as always.
-  - Closed: a visit to a database page gets a light "the Trees are asleep" page (503) with a
-    "Wake the site" button. The button leaves a cookie for WAKE_MINUTES (60), and that browser
+  - Closed: a visit to a database page gets its saved copy (still.py), or a light "the Trees are
+    asleep" page (503) when there is none. Both have a "Wake the site" button. The button leaves a cookie for WAKE_MINUTES (60), and that browser
     uses the site normally. Crawlers do not press buttons.
   - Never closed: GroupMe commands (POST /), /health, static files, gallery images in R2, the
     gallery manager and /status (they need a login), pages that do not read the database, and
@@ -31,7 +31,8 @@ WAKE_MINUTES = 60
 
 OPEN_PATHS = {"/health", "/favicon.ico", "/robots.txt", "/manifest.webmanifest", "/sw.js",
               "/privacy", "/terms", "/faq", "/howto", "/soundboard", "/api/soundboard",
-              "/manage", "/api/manage", "/status", "/api/status", "/wake"}
+              "/manage", "/api/manage", "/status", "/api/status", "/wake",
+              "/clips"}
 OPEN_PREFIXES = ("/static/", "/m/", "/howto/", "/manage/", "/api/manage/")
 
 # Old nights and players are thousands of pages: crawlers stay on the front pages.

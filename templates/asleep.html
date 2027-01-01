@@ -24,12 +24,12 @@ button:focus-visible { outline: 3px solid #f0b94a; outline-offset: 3px; }
 <main>
   <img src="{{ logo_url }}" alt="">
   <h1>The Trees are asleep</h1>
-  <p>The site is open around game time: {{ hours }}, Mexico City time.</p>
+  <p>There is no saved copy of this page. The live site is open around game time: {{ hours }}, Mexico City time.</p>
   <form method="post" action="/wake">
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit">Wake the site</button>
   </form>
-  <p>It stays awake for you for an hour.</p>
+  <p>It stays awake for you for an hour. <a href="/" style="color:#5fd08a">Home page</a></p>
 </main>
 </body>
 </html>

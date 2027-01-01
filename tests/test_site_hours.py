@@ -20,8 +20,11 @@ def closed(monkeypatch):
     monkeypatch.setattr(bot.sitecache, "run_check", lambda: ran.append("check"))
     monkeypatch.setattr(bot.scheduler, "maybe_run_all", lambda: None)
     monkeypatch.setenv("SITE_HOURS", "18-03")
+    monkeypatch.setattr(bot.still, "due", lambda now=None: False)
     bot.sitecache.reset()
+    bot.still.reset()
     yield ran
+    bot.still.reset()
     bot.sitecache.reset()
 
 
@@ -54,7 +57,7 @@ def test_closed_pages_do_not_touch_the_database(closed, path):
 
 def test_closed_api_answers_json(closed):
     r = bot.app.test_client().get("/api/home")
-    assert r.status_code == 503 and r.get_json()["error"] == "asleep"
+    assert r.status_code == 503 and r.get_json()["asleep"] is True
 
 
 @pytest.mark.parametrize("path", ["/health", "/robots.txt", "/faq", "/privacy", "/static/logo.png"])

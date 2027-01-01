@@ -104,7 +104,7 @@ Version 2.0 is in progress; see [CHANGELOG.md](CHANGELOG.md). What keeps the sys
 - **Ingestion** ([`ingest.py`](ingest.py)): reads each member's match history, asks the database which (match, member) rows exist, and only requests the missing matches from Halo. Runs in the daily job, at 22:47, 02:47 and 06:00 Mexico City, and on every `ggs`. Each run then recomputes the game nights it touched.
 - **Adding members:** run **Add member** as always; it also backfills their history. Anyone who appears in the members sheet for the first time (or comes back) also gets `INGEST_NEW_MEMBER_DAYS` (30) of history on the next ingestion. People removed from the sheet are marked `active = false` and keep their history.
 - **First setup in production:** Actions → **Database** → `migrate` (production), then `import-sheets` (copies "XUIDs" and "Player Stats"), then `backfill` with the number of days to load.
-- **Opening hours:** 6 pm - 3 am Mexico City (`SITE_HOURS`, `off` = always open). Outside them, database pages show a "Wake the site" button, so Neon can sleep; the bot and the jobs are not affected.
+- **Opening hours:** 6 pm - 3 am Mexico City (`SITE_HOURS`, `off` = always open). Outside them, pages show a saved copy (`still.py`) with a "Wake the site" button, so Neon can sleep; the bot and the jobs are not affected.
 - **If the database is down:** records, stats and roles keep working from Sheets; `ggs` falls back to asking Halo directly; snapshots are skipped; an alert goes to `#bot-alerts`. `GET /health?deep=1` shows `database` and the last ingestion.
 
 ### Night awards and player pages (v2.0)
@@ -249,7 +249,7 @@ La versión 2.0 está en desarrollo; ver [CHANGELOG.md](CHANGELOG.md). Lo que ma
 - **Ingesta** ([`ingest.py`](ingest.py)): lee el historial de cada miembro, pregunta a la DB qué filas (partida, miembro) ya existen y solo pide a Halo las partidas que faltan. Corre en el job diario, a las 22:47, 02:47 y 06:00 de CDMX y en cada `ggs`. Después de cada corrida se recalculan las noches que tocó.
 - **Agregar miembros:** corre **Add member** como siempre; también guarda su historial. Quien aparece por primera vez en la hoja de miembros (o regresa) recibe `INGEST_NEW_MEMBER_DAYS` (30) días de historial en la siguiente ingesta. A quien se quita de la hoja se le marca `active = false` y conserva su historial.
 - **Primera puesta en producción:** Actions → **Database** → `migrate` (production), luego `import-sheets` (copia "XUIDs" y "Player Stats") y luego `backfill` con los días a cargar.
-- **Horario del sitio:** 6 pm - 3 am, hora de CDMX (`SITE_HOURS`, `off` = siempre abierto). Fuera de ese horario, las páginas que usan la DB muestran un botón "Wake the site" para que Neon pueda dormir; el bot y los trabajos no cambian.
+- **Horario del sitio:** 6 pm - 3 am, hora de CDMX (`SITE_HOURS`, `off` = siempre abierto). Fuera de ese horario, las páginas muestran una copia guardada (`still.py`) con un botón "Wake the site", para que Neon pueda dormir; el bot y los trabajos no cambian.
 - **Si la DB no responde:** récords, stats y roles siguen funcionando con Sheets; `ggs` vuelve a pedir todo a Halo; las fotos diarias se saltan; llega una alerta a `#bot-alerts`. `GET /health?deep=1` muestra `database` y la última ingesta.
 
 #### Premios nocturnos y páginas por jugador (v2.0)
