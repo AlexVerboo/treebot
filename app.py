@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import requests
 from urllib.parse import quote
-from flask import Flask, Response, request, jsonify, render_template, url_for, redirect, abort
+from flask import Flask, Response, request, jsonify, render_template, url_for, redirect, abort, session
 
 import alerts
 from groupme_text import split_message
@@ -38,7 +38,9 @@ import roots_h5
 import scheduler
 import search
 import shenanigans
+import site_hours
 import sitecache
+import still
 import status as status_page
 import wrapped
 import snakemagic
@@ -46,6 +48,7 @@ import soundboard
 import faq
 import howto
 import portal
+import publish
 import r2
 import uploads
 import xbox_clips
@@ -396,7 +399,8 @@ def site_data():
 def home():
     """Home page: last night, this month, Most Wanted top 3 and the Trees (home.py)."""
     return render_template("home.html", data_json=_json_for_page(home_page.home_data()),
-                           wrapped_open=wrapped.revealed(), wrapped_year=wrapped.year())
+                           wrapped_open=wrapped.revealed(), wrapped_year=wrapped.year(),
+                           wrapped_archived=wrapped.archived())
 
 
 @app.route("/manifest.webmanifest", methods=['GET'])
@@ -1114,10 +1118,114 @@ def health():
 def _daily_job_check():
     """On every request (the uptime monitor pings every 5 min), check in the
     background whether today's records job or the night ingestion still has to be started."""
+    if request.environ.get("treebot.still"):
+        return None                   # still.py is copying this page
     _side_executor.submit(scheduler.maybe_run_all)
-    if sitecache.due(request.path):
+    if still.due():
+        _side_executor.submit(still.make, _still_get)
+    if _asleep():
+        return _asleep_answer()       # outside opening hours: no query, Neon keeps sleeping
+    copy = _open_copy()
+    if copy is not None:
+        return copy                   # the saved copy is up to date: no query either
+    if request.method != "POST" and sitecache.due(request.path):
         # page caches last hours; one tiny query tells whether the data changed (sitecache.py)
         _side_executor.submit(sitecache.run_check)
+
+
+def _wants_live():
+    """Logged in to /manage, or pressed "Wake the site"."""
+    if request.cookies.get(site_hours.COOKIE):
+        return True
+    # only look at the session when there is one: reading it adds "Vary: Cookie", bad for the CDN
+    return portal.configured() and app.config["SESSION_COOKIE_NAME"] in request.cookies \
+        and bool(session.get("xuid"))
+
+
+def _asleep():
+    return db.enabled() and site_hours.asleep(request.method, request.path,
+                                              request.cookies.get(site_hours.COOKIE), _wants_live())
+
+
+def _copy_response(html):
+    return Response(html, mimetype="text/html", headers={"Cache-Control": still.EDGE_CACHE})
+
+
+def _open_copy():
+    """While the site is open: the saved copy for visitors, or None to build the page live."""
+    if request.method not in ("GET", "HEAD") or not db.enabled() or site_hours.hours() is None \
+            or request.path in site_hours.OPEN_PATHS \
+            or request.path.startswith(site_hours.OPEN_PREFIXES) or _wants_live():
+        return None
+    html = still.page(request.path, request.query_string.decode(errors="replace"), "", is_open=True)
+    return None if html is None else _copy_response(html)
+
+
+def _asleep_answer():
+    """Outside opening hours: the saved copy of the page (still.py), or the "asleep" page."""
+    headers = {"Retry-After": str(site_hours.seconds_to_open()), "Cache-Control": "no-store"}
+    path = request.path
+    if path.startswith("/api/"):
+        return jsonify({"error": "Saved copy: wake the site to use this.", "asleep": True,
+                        "open": site_hours.label()}), 503, headers
+    if path.startswith(("/maps/img/", "/halo5/img/")):
+        got = still.image(path)
+        if got is None:
+            return "", 404, {"Cache-Control": "no-store"}
+        return Response(got[0], mimetype=got[1], headers={"Cache-Control": "public, max-age=604800"})
+    query = request.query_string.decode(errors="replace")
+    target = request.full_path if query else path
+    html = still.page(path, query, target)
+    if html is not None:
+        return _copy_response(html)
+    return render_template("asleep.html", hours=site_hours.label(), next=target), 503, headers
+
+
+def _still_get(path):
+    """A page of this site as a visitor who is not logged in sees it (for still.py)."""
+    with app.test_client(use_cookies=False) as client:
+        r = client.get(path, environ_overrides={"treebot.still": True})
+        return r.status_code, r.get_data(), r.content_type or ""
+
+
+@app.after_request
+def _note_night(response):
+    """Night pages opened while the site is open are kept for the hours it sleeps."""
+    if request.method == "GET" and response.status_code == 200 and site_hours.hours() \
+            and request.path.startswith(still.NIGHTS) and response.mimetype == "text/html" \
+            and not request.environ.get("treebot.still") and not _wants_live() \
+            and "s-maxage" not in response.headers.get("Cache-Control", ""):
+        still.note(request.path, request.query_string.decode(errors="replace"), response.get_data())
+    if request.method == "POST" and response.status_code < 300 and \
+            request.path.startswith("/api/manage/") and "/suggest" not in request.path:
+        still.ask(gallery=True)       # the gallery changed: new copies soon
+    return response
+
+
+@app.route("/publish", methods=["POST"])
+def publish_copies():
+    """The GitHub jobs call this after writing to the database (publish.py)."""
+    force = request.headers.get("X-Publish-Force") == "1"
+    if not publish.verify(request.headers.get("X-Publish-Time", ""), force,
+                          request.headers.get("X-Publish-Signature", "")):
+        return "forbidden", 403
+    still.ask(force)
+    return "ok", 202
+
+
+@app.route("/wake", methods=["POST"])
+def wake():
+    """The "Wake the site" button: this browser uses the site normally for an hour."""
+    answer = redirect(site_hours.safe_next(request.form.get("next")), code=303)
+    answer.set_cookie(site_hours.COOKIE, "1", max_age=site_hours.WAKE_MINUTES * 60,
+                      httponly=True, samesite="Lax", secure=bool(os.getenv("RENDER")))
+    return answer
+
+
+@app.route("/robots.txt", methods=["GET"])
+def robots():
+    return Response(site_hours.ROBOTS, mimetype="text/plain",
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 # ==============================
 # WEBHOOK DE GROUPME
@@ -1249,6 +1357,7 @@ def handle_message(data):
     if not (name == "GroupMe" or data.get("system")):
         if portal.handle_login(data, send_message) or uploads.handle(data, send_message) \
                 or xbox_clips.handle(data, send_message):
+            still.ask(gallery=True)   # an upload may have changed a page
             return
 
     # Mensaje del sistema de GroupMe cuando alguien cambia su nombre

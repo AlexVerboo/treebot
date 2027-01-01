@@ -188,6 +188,11 @@ def chat(database, monkeypatch, sent_alerts):
     c.posted, c.stored, c.alerts = posted, stored, sent_alerts
     c.n = 0
 
+    # the chat of these tests happens on a fixed night: do not forget its media as "old"
+    remember = db.remember_groupme_media
+    monkeypatch.setattr(db, "remember_groupme_media",
+                        lambda *a, **k: remember(*a, **{**k, "keep_days": 36500}))
+
     def say(text, sender="111", attachments=(), name="Peak Hidan", at=MSG_TIME):
         c.n += 1
         c.post("/", json={"id": f"m{c.n}", "text": text, "name": name, "sender_id": sender,

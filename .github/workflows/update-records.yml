@@ -80,6 +80,12 @@ jobs:
         run: python ingest.py --source daily
         env:
           INGEST_HOURS: ${{ vars.INGEST_HOURS || '48' }}
+      - name: Renew the site's saved copies (never stops the run)
+        if: success()
+        run: python publish.py --force || true
+        env:
+          DISCORD_ALERT_WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || '' }}
       - name: Alert on failure
         if: failure()
         env:

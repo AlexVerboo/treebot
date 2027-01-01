@@ -19,11 +19,17 @@ What counts (same rules as ggs and the monthly recap):
 Everything is computed from the database on demand (a year is a few thousand rows) and kept in
 memory for CACHE_SECONDS; nothing new is stored.
 
-Environment (Render): WRAPPED_YEAR (default: this year in Mexico City), WRAPPED_REVEAL
+Archive: once its year is over (Jan 1, 6 am) a Wrapped is final. It is computed one last time and
+kept in R2 (archive/wrapped-<year>.json.gz), and from then on it never reads the database. It stays
+at /wrapped until WRAPPED_REVEAL moves to the next one.
+
+Environment (Render): WRAPPED_YEAR (default: the year of WRAPPED_REVEAL), WRAPPED_REVEAL
 (ISO date-time, default 2026-12-18T20:00:00-06:00), WRAPPED_MIN_NIGHTS (3).
 """
 
 import datetime as dt
+import gzip
+import json
 import os
 import threading
 import time
@@ -32,6 +38,7 @@ from collections import Counter, defaultdict
 import attendance
 import db
 import nights
+import r2
 
 CACHE_SECONDS = 900
 MIN_MAP_GAMES = 10        # "best map" needs this many games (group) ...
@@ -54,7 +61,7 @@ def year(now=None):
     v = (os.getenv("WRAPPED_YEAR") or "").strip()
     if v.isdigit():
         return int(v)
-    return (now or _now()).astimezone(db.CDMX).year
+    return reveal_at().astimezone(db.CDMX).year
 
 
 def reveal_at():
@@ -531,8 +538,47 @@ def compute(now=None):
     return data
 
 
+def archived(now=None):
+    """Is its year over? Then it is final."""
+    now = now or _now()
+    return revealed(now) and window(now)[1] == dt.date(year(now), 12, 31) \
+        and now.astimezone(db.CDMX).year > year(now)
+
+
+_archive = {}        # year -> data
+
+
+def _from_archive(yr):
+    if yr not in _archive and r2.configured():
+        try:
+            got = r2.get(f"archive/wrapped-{yr}.json.gz")
+            if got:
+                _archive[yr] = json.loads(gzip.decompress(got[0]))
+        except Exception as e:
+            print(f"wrapped: archive of {yr} not read: {e!r}", flush=True)
+    return _archive.get(yr)
+
+
+def _to_archive(yr, data):
+    data = json.loads(json.dumps(data, default=str))
+    _archive[yr] = data
+    if r2.configured():
+        try:
+            r2.put(f"archive/wrapped-{yr}.json.gz", gzip.compress(json.dumps(data).encode()),
+                   "application/gzip")
+            print(f"wrapped: {yr} archived", flush=True)
+        except Exception as e:
+            print(f"wrapped: {yr} not archived: {e!r}", flush=True)
+    return data
+
+
 def cached(now=None):
     now = now or _now()
+    if archived(now):
+        data = _from_archive(year(now)) or compute(now)
+        if data and year(now) not in _archive:
+            data = _to_archive(year(now), data)
+        return data
     key = (year(now),) + window(now)
     with _lock:
         hit = _cache.get(key)

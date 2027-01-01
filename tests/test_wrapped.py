@@ -216,3 +216,24 @@ def test_every_story_gets_tips():
     for t in w["trees"]:
         assert 1 <= len(t["tips"]) <= 3
         assert all(x["head"] and x["body"] for x in t["tips"])
+
+
+def test_wrapped_is_archived_when_its_year_ends(monkeypatch):
+    """From Jan 1 at 6 am the Wrapped is final: one computation, then only R2 or memory."""
+    for var in ("WRAPPED_YEAR", "WRAPPED_REVEAL"):
+        monkeypatch.delenv(var, raising=False)
+    at = lambda y, m, d, h: dt.datetime(y, m, d, h, tzinfo=wrapped.db.CDMX)
+    assert wrapped.year(at(2027, 3, 1, 12)) == 2026                # stays until the next reveal
+    assert not wrapped.archived(at(2026, 12, 31, 23)) and not wrapped.archived(at(2027, 1, 1, 5))
+    assert wrapped.archived(at(2027, 1, 1, 6))
+    store, runs = {}, []
+    monkeypatch.setattr(wrapped.r2, "configured", lambda: True)
+    monkeypatch.setattr(wrapped.r2, "get", lambda key: store.get(key))
+    monkeypatch.setattr(wrapped.r2, "put", lambda k, data, ctype="": store.__setitem__(k, (data, ctype)))
+    monkeypatch.setattr(wrapped, "compute", lambda now=None: runs.append(1) or {"year": 2026, "trees": []})
+    wrapped._archive.clear()
+    later = at(2027, 3, 1, 12)
+    assert wrapped.cached(later)["year"] == 2026
+    wrapped._archive.clear(); wrapped.clear_cache()                 # the instance restarted
+    assert wrapped.cached(later)["year"] == 2026 and runs == [1]
+    wrapped._archive.clear()
