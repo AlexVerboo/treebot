@@ -6,6 +6,9 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+# The site is always open in tests (tests/test_site_hours.py sets its own hours)
+os.environ["SITE_HOURS"] = "off"
+
 # Tests never touch real services
 for var in ("DISCORD_ALERT_WEBHOOK", "GH_DISPATCH_TOKEN", "GH_SECRETS_TOKEN",
             "WEBHOOK_TOKEN", "GOOGLE_CREDENTIALS_JSON", "GITHUB_ENV", "DATABASE_URL"):

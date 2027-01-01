@@ -2,6 +2,13 @@
 
 ## 2.0.0 (in development)
 
+### Site opening hours and robots.txt: let Neon sleep (1 Jan 2027)
+- Why: measured on 25-31 Dec, the database was awake almost all day (~5.2 CU-hours and ~0.34 GB a day, or ~161 CU-hours and ~10 GB a month; the Free plan allows 100 and 5). Any page visit wakes it, and the site had no robots.txt.
+- **Opening hours** (`site_hours.py`): 6 pm - 3 am Mexico City (`SITE_HOURS=18-03`, `off` = always open). Outside them, pages that read the database show "The Trees are asleep" (503) with a "Wake the site" button that opens the site to that browser for an hour. GroupMe commands, the scheduled jobs, /health, the gallery manager, /status and logged-in Trees work at any time.
+- **robots.txt**: crawlers stay out of nights, players, the calendar, the gallery and the API.
+- The "did the data change?" check runs every 15 minutes at most (was 5), so new data can take up to 15 minutes to show.
+- **Ingest matches**: the 22:47 cron, which GitHub starts hours late, is skipped when the 02:47 run already happened.
+
 ### Videos sent to GroupMe are no longer offered as clips (16 Dec 2026)
 - Why: the "🎬 Halo clip? Ready to add it to TreesTV [K7]" line after every video someone posts in the chat was unwanted noise.
 - Spotting is now **off by default** (`uploads.spotting_enabled`): a video with no command gets no answer from the bot. `upload!` / `subir!` and the Xbox clips (`autoclips!`) work as before.

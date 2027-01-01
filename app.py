@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import requests
 from urllib.parse import quote
-from flask import Flask, Response, request, jsonify, render_template, url_for, redirect, abort
+from flask import Flask, Response, request, jsonify, render_template, url_for, redirect, abort, session
 
 import alerts
 from groupme_text import split_message
@@ -38,6 +38,7 @@ import roots_h5
 import scheduler
 import search
 import shenanigans
+import site_hours
 import sitecache
 import status as status_page
 import wrapped
@@ -1115,9 +1116,42 @@ def _daily_job_check():
     """On every request (the uptime monitor pings every 5 min), check in the
     background whether today's records job or the night ingestion still has to be started."""
     _side_executor.submit(scheduler.maybe_run_all)
-    if sitecache.due(request.path):
+    if _asleep():
+        return _asleep_answer()       # outside opening hours: no query, Neon keeps sleeping
+    if request.method != "POST" and sitecache.due(request.path):
         # page caches last hours; one tiny query tells whether the data changed (sitecache.py)
         _side_executor.submit(sitecache.run_check)
+
+
+def _asleep():
+    if not db.enabled():
+        return False
+    logged_in = portal.configured() and bool(session.get("xuid"))
+    return site_hours.asleep(request.method, request.path,
+                             bool(request.cookies.get(site_hours.COOKIE)), logged_in)
+
+
+def _asleep_answer():
+    headers = {"Retry-After": str(site_hours.seconds_to_open()), "Cache-Control": "no-store"}
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "asleep", "open": site_hours.label()}), 503, headers
+    target = request.full_path if request.query_string else request.path
+    return render_template("asleep.html", hours=site_hours.label(), next=target), 503, headers
+
+
+@app.route("/wake", methods=["POST"])
+def wake():
+    """The "Wake the site" button: this browser uses the site normally for an hour."""
+    answer = redirect(site_hours.safe_next(request.form.get("next")), code=303)
+    answer.set_cookie(site_hours.COOKIE, "1", max_age=site_hours.WAKE_MINUTES * 60,
+                      httponly=True, samesite="Lax", secure=bool(os.getenv("RENDER")))
+    return answer
+
+
+@app.route("/robots.txt", methods=["GET"])
+def robots():
+    return Response(site_hours.ROBOTS, mimetype="text/plain",
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 # ==============================
 # WEBHOOK DE GROUPME

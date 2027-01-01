@@ -40,7 +40,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The 02:47 and 06:00 crons are backups of the bot's own runs (scheduler.py). When the bot's
+  # The crons are backups of the bot's own runs (scheduler.py). When the bot's
   # run already happened, the late cron is skipped: a second ingestion finds nothing new but
   # still reads a year of games from Neon for Most Wanted and Wingmen (network transfer).
   guard:
@@ -59,6 +59,10 @@ jobs:
         run: |
           case "$EVENT/$CRON" in
             "schedule/47 8 * * *") since=$(date -u +%Y-%m-%dT08:00:00Z); tag="(night)" ;;
+            "schedule/47 4 * * *")
+              # 22:47 Mexico City, but GitHub starts it hours late: by then the 02:47 run covers it
+              if [ "$(date -u +%-H)" -lt 8 ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+              since=$(date -u +%Y-%m-%dT08:00:00Z); tag="(night)" ;;
             "schedule/0 12 * * *") since=$(date -u +%Y-%m-%dT11:30:00Z); tag="(morning)" ;;
             *) echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac

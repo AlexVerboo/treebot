@@ -8,7 +8,7 @@ or a snapshot rebuild. In December 2026 the project used up the 5 GB in 8 days.
 
 What this does:
   - apply(): raises every page module's cache to SITE_CACHE_TTL (default 6 hours).
-  - maybe_check(): at most every SITE_CACHE_CHECK seconds (default 300), and only when a page
+  - maybe_check(): at most every SITE_CACHE_CHECK seconds (default 900), and only when a page
     is requested (never on /health or static files, so the uptime monitor does not wake Neon),
     reads one tiny number from Neon: how many rows the data tables have had inserted, updated
     or deleted (pg_stat_user_tables). When it changed since the last check, every page cache is
@@ -16,7 +16,8 @@ What this does:
 The check returns a single row (a few bytes), instead of the pages' full queries.
 
 Environment (Render): SITE_CACHE_TTL (seconds, default 21600; 0 keeps each module's own TTL),
-SITE_CACHE_CHECK (seconds, default 300).
+SITE_CACHE_CHECK (seconds, default 900; more than Neon's 5-minute sleep, so the check alone does
+not keep the database awake).
 """
 
 import os
@@ -63,9 +64,9 @@ def ttl():
 
 def check_every():
     try:
-        return max(30, int(os.getenv("SITE_CACHE_CHECK", "300")))
+        return max(30, int(os.getenv("SITE_CACHE_CHECK", "900")))
     except ValueError:
-        return 300
+        return 900
 
 
 def _modules():
